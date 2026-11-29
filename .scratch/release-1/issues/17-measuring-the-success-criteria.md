@@ -14,3 +14,15 @@ per artifact type, test coverage of generated code, reuse rate of the catalog, a
 traceability completeness. Decide the exact definition of each, the events or files it is
 computed from, when it is computed, and the form of the report. No root-cause attribution and
 no improvement loop: the evaluation stage is out of scope.
+
+## Comments
+
+**2026-11-29, from "Workflow stages and artifact flow".**
+
+- Reuse can be counted from architecture decisions, which name every catalog and devkit entry
+  they reuse.
+- Pull request kinds, for the first-pass approval rate: Planning (Plan and epics together),
+  Architecture (decisions and contracts together), Stories (one per epic), Code (one per story
+  and per target).
+- Lead time runs from the functional specification of a bounded context being in the
+  repository to the approval of the run's last code pull request.

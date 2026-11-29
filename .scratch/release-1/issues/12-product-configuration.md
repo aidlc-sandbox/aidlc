@@ -14,3 +14,13 @@ agent or stage; runtime; approval matrix); whether CODEOWNERS and runtime-specif
 are generated from it or written by hand; how the sandbox and the corporate environment are
 expressed as two settings of the same configuration; and how it stays separate from the
 `.claude/` tooling used to build this repository.
+
+## Comments
+
+**2026-11-29, from "Workflow stages and artifact flow".**
+
+- Which stage reads which reference material is configuration: catalog capabilities or
+  integration specifications, devkit, standards by area. The starting table is in that
+  ticket's answer.
+- The approval matrix has a sixth role, UI/UX, for design proposals. It is not exercised in
+  release 1.

@@ -17,25 +17,63 @@ The first use of the **Product**: modernizing fixed asset management starting fr
 specifications. What the pilot produces is output of the product, not part of it.
 _Avoid_: demo, proof of concept
 
+**Bounded context**:
+A part of a legacy system's domain with an agreed boundary, cut out and approved by people
+before the **Product** is involved. Its functional specification is the input of one **Run**.
+_Avoid_: context boundary, module, subdomain
+
 **Vertical slice**:
 The part of the **Pilot** that release 1 carries through every **Stage**, ending in one
 microservice whose code has passed its **Gate**.
 
 **Synthetic inputs**:
-Invented functional specifications, standards and **Catalog** that stand in for Northwind Lending's real
-ones in the **Sandbox**.
+Invented functional specifications, **Standards**, **Catalog** and **Devkit** that stand in
+for Northwind Lending's real ones in the **Sandbox**.
 _Avoid_: fake docs, test data
 
 **Catalog**:
-The list of reusable Northwind Lending libraries and microservices that generated code is expected to
-reuse.
+The reusable Northwind Lending microservices that a **Run** is expected to reuse instead of rebuilding.
+Each entry describes its capabilities (what it offers, when to use it and when not) and,
+separately, its integration specification (how to call it).
+_Avoid_: registry, service list
+
+**Devkit**:
+The Northwind Lending libraries and starting tools, such as project templates, that generated code is
+built with.
+_Avoid_: catalog (that holds microservices), toolkit, SDK
+
+**Standards**:
+Northwind Lending's rules for building software, grouped by area: coding, technology, integration,
+observability, delivery.
+_Avoid_: guidelines, conventions, policies
 
 ### Workflow
 
 **Artifact**:
-Something an **Agent** proposes and a **Role** approves: planning, an epic, a story, a task, an
-architecture decision or microservice code.
+Something an **Agent** proposes and a **Role** approves: a **Plan**, an epic, an architecture
+decision, a **Contract**, a story with its **Tasks**, a design proposal or code.
 _Avoid_: deliverable, output, document
+
+**Plan**:
+The index of one **Run**: the epics a **Bounded context** breaks into, their order, what each
+depends on and which parts of the functional specification each covers. It carries no
+estimates or dates.
+_Avoid_: planning (that is the **Stage**), roadmap, backlog
+
+**Task**:
+A piece of technical work listed inside a story. It has its own identifier but is proposed and
+approved with its story, never on its own.
+_Avoid_: subtask, ticket
+
+**Target**:
+A microservice or frontend application, new or existing, that the **Tasks** of a story change.
+Architecture decisions say which Targets realise a **Bounded context**.
+_Avoid_: component, module, service
+
+**Contract**:
+What a **Target** exposes to others, its operations and events, approved before the code that
+implements it exists.
+_Avoid_: interface, API spec
 
 **Agent**:
 An AI worker that proposes **Artifacts** and revises them when a **Role** asks for changes.
@@ -43,7 +81,7 @@ _Avoid_: bot, assistant
 
 **Role**:
 A Northwind Lending responsibility that approves **Artifacts**: Architect, Security, DevOps, Product
-Manager or Tech Lead. One person may hold several roles.
+Manager, UI/UX or Tech Lead. One person may hold several roles.
 _Avoid_: persona, user, approver
 
 **Gate**:
@@ -53,8 +91,15 @@ _Avoid_: checkpoint, sign-off, approval step
 
 **Stage**:
 A step of the workflow in which **Agents** propose **Artifacts** that must then pass a
-**Gate**.
+**Gate**. There are five, in this order: Planning, Architecture, Stories, Design and Code.
+Design applies only to epics that have a user interface.
 _Avoid_: phase, step
+
+**Run**:
+One pass of the workflow through every **Stage** for one **Bounded context**, from its
+functional specification to approved code. It lasts as long as its **Gates** take; a single
+execution of an automation job is not a Run.
+_Avoid_: execution, pipeline, job
 
 **Product configuration**:
 The versioned settings that say which model, tools and skills each **Agent** uses and which

@@ -20,8 +20,10 @@ Use the glossary's terms in every ticket and answer.
 checklist can use `wizard`.
 
 **This map plans, it does not build.** It decides how the product is made. What the product
-produces for the pilot (epics, architecture decisions, the microservice split of fixed asset
-management) is proposed by agents at run time and is never a ticket here.
+produces for the pilot (epics, architecture decisions, the microservices that realise a
+bounded context) is proposed by agents at run time and is never a ticket here. Where a
+bounded context begins and ends is decided upstream by people and reaches the product as an
+input.
 
 **Standing preferences**
 
@@ -40,6 +42,8 @@ management) is proposed by agents at run time and is never a ticket here.
   (ADR-0004).
 - All pilot inputs are synthetic. No real Northwind Lending material enters the sandbox.
 - The Copilot runtime is not run in the sandbox; compatibility is kept as a format constraint.
+- The vertical slice is backend only. The Design stage, the UI/UX role and frontend code are
+  in the model (ADR-0005) and are not built in release 1.
 
 **Facts every session should know**
 
@@ -60,6 +64,8 @@ management) is proposed by agents at run time and is never a ticket here.
 
 - [Copilot as the corporate runtime](issues/01-copilot-as-the-corporate-runtime.md): GitHub Agentic Workflows on the Copilot engine is the likely surface, Copilot CLI in Actions the fallback, the cloud agent blocked by user-token and self-approval rules; skills, `AGENTS.md` and plain prompts are portable, agent files, model identifiers, hooks and the workflow layer are generated per runtime.
 - [Safe agent triggering in a public repository](issues/02-safe-agent-triggering-in-a-public-repository.md): safe enough if all agent output and logs are accepted as public; collaborator-only pull requests and issues, a login guard in every workflow, an environment-scoped token and an App that cannot edit workflows; checklist on the research branch.
+- [Exposing standards and the catalog to agents](issues/18-exposing-standards-and-the-catalog-to-agents.md): Copilot Spaces over MCP has no query and drops repository sources, so it is not shortlisted; the candidates are sparse checkout plus index files, one Agent Skill per collection, and GitHub MCP file reads driven by the same index files; the choice is left to spec ingestion and catalog consultation.
+- [Workflow stages and artifact flow](issues/03-workflow-stages-and-artifact-flow.md): one run takes one bounded context through Planning, Architecture, Stories, Design and Code; Architecture precedes Stories and also proposes each microservice's contract; one code pull request per story and per target; release 1 exercises four stages on a backend-only slice (ADR-0005).
 
 ## Not yet specified
 
@@ -73,8 +79,10 @@ management) is proposed by agents at run time and is never a ticket here.
 - **When an agent cannot converge.** How many revision rounds before the workflow stops and
   who is told. May fall out of stage orchestration or need its own ticket.
 - **Consistency across artifacts.** What happens when a later artifact contradicts an approved
-  earlier one, or when the functional spec changes after artifacts exist. Possibly beyond
-  release 1.
+  earlier one, or when the functional spec changes after artifacts exist. Settled so far: a
+  stage that finds a gap upstream reports it and never fixes it in place. Open: who is told,
+  how the earlier gate is passed again and what waits meanwhile. Contracts sharpen this,
+  because they are frozen before stories exist. Possibly beyond release 1.
 - **How the product itself is tested.** What "tested" means for workflows, skills and prompts,
   as opposed to the generated microservice.
 - **Separating the product from the pilot.** How much release 1 must do so that a second
@@ -93,3 +101,11 @@ management) is proposed by agents at run time and is never a ticket here.
 - **The whole fixed asset management domain**: release 1 proves one vertical slice; covering
   the domain is use of the product.
 - **Reverse engineering COBOL**: the pilot starts from functional specifications.
+- **The frontend path** (the Design stage, the UI/UX gate, frontend code, the form of a design
+  proposal, frontend standards and devkit): the model provides for it, the slice is backend
+  only. Cut for speed.
+- **Integration between runs**: another bounded context building against an approved contract,
+  and a finished microservice entering the catalog with its capabilities and integration
+  specification. Release 1 has one run.
+- **Extending a catalog microservice owned elsewhere**: an architecture decision may choose it,
+  but its code is outside the repository.
