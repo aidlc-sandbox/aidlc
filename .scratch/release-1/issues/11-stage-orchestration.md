@@ -32,3 +32,10 @@ from exhausting the subscription allowance.
   programme.
 - Epics follow the Plan's order; the stories of an epic carry a declared order.
 - A stage that finds a gap upstream reports it in its pull request and does not fix it.
+
+**2026-11-30, from "Synthetic pilot inputs and the vertical slice".**
+
+- In release 1 only one epic goes beyond Planning: the developer chooses it after the Planning
+  gate, among the epics with a user interface, and it goes through Stories, Design and Code
+  with all its stories. Decide here how a run is told which epics go on.
+- Expect about six to ten code pull requests on two targets.

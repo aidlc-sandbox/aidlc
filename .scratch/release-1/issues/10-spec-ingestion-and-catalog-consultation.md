@@ -3,7 +3,7 @@
 Map: [Release 1 map](../map.md)
 Type: grilling
 Status: open
-Blocked by: 04, 09, 18
+Blocked by: 04, 09, 18, 20
 
 ## Question
 
@@ -39,3 +39,16 @@ check the catalog before writing new code, so that the reuse rate can be measure
   "Workflow stages and artifact flow"; the mapping itself belongs to the product configuration.
 - Still unknown, and asked by the research: whether the source repositories lay out standards
   areas as directories.
+
+**2026-11-30, from "Synthetic pilot inputs and the vertical slice".**
+
+- The functional specification is one Markdown document of 30 to 40 pages with numbered
+  sections, identified rules and worked examples. It fits in one context window but not in
+  every prompt next to standards and catalog. A specification larger than a context window is
+  not exercised in release 1.
+- Standards: about ten short files with numbered rules, six areas plus a frontend group.
+- Catalog: six microservices. Three are expected to be reused, one is a near miss, two are
+  irrelevant. Neighbouring bounded contexts appear as catalog entries.
+- Two planted cases test this ticket's mechanisms: a rule changed by an exception in a distant
+  section, and the near-miss catalog entry.
+- The documents are written by "Write the synthetic inputs", which now blocks this ticket.

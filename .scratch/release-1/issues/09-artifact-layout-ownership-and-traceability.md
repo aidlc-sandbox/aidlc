@@ -31,3 +31,14 @@ task, architecture decision and code traceable by a script.
 - Artifacts belong to a run on one bounded context; the layout must let several runs coexist.
 - The contract's format is open: OpenAPI for operations is assumed, the format for events is
   not chosen.
+
+**2026-11-30, from "Synthetic pilot inputs and the vertical slice".**
+
+- The synthetic inputs are written to a provisional folder, `synthetic-inputs/`. Decide their
+  final place here: functional specification, standards (one file per area), catalog (two
+  files per microservice), devkit (two backend libraries, a model Quarkus project, a model
+  Angular application holding the design system).
+- The functional specification has numbered sections and identified rules; standards have
+  numbered rules such as `INT-004`. The identifier scheme can build on both.
+- The key of the planted cases stays under `.scratch/`. The product's agents must not read
+  that folder.

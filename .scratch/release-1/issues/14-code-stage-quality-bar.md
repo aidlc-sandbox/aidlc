@@ -34,3 +34,18 @@ mocks of its contract.
 - A frontend code pull request also reads the approved design proposal.
 - Code reads the integration specification only of the catalog entries that the architecture
   decisions name.
+
+**2026-11-30, from "Synthetic pilot inputs and the vertical slice".**
+
+- **Quarkus is chosen**, by the synthetic standards. That part of the question is settled.
+- The microservice skeleton is a model Quarkus project that is copied and renamed; the
+  frontend skeleton is a model Angular 19 application holding the design system. Both are
+  built with release 1.
+- The devkit has two backend libraries the code must use: uniform error responses and the
+  standard envelope of Kafka events.
+- Frontend code uses only design system components, never Angular Material directly and never
+  hand-written colours. A lint rule can check it.
+- Catalog microservices do not run. Tests replace them with mocks built from `integration.md`.
+- The specification's worked examples are computed by script and are meant to become tests.
+- The slice is one whole epic, so the code is assessed against the sections of the
+  specification that the Plan assigns to that epic.

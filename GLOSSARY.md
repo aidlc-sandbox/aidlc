@@ -23,8 +23,9 @@ before the **Product** is involved. Its functional specification is the input of
 _Avoid_: context boundary, module, subdomain
 
 **Vertical slice**:
-The part of the **Pilot** that release 1 carries through every **Stage**, ending in one
-microservice and one frontend application whose code has passed its **Gate**.
+The part of the **Pilot** that release 1 carries through every **Stage**: one epic of the
+Depreciation **Bounded context**, ending in one microservice and one frontend application whose
+code has passed its **Gate**.
 
 **Synthetic inputs**:
 Invented functional specifications, **Standards**, **Catalog** and **Devkit** that stand in
@@ -38,13 +39,13 @@ separately, its integration specification (how to call it).
 _Avoid_: registry, service list
 
 **Devkit**:
-The Northwind Lending libraries and starting tools, such as project templates, that generated code is
-built with.
+The Northwind Lending libraries, design system and starting tools, such as project templates, that
+generated code is built with.
 _Avoid_: catalog (that holds microservices), toolkit, SDK
 
 **Standards**:
 Northwind Lending's rules for building software, grouped by area: coding, technology, integration,
-observability, delivery.
+observability, delivery and security. Frontend applications have a group of their own.
 _Avoid_: guidelines, conventions, policies
 
 ### Workflow

@@ -70,6 +70,7 @@ input.
 - [Safe agent triggering in a public repository](issues/02-safe-agent-triggering-in-a-public-repository.md): safe enough if all agent output and logs are accepted as public; collaborator-only pull requests and issues, a login guard in every workflow, an environment-scoped token and an App that cannot edit workflows; checklist on the research branch.
 - [Exposing standards and the catalog to agents](issues/18-exposing-standards-and-the-catalog-to-agents.md): Copilot Spaces over MCP has no query and drops repository sources, so it is not shortlisted; the candidates are sparse checkout plus index files, one Agent Skill per collection, and GitHub MCP file reads driven by the same index files; the choice is left to spec ingestion and catalog consultation.
 - [Workflow stages and artifact flow](issues/03-workflow-stages-and-artifact-flow.md): one run takes one bounded context through Planning, Architecture, Stories, Design and Code; Architecture precedes Stories and also proposes each microservice's contract; one code pull request per story and per target; release 1 exercises all five on a slice with one microservice and one frontend application (ADR-0005).
+- [Synthetic pilot inputs and the vertical slice](issues/04-synthetic-pilot-inputs-and-the-vertical-slice.md): the slice is one whole epic of the Depreciation bounded context, chosen after the Planning gate; inputs are a 30 to 40 page specification, about ten standards files that choose Quarkus, a catalog of six documented microservices (neighbouring contexts included) and a minimal executable devkit; five planted cases with a key; documents written by a task ticket, devkit built with release 1.
 
 ## Not yet specified
 
@@ -88,7 +89,8 @@ input.
   how the earlier gate is passed again and what waits meanwhile. Contracts sharpen this,
   because they are frozen before stories exist. Possibly beyond release 1.
 - **How the product itself is tested.** What "tested" means for workflows, skills and prompts,
-  as opposed to the generated microservice.
+  as opposed to the generated microservice. A first handle exists: the five planted cases of
+  the synthetic inputs, each with a known right outcome.
 - **Separating the product from the pilot.** How much release 1 must do so that a second
   domain could reuse the product. Touched by the artifact layout; may be ruled out of scope.
 
@@ -105,6 +107,9 @@ input.
 - **The whole fixed asset management domain**: release 1 proves one vertical slice; covering
   the domain is use of the product.
 - **Reverse engineering COBOL**: the pilot starts from functional specifications.
+- **Functional specifications larger than a context window**: the synthetic one fits in a
+  window. Only reading by section is exercised.
+- **Running catalog microservices**: the catalog is documentation only; tests use mocks.
 - **Integration between runs**: another bounded context building against an approved contract,
   and a finished microservice entering the catalog with its capabilities and integration
   specification. Release 1 has one run.

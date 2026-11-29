@@ -14,3 +14,10 @@ repository during each stage; which transcripts and run records are archived, wh
 how long, given that Actions logs of the sandbox are public; how the public-repository
 protections become product behavior rather than one-off settings; and whether separating data
 per client bank needs anything in release 1 or is only a portability note.
+
+## Comments
+
+**2026-11-30, from "Synthetic pilot inputs and the vertical slice".**
+
+- The key of the planted cases in the synthetic inputs is kept under `.scratch/`. The
+  product's agents must not read that folder, or the cases stop testing anything.

@@ -3,7 +3,7 @@
 Map: [Release 1 map](../map.md)
 Type: prototype
 Status: open
-Blocked by: 04, 09
+Blocked by: 04, 09, 20
 
 ## Question
 
@@ -21,3 +21,12 @@ them.
 Needs the synthetic design system and a story with a user interface from "Synthetic pilot
 inputs and the vertical slice", and the place where design proposals live from "Artifact
 layout, ownership and traceability".
+
+**2026-11-30, from "Synthetic pilot inputs and the vertical slice".**
+
+- The design system is invented: tokens (colour, spacing, typography) and five or six
+  components (button, form field, table, page layout, status badge, dialog), thin wrappers over
+  Angular Material. Its description is written by "Write the synthetic inputs", which now
+  blocks this ticket; its code is built with release 1.
+- The prototype may use throwaway components. For the story with a user interface, write one
+  by hand from the Depreciation specification.

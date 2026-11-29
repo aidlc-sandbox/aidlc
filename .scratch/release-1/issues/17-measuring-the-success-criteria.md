@@ -26,3 +26,11 @@ no improvement loop: the evaluation stage is out of scope.
   epic with a user interface), Code (one per story and per target).
 - Lead time runs from the functional specification of a bounded context being in the
   repository to the approval of the run's last code pull request.
+
+**2026-11-30, from "Synthetic pilot inputs and the vertical slice".**
+
+- The expected catalog reuse is known in advance: three entries of six, and two devkit
+  libraries.
+- Five planted cases have a known right outcome each (see the answer of ticket 04). They are
+  not success criteria, but the report could show them.
+- Only one epic reaches code, so traceability completeness is measured on that epic's chain.
