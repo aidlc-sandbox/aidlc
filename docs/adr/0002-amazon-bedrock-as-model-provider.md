@@ -1,3 +1,7 @@
+---
+status: superseded by ADR-0004
+---
+
 # Amazon Bedrock as model provider
 
 The product's agents call models through Amazon Bedrock, not through GitHub Copilot's own

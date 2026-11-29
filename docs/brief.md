@@ -5,6 +5,9 @@ Starting point for planning this repository. It records what is known and decide
 `/wayfinder` and `/grill-with-docs`. Decisions get recorded in `docs/adr/`, and domain
 language goes in `GLOSSARY.md`.
 
+Later decisions override this brief where they differ. The current state of the plan is the
+map at `.scratch/release-1/map.md`; the open questions listed below now live there as tickets.
+
 ## Context
 
 Northwind Lending builds enterprise lending software for banks. The company's
@@ -48,8 +51,13 @@ The baseline below is authoritative unless the Northwind Lending standards say o
 
 - **PR review is the only approval gate**; Jira Cloud mirrors approved work. See
   [ADR-0001](adr/0001-pr-review-is-the-only-approval-gate.md).
-- **Amazon Bedrock is the model provider.** See
+- **Model access follows the environment; Amazon Bedrock is dropped.** Claude Code on a
+  personal Claude subscription in the sandbox, GitHub Copilot in the corporate environment.
+  See [ADR-0004](adr/0004-model-access-follows-the-environment.md), which supersedes
   [ADR-0002](adr/0002-amazon-bedrock-as-model-provider.md).
+- **Sandbox first.** The product is built and proven privately by one developer, on synthetic
+  inputs only, before it is proposed to the company. No real Northwind Lending material enters the
+  sandbox.
 - **GitHub-native orchestration; AWS AI-DLC is not used.** See
   [ADR-0003](adr/0003-github-native-orchestration-not-aws-ai-dlc.md).
 - **Monorepo on GitHub Enterprise Cloud**; processes run on GitHub's cloud.

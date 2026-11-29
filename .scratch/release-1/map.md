@@ -1,0 +1,95 @@
+# Release 1 map
+
+Label: wayfinder:map
+
+## Destination
+
+Nothing is left to decide before `/to-spec` writes `.scratch/release-1/spec.md`: the spec of
+Northwind AI-SDLC release 1. Release 1 is the product running one vertical slice of the pilot
+end to end in the sandbox: synthetic functional spec, then planning, epics, stories and tasks,
+architecture decisions, and one microservice whose code PR is approved, with the traceability
+chain complete and the five success criteria measurable.
+
+## Notes
+
+**Read first:** `docs/brief.md`, `docs/adr/`, `GLOSSARY.md` and the files in `docs/research/`.
+Use the glossary's terms in every ticket and answer.
+
+**Skills:** grilling tickets call `grilling` and `domain-modeling`; research tickets call
+`research`; prototype tickets call `prototype`; task tickets that hand the developer a
+checklist can use `wizard`.
+
+**This map plans, it does not build.** It decides how the product is made. What the product
+produces for the pilot (epics, architecture decisions, the microservice split of fixed asset
+management) is proposed by agents at run time and is never a ticket here.
+
+**Standing preferences**
+
+- The developer decides alone; no other Northwind Lending person is consulted.
+- Speed matters most. Prefer the simplest option that still exercises the mechanic, and say so
+  when an option is being cut for speed.
+- Every answer ends with a **Portability** line: what changes when the product moves from the
+  sandbox to the corporate environment.
+- All repository content is in English.
+
+**Fixed while charting** (do not reopen without the developer)
+
+- Sandbox: a public repository on GitHub Free, Claude Code in GitHub Actions on a personal
+  Claude Max subscription, a Jira Cloud Free site reached over REST. Corporate environment:
+  GitHub Enterprise Cloud, GitHub Copilot, the company's Jira Cloud. No Amazon Bedrock
+  (ADR-0004).
+- All pilot inputs are synthetic. No real Northwind Lending material enters the sandbox.
+- The Copilot runtime is not run in the sandbox; compatibility is kept as a format constraint.
+
+**Facts every session should know**
+
+- A pull request author cannot approve their own pull request, so agents open pull requests
+  under a GitHub App or bot identity, never with the developer's token.
+- Events created with the default `GITHUB_TOKEN` do not start further workflow runs, except
+  `workflow_dispatch` and `repository_dispatch`.
+- On GitHub Free, CODEOWNERS and rulesets are enforced only in public repositories. A free
+  organization adds teams, team code owners and the required-reviewers rule.
+- Actions logs of a public repository are readable by anyone.
+- CI runs share the subscription's usage allowance with the developer's interactive work, and
+  a run that hits the limit fails until the reset.
+- The Rovo MCP server is not offered on Jira Cloud Free.
+
+## Decisions so far
+
+<!-- one line per closed ticket: [title](issues/NN-slug.md): gist -->
+
+- [Copilot as the corporate runtime](issues/01-copilot-as-the-corporate-runtime.md): GitHub Agentic Workflows on the Copilot engine is the likely surface, Copilot CLI in Actions the fallback, the cloud agent blocked by user-token and self-approval rules; skills, `AGENTS.md` and plain prompts are portable, agent files, model identifiers, hooks and the workflow layer are generated per runtime.
+- [Safe agent triggering in a public repository](issues/02-safe-agent-triggering-in-a-public-repository.md): safe enough if all agent output and logs are accepted as public; collaborator-only pull requests and issues, a login guard in every workflow, an environment-scoped token and an App that cannot edit workflows; checklist on the research branch.
+
+## Not yet specified
+
+- **Reviewer experience.** What each role sees when a pull request arrives: summary, what to
+  check, how to ask for changes so that the agent understands. It drives the first-pass
+  approval rate, but it cannot be shaped before the stages and the artifact layout exist.
+  Likely a prototype.
+- **Model and effort per stage, and the usage budget.** Which model each agent uses and how
+  many runs a full pass of the vertical slice costs against the subscription allowance. Waits
+  on the runtime, the product configuration and what the walking skeleton measures.
+- **When an agent cannot converge.** How many revision rounds before the workflow stops and
+  who is told. May fall out of stage orchestration or need its own ticket.
+- **Consistency across artifacts.** What happens when a later artifact contradicts an approved
+  earlier one, or when the functional spec changes after artifacts exist. Possibly beyond
+  release 1.
+- **How the product itself is tested.** What "tested" means for workflows, skills and prompts,
+  as opposed to the generated microservice.
+- **Separating the product from the pilot.** How much release 1 must do so that a second
+  domain could reuse the product. Touched by the artifact layout; may be ruled out of scope.
+
+## Out of scope
+
+- **Evaluation stage** (LLM-as-judge with root-cause attribution and an improvement loop): cut
+  for speed. Only measuring the five success criteria stays in.
+- **Deploying to EKS**: agents generate deployment descriptors with the code, but no cluster is
+  touched.
+- **Moving to the corporate environment**: a later effort. This map only records portability
+  notes.
+- **Running the Copilot runtime in the sandbox**: validated only in the corporate environment.
+- **Amazon Bedrock**: dropped by ADR-0004.
+- **The whole fixed asset management domain**: release 1 proves one vertical slice; covering
+  the domain is use of the product.
+- **Reverse engineering COBOL**: the pilot starts from functional specifications.
