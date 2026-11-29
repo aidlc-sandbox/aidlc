@@ -1,0 +1,9 @@
+# PR review is the only approval gate
+
+Every agent-proposed artifact (epics, planning, stories/tasks, ADRs, code) is approved only by
+a GitHub Pull Request review from the owning role(s), enforced with CODEOWNERS and rulesets:
+ADRs by Architect, Security and DevOps; planning, epics, stories and tasks by the Product
+Manager; code by the Tech Lead. Jira Cloud is the task manager of record, but only mirrors
+work after it is approved in GitHub. We chose one gate mechanism on the strategic platform
+(GitHub Enterprise Cloud) over dual gating in Jira, so that approval, history and audit live
+in one place.
