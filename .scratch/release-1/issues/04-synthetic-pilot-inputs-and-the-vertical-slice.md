@@ -30,7 +30,12 @@ Northwind Lending material.
   invented here.
 - The synthetic catalog must have both kinds of information per entry: capabilities and
   integration specifications.
-- The slice is backend only (the developer's decision): one microservice, no frontend. The
-  synthetic inputs need no frontend standards or devkit.
-- The synthetic devkit needs a stand-in for the archetype a new microservice's skeleton is
-  generated from, and the synthetic standards should be grouped by area.
+- The slice has two targets (the developer's decision): one microservice and one frontend
+  application on Angular 19 and Node.js. It needs at least one story with a user interface,
+  so that the Design stage and the UI/UX gate are exercised.
+- The synthetic inputs therefore cover both sides: backend and frontend standards grouped by
+  area, a backend devkit with a stand-in for the archetype a microservice's skeleton comes
+  from, and a frontend devkit with libraries, an invented design system and a stand-in for the
+  application scaffolder.
+- Node.js is only the frontend toolchain (build and test). There is no server-side layer in
+  front of the microservices, so the kinds of target stay two.

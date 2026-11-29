@@ -27,4 +27,3 @@ and other runs) can start before its code exists.
 - Every code pull request changes one target, so work is sequential only among pull requests
   on the same target. Everything else may run in parallel.
 - Design applies only to epics with a user interface and is approved by a sixth role, UI/UX.
-  Release 1 builds neither Design nor frontend code.

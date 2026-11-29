@@ -15,6 +15,11 @@ pull request is marked ready (build, tests, coverage, catalog reuse, standards);
 PostgreSQL dependencies are handled in tests; and which deployment descriptors are generated
 given that nothing is deployed to EKS.
 
+The vertical slice also has a frontend target (Angular 19 on Node.js). Decide the same things
+for it: the skeleton it starts from, the test approach and coverage threshold, the checks
+before review, and when the frontend is checked against the real microservice instead of
+mocks of its contract.
+
 ## Comments
 
 **2026-11-29, from "Workflow stages and artifact flow".**
@@ -23,7 +28,9 @@ given that nothing is deployed to EKS.
   deployment descriptors, approved by the Tech Lead alone.
 - Code must conform to the contract approved in Architecture; conformance can be an automated
   check.
-- The first code pull request on a new microservice carries its skeleton, generated from the
-  devkit's archetype.
+- The first code pull request on a new target carries its skeleton: from the devkit's
+  archetype for a microservice, from the devkit's application scaffolder for a frontend
+  application.
+- A frontend code pull request also reads the approved design proposal.
 - Code reads the integration specification only of the catalog entries that the architecture
   decisions name.

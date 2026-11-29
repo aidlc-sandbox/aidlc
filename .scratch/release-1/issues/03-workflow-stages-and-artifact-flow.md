@@ -18,8 +18,8 @@ and the unit of a code pull request.
 ## Answer
 
 One run takes the functional specification of one bounded context through five stages:
-Planning, Architecture, Stories, Design and Code. Release 1 exercises four of them on a
-backend-only vertical slice. The shape is recorded in
+Planning, Architecture, Stories, Design and Code. Release 1 exercises all five on a vertical
+slice with one microservice and one frontend application. The shape is recorded in
 [ADR-0005](../../../docs/adr/0005-a-run-takes-one-bounded-context-through-five-stages.md); the
 terms (Bounded context, Run, Plan, Task, Target, Contract, Catalog, Devkit, Standards) are in
 `GLOSSARY.md`.
@@ -78,9 +78,11 @@ is approved.
 
 **What release 1 exercises**
 
-Planning, Architecture with the contract, Stories and Code, on a slice with one microservice
-and no frontend. With one target the code path is sequential. Design, the UI/UX role and
-frontend code are in the model and are not built; this was cut for speed.
+All five stages, on a slice with two targets: one microservice and one frontend application
+(Angular 19 on Node.js), with a design proposal approved by UI/UX. The developer first chose a
+backend-only slice and widened it the same day, so that the frontend does not need a separate
+later effort. With two targets the slice has at least one story whose two code pull requests
+can start together; whether release 1 runs them in parallel is left to "Stage orchestration".
 
 **Left to other tickets**
 
@@ -89,7 +91,9 @@ frontend code are in the model and are not built; this was cut for speed.
 - Where artifacts live, identifiers, and the contract's format: "Artifact layout, ownership
   and traceability".
 - What starts each stage and how much parallelism is turned on: "Stage orchestration".
-- Contract conformance and the rest of the bar for code: "Code stage quality bar".
+- Contract conformance and the rest of the bar for code, on both targets: "Code stage quality
+  bar".
+- How a design proposal shows screens in a pull request: "Design proposal form".
 
 **Known limits**
 
@@ -101,5 +105,6 @@ frontend code are in the model and are not built; this was cut for speed.
 **Portability:** the stage model does not depend on the environment. In the corporate
 environment the roles are held by different people, so each gate is a real review and no
 longer the developer acting in every role; catalog, devkit and standards are read from several
-repositories and not from synthetic copies in the product's own; and Design and frontend
-code become buildable once the UI/UX role and the frontend standards are available.
+repositories and not from synthetic copies in the product's own; and the design system, the
+frontend standards and the application scaffolder are Northwind Lending's real ones in place of the
+invented ones.

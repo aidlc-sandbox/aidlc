@@ -24,7 +24,7 @@ _Avoid_: context boundary, module, subdomain
 
 **Vertical slice**:
 The part of the **Pilot** that release 1 carries through every **Stage**, ending in one
-microservice whose code has passed its **Gate**.
+microservice and one frontend application whose code has passed its **Gate**.
 
 **Synthetic inputs**:
 Invented functional specifications, **Standards**, **Catalog** and **Devkit** that stand in

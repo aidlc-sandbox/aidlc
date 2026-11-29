@@ -22,5 +22,5 @@ expressed as two settings of the same configuration; and how it stays separate f
 - Which stage reads which reference material is configuration: catalog capabilities or
   integration specifications, devkit, standards by area. The starting table is in that
   ticket's answer.
-- The approval matrix has a sixth role, UI/UX, for design proposals. It is not exercised in
-  release 1.
+- The approval matrix has a sixth role, UI/UX, for design proposals, and release 1 exercises
+  it. Frontend code is approved by the Tech Lead, like backend code.

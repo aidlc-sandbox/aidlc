@@ -22,8 +22,8 @@ task, architecture decision and code traceable by a script.
 **2026-11-29, from "Workflow stages and artifact flow".**
 
 - Artifacts to place: the Plan, epics, architecture decisions, one contract per microservice,
-  stories (tasks inside, each with an identifier and a target) and code per target. Design
-  proposals are in the model but not built in release 1.
+  stories (tasks inside, each with an identifier and a target), design proposals (one per epic
+  with a user interface) and code per target, for a microservice and a frontend application.
 - Each stage writes only its own artifacts, so a path can map to exactly one group of owning
   roles.
 - Links already decided: architecture decisions name the targets and the catalog and devkit

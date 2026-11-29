@@ -19,6 +19,7 @@ repository with Pocock's skills says about the choice.
 
 **2026-11-29, from "Workflow stages and artifact flow".**
 
-- Release 1 needs skills for four stages: Planning (Plan and epics), Architecture
-  (architecture decisions and contracts), Stories (stories with tasks) and Code. Design is in
-  the model but not built.
+- Release 1 needs skills for five stages: Planning (Plan and epics), Architecture
+  (architecture decisions and contracts), Stories (stories with tasks), Design (design
+  proposals) and Code, the last for two kinds of target: a Java microservice and an Angular
+  application.

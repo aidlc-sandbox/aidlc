@@ -22,7 +22,7 @@ no improvement loop: the evaluation stage is out of scope.
 - Reuse can be counted from architecture decisions, which name every catalog and devkit entry
   they reuse.
 - Pull request kinds, for the first-pass approval rate: Planning (Plan and epics together),
-  Architecture (decisions and contracts together), Stories (one per epic), Code (one per story
-  and per target).
+  Architecture (decisions and contracts together), Stories (one per epic), Design (one per
+  epic with a user interface), Code (one per story and per target).
 - Lead time runs from the functional specification of a bounded context being in the
   repository to the approval of the run's last code pull request.

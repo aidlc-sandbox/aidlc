@@ -21,12 +21,14 @@ from exhausting the subscription allowance.
 **2026-11-29, from "Workflow stages and artifact flow".**
 
 - Transitions: the Planning gate starts Architecture; the Architecture gate starts Stories for
-  the epics; an epic's Stories gate starts Code for its stories (and Design, not built in
-  release 1). A run ends when its last code pull request is approved.
+  the epics; an epic's Stories gate starts Code for its stories and, if the epic has a user
+  interface, Design. A frontend code pull request waits for the Design gate; a microservice
+  one does not. A run ends when its last code pull request is approved.
 - Work is sequential only among pull requests on the same target. Stories pull requests of
   different epics, code pull requests on different targets and different runs may proceed in
-  parallel. Release 1 builds the sequential path because the slice has one target; decide here
-  how much parallelism to turn on, and make no choice that prevents the rest. The developer
-  stressed that lead time matters at the scale of the real programme.
+  parallel. The slice has two targets, so one story can have two code pull requests that start
+  together. Decide here how much parallelism release 1 turns on, and make no choice that
+  prevents the rest. The developer stressed that lead time matters at the scale of the real
+  programme.
 - Epics follow the Plan's order; the stories of an epic carry a declared order.
 - A stage that finds a gap upstream reports it in its pull request and does not fix it.

@@ -6,9 +6,10 @@ Label: wayfinder:map
 
 Nothing is left to decide before `/to-spec` writes `.scratch/release-1/spec.md`: the spec of
 Northwind AI-SDLC release 1. Release 1 is the product running one vertical slice of the pilot
-end to end in the sandbox: synthetic functional spec, then planning, epics, stories and tasks,
-architecture decisions, and one microservice whose code PR is approved, with the traceability
-chain complete and the five success criteria measurable.
+end to end in the sandbox: the synthetic functional spec of one bounded context, then the plan
+and epics, architecture decisions and contracts, stories and tasks, a design proposal, and one
+microservice and one frontend application whose code pull requests are approved, with the
+traceability chain complete and the five success criteria measurable.
 
 ## Notes
 
@@ -42,8 +43,11 @@ input.
   (ADR-0004).
 - All pilot inputs are synthetic. No real Northwind Lending material enters the sandbox.
 - The Copilot runtime is not run in the sandbox; compatibility is kept as a format constraint.
-- The vertical slice is backend only. The Design stage, the UI/UX role and frontend code are
-  in the model (ADR-0005) and are not built in release 1.
+- The vertical slice exercises all five stages (ADR-0005) on two targets: one microservice and
+  one frontend application, with a design proposal approved by UI/UX. The developer chose this
+  on 2026-11-29 to avoid a separate later effort for the frontend.
+- Frontend targets are Angular 19, with Node.js as toolchain only. The rest of the frontend
+  stack comes from the synthetic frontend standards and devkit.
 
 **Facts every session should know**
 
@@ -65,14 +69,14 @@ input.
 - [Copilot as the corporate runtime](issues/01-copilot-as-the-corporate-runtime.md): GitHub Agentic Workflows on the Copilot engine is the likely surface, Copilot CLI in Actions the fallback, the cloud agent blocked by user-token and self-approval rules; skills, `AGENTS.md` and plain prompts are portable, agent files, model identifiers, hooks and the workflow layer are generated per runtime.
 - [Safe agent triggering in a public repository](issues/02-safe-agent-triggering-in-a-public-repository.md): safe enough if all agent output and logs are accepted as public; collaborator-only pull requests and issues, a login guard in every workflow, an environment-scoped token and an App that cannot edit workflows; checklist on the research branch.
 - [Exposing standards and the catalog to agents](issues/18-exposing-standards-and-the-catalog-to-agents.md): Copilot Spaces over MCP has no query and drops repository sources, so it is not shortlisted; the candidates are sparse checkout plus index files, one Agent Skill per collection, and GitHub MCP file reads driven by the same index files; the choice is left to spec ingestion and catalog consultation.
-- [Workflow stages and artifact flow](issues/03-workflow-stages-and-artifact-flow.md): one run takes one bounded context through Planning, Architecture, Stories, Design and Code; Architecture precedes Stories and also proposes each microservice's contract; one code pull request per story and per target; release 1 exercises four stages on a backend-only slice (ADR-0005).
+- [Workflow stages and artifact flow](issues/03-workflow-stages-and-artifact-flow.md): one run takes one bounded context through Planning, Architecture, Stories, Design and Code; Architecture precedes Stories and also proposes each microservice's contract; one code pull request per story and per target; release 1 exercises all five on a slice with one microservice and one frontend application (ADR-0005).
 
 ## Not yet specified
 
 - **Reviewer experience.** What each role sees when a pull request arrives: summary, what to
   check, how to ask for changes so that the agent understands. It drives the first-pass
-  approval rate, but it cannot be shaped before the stages and the artifact layout exist.
-  Likely a prototype.
+  approval rate, but it cannot be shaped before the artifact layout exists. Likely a
+  prototype. The UI/UX part has its own ticket, "Design proposal form".
 - **Model and effort per stage, and the usage budget.** Which model each agent uses and how
   many runs a full pass of the vertical slice costs against the subscription allowance. Waits
   on the runtime, the product configuration and what the walking skeleton measures.
@@ -101,9 +105,6 @@ input.
 - **The whole fixed asset management domain**: release 1 proves one vertical slice; covering
   the domain is use of the product.
 - **Reverse engineering COBOL**: the pilot starts from functional specifications.
-- **The frontend path** (the Design stage, the UI/UX gate, frontend code, the form of a design
-  proposal, frontend standards and devkit): the model provides for it, the slice is backend
-  only. Cut for speed.
 - **Integration between runs**: another bounded context building against an approved contract,
   and a finished microservice entering the catalog with its capabilities and integration
   specification. Release 1 has one run.
