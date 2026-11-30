@@ -9,8 +9,6 @@ on:
         description: "Pull request to revise (empty starts stage 1)"
         required: false
         default: ""
-  pull_request_review:
-    types: [submitted]
   issue_comment:
     types: [created]
   push:
@@ -20,32 +18,9 @@ on:
 permissions: {}
 
 jobs:
-  relay-review:
-    # Runs on the pull request's merge ref, which the agent environment rejects, so it holds
-    # no secrets: it only turns "Request changes" into a dispatch on main.
-    if: >-
-      github.event_name == 'pull_request_review' &&
-      github.actor == 'fabio-vitali' && github.triggering_actor == 'fabio-vitali' &&
-      github.event.review.state == 'changes_requested' &&
-      startsWith(github.event.pull_request.head.ref, 'proto-gate/')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      actions: write
-    steps:
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: gh workflow run proto-gate-loop.yml -R "$GITHUB_REPOSITORY" --ref main -f pr="$PR_NUMBER"
-
   route:
     # No secrets here: decide what, if anything, the agent job does.
-    # A dispatch made by relay-review with the default token is accepted and logged, to learn
-    # which actor GitHub reports for it.
-    if: >-
-      github.event_name != 'pull_request_review' && (
-      (github.actor == 'fabio-vitali' && github.triggering_actor == 'fabio-vitali') ||
-      (github.event_name == 'workflow_dispatch' && github.actor == 'github-actions[bot]'))
+    if: github.actor == 'fabio-vitali' && github.triggering_actor == 'fabio-vitali'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -62,9 +37,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
-          REVIEW_STATE: ${{ github.event.review.state }}
-          PR_HEAD: ${{ github.event.pull_request.head.ref }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
           DISPATCH_PR: ${{ inputs.pr }}
           ACTOR: ${{ github.actor }}
           TRIGGERING_ACTOR: ${{ github.triggering_actor }}
@@ -79,7 +51,7 @@ jobs:
               if [ -n "$DISPATCH_PR" ]; then
                 head=$(gh pr view "$DISPATCH_PR" -R "$GITHUB_REPOSITORY" --json headRefName --jq .headRefName)
                 if [[ "$head" == proto-gate/* ]]; then mode=revise; pr="$DISPATCH_PR"; ref="$head"; fi
-              elif [ "$ACTOR" = fabio-vitali ]; then
+              else
                 mode=stage; stage=1; ref=main
               fi ;;
             issue_comment)
@@ -167,8 +139,8 @@ jobs:
           wc -l .agent-input/review.md
 
       - name: Install the Bash sandbox dependencies
-        # claude-code-action requires Claude Code's Bash sandbox, which needs bubblewrap and
-        # socat; Ubuntu 24.04 also blocks unprivileged user namespaces through AppArmor.
+        # Claude Code's Bash sandbox needs bubblewrap and socat; Ubuntu 24.04 also blocks
+        # unprivileged user namespaces through AppArmor.
         run: |
           set -euo pipefail
           sudo apt-get update -qq
@@ -183,32 +155,34 @@ jobs:
           git show "origin/main:prototype-gate-loop/prompts/$f" > .agent-input/prompt.md
           date +%s > "$RUNNER_TEMP/agent-start"
 
+      - name: Install Claude Code
+        run: npm install -g --no-fund --no-audit @anthropic-ai/claude-code@2.1.332
+
       - name: Run the dummy agent
-        id: claude
-        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
-        with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          github_token: ${{ github.token }}
-          show_full_output: "false"
-          display_report: "false"
-          prompt: |
-            Read .agent-input/prompt.md and follow it exactly.
-          claude_args: >-
-            --model sonnet
-            --max-turns 30
-            --permission-mode default
-            --allowedTools "Read,Write,Edit,Glob,Grep,Bash(bash prototype-gate-loop/check-env.sh)"
-            --disallowedTools "WebFetch,WebSearch"
+        # The runtime adapter starts the CLI itself, as `copilot -p` would on the corporate side.
+        # Only this step holds the subscription token; no GitHub token reaches the agent.
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/agent-settings.json" <<'JSON'
+          {"sandbox": {"enabled": true, "allowUnsandboxedCommands": false, "failIfUnavailable": true}}
+          JSON
+          claude -p "Read .agent-input/prompt.md and follow it exactly." \
+            --model sonnet \
+            --max-turns 30 \
+            --permission-mode default \
+            --settings "$RUNNER_TEMP/agent-settings.json" \
+            --allowedTools "Read,Write,Edit,Glob,Grep,Bash(bash prototype-gate-loop/check-env.sh)" \
+            --disallowedTools "WebFetch,WebSearch" \
+            --output-format json > "$RUNNER_TEMP/result.json"
 
       - name: Measure the run
-        if: always() && steps.claude.outputs.execution_file != ''
-        env:
-          EXEC_FILE: ${{ steps.claude.outputs.execution_file }}
+        if: always()
         run: |
           set -euo pipefail
           end=$(date +%s); start=$(cat "$RUNNER_TEMP/agent-start")
           jq -r --arg wall "$((end - start))" '
-            [.[] | select(.type == "result")] | last |
             "| Metric | Value |\n|---|---|\n" +
             "| Agent step wall time (s) | \($wall) |\n" +
             "| duration_ms | \(.duration_ms) |\n" +
@@ -221,10 +195,9 @@ jobs:
             "| cache_read_input_tokens | \(.usage.cache_read_input_tokens) |\n" +
             "| output_tokens | \(.usage.output_tokens) |\n" +
             "| models | \((.modelUsage // {}) | keys | join(", ")) |"
-          ' "$EXEC_FILE" > "$RUNNER_TEMP/metrics.md"
+          ' "$RUNNER_TEMP/result.json" > "$RUNNER_TEMP/metrics.md"
           cat "$RUNNER_TEMP/metrics.md" >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/metrics.md"
-          echo "~/.claude after the agent:"; ls -A ~/.claude 2>/dev/null || echo "(none)"
 
       - name: Refuse changes outside the stage folder
         run: |
