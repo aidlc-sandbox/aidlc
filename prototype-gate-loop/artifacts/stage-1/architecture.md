@@ -1,6 +1,6 @@
 # Architecture: Asset Card (dummy)
 
-- Read-only card showing asset name, acquisition date, current book value.
+- Read-only card showing asset name, acquisition date, current book value. Dates are shown without time of day.
 - Single GET endpoint: `/assets/{id}/card` returns JSON with the three fields.
 - Thin UI component renders the JSON; no editing, no local state beyond fetch status.
 - Data comes from a hypothetical asset-register service; no writes anywhere.
