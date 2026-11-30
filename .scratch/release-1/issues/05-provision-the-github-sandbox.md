@@ -98,3 +98,11 @@ App for agent identity, the read-only workflow token, SHA pinning, the actions a
 CODEOWNERS on `/.github/`, environment-scoped secrets and the rulesets carry over, but the
 ruleset bypass should go to a named release role, not to every repository admin. The Claude
 token is replaced by the Copilot runtime's credentials.
+
+## Comments
+
+**F1, anonymous check after the push (2026-11-30).** Without a token: repository, Actions run
+list (empty), environment names (`agent`), the `main` ruleset's rules and `CODEOWNERS` are
+readable; Actions secrets, environment secrets and the collaborator list return 401. Run logs
+will be public once workflows run, as the research expected. The direct push of `main` went
+through the admin bypass.
