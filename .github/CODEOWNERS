@@ -7,3 +7,8 @@
 /.claude/    @fabio-vitali
 /CLAUDE.md   @fabio-vitali
 /AGENTS.md   @fabio-vitali
+
+# PROTOTYPE (Gate loop walking skeleton): one file per role team, to test whether one
+# approval by a person in several teams satisfies several code owners. Removed with it.
+/prototype-gate-loop/artifacts/stage-1/architecture.md  @aidlc-sandbox/architect
+/prototype-gate-loop/artifacts/stage-1/threats.md       @aidlc-sandbox/security

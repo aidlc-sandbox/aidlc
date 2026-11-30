@@ -2,7 +2,7 @@
 
 Map: [Release 1 map](../map.md)
 Type: prototype
-Status: open
+Status: claimed
 Blocked by: 02, 05
 
 ## Question
