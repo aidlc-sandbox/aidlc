@@ -139,8 +139,9 @@ jobs:
           wc -l .agent-input/review.md
 
       - name: Install the Bash sandbox dependencies
-        # Claude Code's Bash sandbox needs bubblewrap and socat; Ubuntu 24.04 also blocks
-        # unprivileged user namespaces through AppArmor.
+        # CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 isolates subprocesses with bubblewrap and socat;
+        # Ubuntu 24.04 also blocks unprivileged user namespaces through AppArmor. The full Bash
+        # sandbox is not enabled: nested inside the scrub it fails on hosted runners.
         run: |
           set -euo pipefail
           sudo apt-get update -qq
@@ -165,14 +166,10 @@ jobs:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
           set -euo pipefail
-          cat > "$RUNNER_TEMP/agent-settings.json" <<'JSON'
-          {"sandbox": {"enabled": true, "allowUnsandboxedCommands": false, "failIfUnavailable": true}}
-          JSON
           claude -p "Read .agent-input/prompt.md and follow it exactly." \
             --model sonnet \
             --max-turns 30 \
             --permission-mode default \
-            --settings "$RUNNER_TEMP/agent-settings.json" \
             --allowedTools "Read,Write,Edit,Glob,Grep,Bash(bash prototype-gate-loop/check-env.sh)" \
             --disallowedTools "WebFetch,WebSearch" \
             --output-format json > "$RUNNER_TEMP/result.json"
