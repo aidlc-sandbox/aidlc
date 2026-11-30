@@ -45,6 +45,7 @@ input.
   (ADR-0004).
 - All pilot inputs are synthetic. No real Northwind Lending material enters the sandbox.
 - The Copilot runtime is not run in the sandbox; compatibility is kept as a format constraint.
+  The developer reopened this on 2026-11-30: see "Copilot adapter in release 1".
 - The vertical slice exercises all five stages (ADR-0005) on two targets: one microservice and
   one frontend application, with a design proposal approved by UI/UX. The developer chose this
   on 2026-11-29 to avoid a separate later effort for the frontend.
@@ -66,6 +67,9 @@ input.
 - The sandbox Jira site is `aidlc-sandbox.atlassian.net`, on Free. Its roles and permissions
   are frozen since the downgrade from the trial; scripts call it through
   `https://api.atlassian.com/ex/jira/{cloudId}`.
+- The `agent` environment admits `main` and `refs/pull/*/merge`, so reviews and merges start
+  agents natively. Agents run through the pinned Claude Code CLI (`claude -p`), not
+  `claude-code-action`, and the adapter follows `gh-aw`'s shape (ADR-0007).
 
 ## Decisions so far
 
@@ -80,17 +84,19 @@ input.
 - [Provision the GitHub sandbox](issues/05-provision-the-github-sandbox.md): org `aidlc-sandbox`, public repo `aidlc-sandbox/aidlc` with history neutralized to Northwind Lending, six role teams, custom App `aidlc-sandbox-agent` without Workflows, secrets only in the `agent` environment; safe-triggering checklist applied, with an admin bypass on the `main` ruleset so the developer pushes directly; F2–F4 checks moved to the walking skeleton.
 - [Provision the Jira Cloud Free site](issues/06-provision-the-jira-cloud-free-site.md): Free site `aidlc-sandbox`, set up during its Standard trial so the developer keeps project admin and delete after the downgrade; company-managed Scrum project `AIDLC` with a required select field on its screens; scoped token stored locally only; entity properties are not searchable by JQL without an app, labels are.
 - [Agent runtime portability](issues/07-agent-runtime-portability.md): agents are written once as runtime-neutral agent definitions and a runtime adapter per runtime runs them; `gh-aw` on Copilot is the corporate target, CLI the fallback; release 1 builds only the Claude Code adapter plus a mapping table; agents never commit or open pull requests, never load the dev tooling, and use no hooks, MCP or subagents (ADR-0006).
+- [Gate loop walking skeleton](issues/08-gate-loop-walking-skeleton.md): the loop works with native gestures. A dispatch starts a stage, "Request changes" a revision, and the merge the next stage, once the `agent` environment admits pull request merge refs. The adapter runs the pinned CLI in `gh-aw`'s shape instead of `claude-code-action`. One approval satisfies several code-owner and required-reviewer teams. F2 passed and F3 stays unverified. A dummy stage takes about 1 minute (ADR-0007).
 
 ## Not yet specified
 
 - **Reviewer experience.** What each role sees when a pull request arrives: summary, what to
   check, how to ask for changes so that the agent understands. It drives the first-pass
   approval rate, but it cannot be shaped before the artifact layout exists. Likely a
-  prototype. The UI/UX part has its own ticket, "Design proposal form".
+  prototype. Known: the reviewer uses only ordinary GitHub reviews (ADR-0007). The UI/UX part has its own ticket, "Design proposal form".
 - **Model and effort per stage, and the usage budget.** Which model each agent uses and how
   many runs a full pass of the vertical slice costs against the subscription allowance. Waits
-  on the product configuration and what the walking skeleton measures; agent definitions name
-  a model family alias.
+  on the product configuration; agent definitions name a model family alias. Floor measured by
+  the walking skeleton: a dummy Sonnet run is about 30 seconds and 120k to 170k mostly cached
+  tokens; the limit was not reached in about 18 runs in two hours.
 - **When an agent cannot converge.** How many revision rounds before the workflow stops and
   who is told. May fall out of stage orchestration or need its own ticket.
 - **Consistency across artifacts.** What happens when a later artifact contradicts an approved
@@ -113,6 +119,7 @@ input.
 - **Moving to the corporate environment**: a later effort. This map only records portability
   notes.
 - **Running the Copilot runtime in the sandbox**: validated only in the corporate environment.
+  Under review in [Copilot adapter in release 1](issues/22-copilot-adapter-in-release-1.md).
 - **Amazon Bedrock**: dropped by ADR-0004.
 - **The whole fixed asset management domain**: release 1 proves one vertical slice; covering
   the domain is use of the product.

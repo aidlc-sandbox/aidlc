@@ -34,3 +34,8 @@ no improvement loop: the evaluation stage is out of scope.
 - Five planted cases have a known right outcome each (see the answer of ticket 04). They are
   not success criteria, but the report could show them.
 - Only one epic reaches code, so traceability completeness is measured on that epic's chain.
+
+**2026-11-30, from "Gate loop walking skeleton".**
+
+- `claude -p --output-format json` gives per-run `duration_ms`, `num_turns`, `total_cost_usd` and token usage. The skeleton appended them to each pull request body as a table, which is a ready source for lead time and usage.
+- Rule suites (`GET /repos/{owner}/{repo}/rulesets/rule-suites`) record whether a merge passed the rules or bypassed them. A merge with `pass` is a clean signal of a real approval.

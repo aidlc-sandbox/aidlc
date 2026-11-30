@@ -1,0 +1,49 @@
+# The Claude Code adapter runs the CLI itself, in the shape of gh-aw
+
+The corporate runtime is `gh-aw` on the Copilot engine (ADR-0006). The sandbox's Claude Code
+adapter is built so that moving to it changes the adapter, not the flow:
+
+- Agents are started only by native GitHub events:
+  - a dispatch starts a stage;
+  - an ordinary "Request changes" review (`pull_request_review`) starts a revision;
+  - merging an approved pull request (`pull_request: closed`) starts the next stage.
+- The agent only writes files in the working tree. A separate step, holding the App token,
+  commits and opens the pull request or pushes the revision, as `gh-aw` `safe-outputs` do.
+- The adapter installs a pinned Claude Code CLI and runs `claude -p`, as the fallback runs
+  `copilot -p`.
+
+The walking skeleton ("Gate loop walking skeleton") ran this loop end to end.
+
+## Considered options
+
+- **`anthropics/claude-code-action`:** rejected. It does not support `push` events and
+  rejects bot actors. On pull requests authored by the App it denies shells and test runners,
+  so a Code revision could not run its tests.
+- **A `/revise` comment as the revision trigger:** rejected. Reviewers should use only the
+  ordinary pull request review. It was needed only while the secrets' environment admitted
+  `main` alone; the environment now also admits `refs/pull/*/merge`.
+- **Running `gh-aw` itself in the sandbox with `engine: claude`:** rejected. `gh-aw` does not
+  accept a Claude subscription token, only a billed API key, and the sandbox must cost
+  nothing.
+
+## Consequences
+
+- The `agent` environment admits pull request merge refs, which removes a layer of defence
+  in depth. That is acceptable only while the agent App has no Workflows permission,
+  CODEOWNERS covers `/.github/`, and only collaborators open pull requests.
+- Every agent job checks that the developer's login is both `github.actor` and
+  `github.triggering_actor`, and skips the App's own events.
+- The adapter reads prompts and agent configuration from `main`, never from the pull request
+  branch. A pull request's merge ref keeps the workflow it was opened with until its branch is
+  updated.
+- No GitHub token reaches the agent; the App token is minted after the agent has finished.
+- The adapter does by hand what `gh-aw` provides:
+  - collecting the reviewer's comments;
+  - refusing changes outside the stage's folder;
+  - opening or updating the pull request as the App;
+  - keeping the run metrics.
+  
+  That code is sandbox-only and is not ported.
+- `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` hides the subscription token from the agent's shell.
+  It needs `bubblewrap`, `socat` and the AppArmor user-namespace sysctl on the runner.
+  Claude Code's full Bash sandbox does not work nested inside it on hosted runners.

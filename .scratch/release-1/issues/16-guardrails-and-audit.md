@@ -27,3 +27,12 @@ per client bank needs anything in release 1 or is only a portability note.
 - Limits live in the runtime adapter's tool allowlist; release 1 agents use no hooks and no MCP servers. A hook added here must also get its Copilot translation in the mapping table.
 - Agents never commit, push or edit their own configuration; the adapter gives them a view without dev tooling and without `.scratch/`.
 - Transcript capture is adapter-specific: `execution_file` in the sandbox, `gh aw audit` in the corporate environment.
+
+**2026-11-30, from "Gate loop walking skeleton".**
+
+- F2 passed. With `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`, the subscription token is absent from the agent's shell and not readable in `/proc`, and with the CLI adapter no GitHub token reaches the agent. The App token is minted after the agent ends.
+- The full Bash sandbox fails nested inside the scrub on hosted runners, so network allow-listing through it is not available.
+- The workflow refuses any change outside the stage's folder before it commits. This worked as a cheap write boundary.
+- `claude-code-action` is not used (ADR-0007), so transcript capture is not `execution_file`. `claude -p --output-format json` gives only the final result and metrics; a full transcript needs `stream-json` or the session file. The comment filtering the action did is replaced by the workflow collecting only the developer's comments.
+- F3 was not verified (no second person). It moves to the corporate environment.
+- The `agent` environment now admits `refs/pull/*/merge` as well as `main`. That holds only while the App lacks the Workflows permission, CODEOWNERS covers `/.github/`, and only collaborators open pull requests (ADR-0007).

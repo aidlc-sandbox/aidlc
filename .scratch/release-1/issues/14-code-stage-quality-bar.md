@@ -54,3 +54,8 @@ mocks of its contract.
 
 - No subagents in release 1. If the Code stage needs delegation to reach the bar, say so here; it would return only through the portable `Task` tool.
 - Agents never edit `.github/`, `.claude/`, `AGENTS.md` or `CODEOWNERS`. In `gh-aw`, `pom.xml` is protected by default, so the corporate Code stage needs an exclusion (untested).
+
+**2026-11-30, from "Gate loop walking skeleton".**
+
+- With the CLI adapter, a revision run on an App-authored pull request can run shell commands allowed by its tool allowlist. `claude-code-action` would have denied test runners there, which is one reason it was dropped (ADR-0007).
+- The runner needs `bubblewrap` and `socat` for the subprocess scrub. Claude Code's full Bash sandbox does not work on hosted runners, so network limits during tests must come from elsewhere.

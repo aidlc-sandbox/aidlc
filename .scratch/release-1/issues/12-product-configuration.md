@@ -30,3 +30,8 @@ expressed as two settings of the same configuration; and how it stays separate f
 - Agent definitions are runtime-neutral; the runtime adapter owns agent file format, allowlist syntax, tokens, workflow steps, limits and transcript capture (ADR-0006). Decide here the schema and location of the definitions and of the mapping table.
 - Decide the mechanism by which the adapter keeps dev tooling (`.claude/skills/`, root `CLAUDE.md`) and `.scratch/` out of the agent's view, and where the product instruction file lives before the adapter delivers it as `AGENTS.md`.
 - Models are named by family alias (`opus`, `sonnet`, `haiku`). Release 1 generates Claude Code files only.
+
+**2026-11-30, from "Gate loop walking skeleton".**
+
+- Claude Code's bundled skills (`code-review`, `simplify`, `init`, `security-review`, `loop` and others) are always in an agent's context. `--disable-slash-commands` would remove product skills too. Decide whether that matters and how to hide them.
+- The adapter installs a pinned Claude Code CLI (2.1.332 in the skeleton) and reads prompts from `main`, never from the pull request branch (ADR-0007).

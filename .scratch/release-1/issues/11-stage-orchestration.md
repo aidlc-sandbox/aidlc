@@ -44,3 +44,10 @@ from exhausting the subscription allowance.
 
 - One job runs one agent, with no subagents in release 1. If a stage needs delegation, it returns only through the portable `Task` tool (aliased `agent` in Copilot) with a mapping-table row.
 - A revision is a fresh run from the pull request branch, review comments and artifact; the workflow, not the agent, commits and opens pull requests.
+
+**2026-11-30, from "Gate loop walking skeleton".**
+
+- Triggers are settled by ADR-0007. A dispatch starts a stage, a "Request changes" review starts a revision, and `pull_request: closed` with `merged` starts the next stage. Decide here how a merge tells which stage and which epic or story it closes when several are in flight.
+- A pull request keeps the workflow file of its merge ref until its branch is updated. Decide how in-flight pull requests are handled when the workflow changes.
+- Events made by the App start runs that the actor guard skips. Expect them in the run list.
+- A dummy stage job takes about one minute, of which about 30 seconds is the agent. Concurrency per pull request with `cancel-in-progress: false` worked.
