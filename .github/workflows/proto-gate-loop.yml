@@ -146,6 +146,8 @@ jobs:
           if [ "$MODE" = revise ]; then f=revise.md; else f="stage-$STAGE.md"; fi
           git fetch -q --depth=1 origin main
           git show "origin/main:prototype-gate-loop/prompts/$f" > .agent-input/prompt.md
+          # A new proposal starts from an empty stage folder; a revision keeps it.
+          if [ "$MODE" = stage ]; then rm -rf "prototype-gate-loop/artifacts/stage-$STAGE"; fi
           date +%s > "$RUNNER_TEMP/agent-start"
 
       - name: Install Claude Code
