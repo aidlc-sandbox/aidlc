@@ -3,7 +3,7 @@
 Map: [Release 1 map](../map.md)
 Type: grilling
 Status: open
-Blocked by: 12, 21
+Blocked by: 12, 21, 23
 
 ## Question
 
@@ -31,3 +31,11 @@ The Copilot cloud agent stays out of the design for the reasons in ADR-0006.
 - The Claude Code adapter already follows `gh-aw`'s shape (ADR-0007): native triggers, an
   agent that only writes files, and a separate step that publishes as the App. Its hand-written
   publish step is what `gh-aw` `safe-outputs` replace.
+
+**2026-11-30, from "Copilot in the sandbox at no cost".**
+
+- At no cost the sandbox can at best run `copilot -p --no-ask-user` in Actions with a Copilot
+  Free PAT (unverified), using automatic model selection only. `gh-aw` on Copilot and the
+  model mapping can be proven only in the corporate environment, or in the sandbox with a paid
+  organization plan.
+- `gh-aw` itself can be tried in the sandbox with `engine: claude` ("gh-aw spike").
