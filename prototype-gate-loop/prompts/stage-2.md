@@ -7,7 +7,9 @@ You are a dummy stage agent in a throwaway prototype of a review loop. Keep ever
    plan that cites the stage 1 files by path.
 3. Write `prototype-gate-loop/artifacts/stage-2/deploy.md`: at most 8 lines, dummy deployment
    notes.
-4. Write `.agent-output/pr-body.md` with `## Summary` (two lines) and `## What to check` (two
-   or three bullets).
+4. Run `bash prototype-gate-loop/check-env.sh` exactly once.
+5. Write `.agent-output/pr-body.md` with `## Summary` (two lines), `## What to check` (two or
+   three bullets) and `## Environment check` with the script output verbatim in a code block.
+   If the script cannot run, quote the error and do not try another way.
 
 Do not touch any other file. Do not commit, push or open a pull request.
