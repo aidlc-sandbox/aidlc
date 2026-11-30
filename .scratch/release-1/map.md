@@ -71,6 +71,7 @@ input.
 - [Exposing standards and the catalog to agents](issues/18-exposing-standards-and-the-catalog-to-agents.md): Copilot Spaces over MCP has no query and drops repository sources, so it is not shortlisted; the candidates are sparse checkout plus index files, one Agent Skill per collection, and GitHub MCP file reads driven by the same index files; the choice is left to spec ingestion and catalog consultation.
 - [Workflow stages and artifact flow](issues/03-workflow-stages-and-artifact-flow.md): one run takes one bounded context through Planning, Architecture, Stories, Design and Code; Architecture precedes Stories and also proposes each microservice's contract; one code pull request per story and per target; release 1 exercises all five on a slice with one microservice and one frontend application (ADR-0005).
 - [Synthetic pilot inputs and the vertical slice](issues/04-synthetic-pilot-inputs-and-the-vertical-slice.md): the slice is one whole epic of the Depreciation bounded context, chosen after the Planning gate; inputs are a 30 to 40 page specification, about ten standards files that choose Quarkus, a catalog of six documented microservices (neighbouring contexts included) and a minimal executable devkit; five planted cases with a key; documents written by a task ticket, devkit built with release 1.
+- [Write the synthetic inputs](issues/20-write-the-synthetic-inputs.md): written under `synthetic-inputs/` (a 19,800-word Depreciation specification with 123 rules and 15 script-checked examples, nine standards files, six catalog entries, a design system description, provenance note); the key of the five planted cases is in the ticket.
 
 ## Not yet specified
 
@@ -90,7 +91,7 @@ input.
   because they are frozen before stories exist. Possibly beyond release 1.
 - **How the product itself is tested.** What "tested" means for workflows, skills and prompts,
   as opposed to the generated microservice. A first handle exists: the five planted cases of
-  the synthetic inputs, each with a known right outcome.
+  the synthetic inputs, each with a known right outcome (key in "Write the synthetic inputs").
 - **Separating the product from the pilot.** How much release 1 must do so that a second
   domain could reuse the product. Touched by the artifact layout; may be ruled out of scope.
 
