@@ -4,19 +4,48 @@ name: proto-gate-loop
 
 on:
   workflow_dispatch:
+    inputs:
+      pr:
+        description: "Pull request to revise (empty starts stage 1)"
+        required: false
+        default: ""
   pull_request_review:
     types: [submitted]
   issue_comment:
     types: [created]
-  pull_request:
-    types: [closed]
+  push:
+    branches: [main]
+    paths: ["prototype-gate-loop/artifacts/stage-1/**"]
 
 permissions: {}
 
 jobs:
+  relay-review:
+    # Runs on the pull request's merge ref, which the agent environment rejects, so it holds
+    # no secrets: it only turns "Request changes" into a dispatch on main.
+    if: >-
+      github.event_name == 'pull_request_review' &&
+      github.actor == 'fabio-vitali' && github.triggering_actor == 'fabio-vitali' &&
+      github.event.review.state == 'changes_requested' &&
+      startsWith(github.event.pull_request.head.ref, 'proto-gate/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: gh workflow run proto-gate-loop.yml -R "$GITHUB_REPOSITORY" --ref main -f pr="$PR_NUMBER"
+
   route:
     # No secrets here: decide what, if anything, the agent job does.
-    if: github.actor == 'fabio-vitali' && github.triggering_actor == 'fabio-vitali'
+    # A dispatch made by relay-review with the default token is accepted and logged, to learn
+    # which actor GitHub reports for it.
+    if: >-
+      github.event_name != 'pull_request_review' && (
+      (github.actor == 'fabio-vitali' && github.triggering_actor == 'fabio-vitali') ||
+      (github.event_name == 'workflow_dispatch' && github.actor == 'github-actions[bot]'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -36,7 +65,9 @@ jobs:
           REVIEW_STATE: ${{ github.event.review.state }}
           PR_HEAD: ${{ github.event.pull_request.head.ref }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_MERGED: ${{ github.event.pull_request.merged }}
+          DISPATCH_PR: ${{ inputs.pr }}
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           ISSUE_IS_PR: ${{ github.event.issue.pull_request != null }}
           COMMENT_BODY: ${{ github.event.comment.body }}
@@ -45,24 +76,24 @@ jobs:
           mode=none; stage=""; pr=""; ref=""
           case "$EVENT" in
             workflow_dispatch)
-              mode=stage; stage=1; ref=main ;;
-            pull_request_review)
-              if [ "$REVIEW_STATE" = "changes_requested" ] && [[ "$PR_HEAD" == proto-gate/* ]]; then
-                mode=revise; pr="$PR_NUMBER"; ref="$PR_HEAD"
+              if [ -n "$DISPATCH_PR" ]; then
+                head=$(gh pr view "$DISPATCH_PR" -R "$GITHUB_REPOSITORY" --json headRefName --jq .headRefName)
+                if [[ "$head" == proto-gate/* ]]; then mode=revise; pr="$DISPATCH_PR"; ref="$head"; fi
+              elif [ "$ACTOR" = fabio-vitali ]; then
+                mode=stage; stage=1; ref=main
               fi ;;
             issue_comment)
               if [ "$ISSUE_IS_PR" = "true" ] && [[ "$COMMENT_BODY" == /revise* ]]; then
                 head=$(gh pr view "$ISSUE_NUMBER" -R "$GITHUB_REPOSITORY" --json headRefName --jq .headRefName)
                 if [[ "$head" == proto-gate/* ]]; then mode=revise; pr="$ISSUE_NUMBER"; ref="$head"; fi
               fi ;;
-            pull_request)
-              if [ "$PR_MERGED" = "true" ] && [[ "$PR_HEAD" == proto-gate/stage-1-* ]]; then
-                mode=stage; stage=2; ref=main
-              fi ;;
+            push)
+              mode=stage; stage=2; ref=main ;;
           esac
           if [ "$mode" = revise ]; then
             stage=$(sed -E 's#^proto-gate/stage-([0-9]+)-.*#\1#' <<<"$ref")
           fi
+          echo "actor=$ACTOR triggering_actor=$TRIGGERING_ACTOR"
           echo "event=$EVENT mode=$mode stage=$stage pr=$pr ref=$ref github.ref=$GITHUB_REF"
           { echo "mode=$mode"; echo "stage=$stage"; echo "pr=$pr"; echo "ref=$ref"; echo "trigger=$EVENT"; } >> "$GITHUB_OUTPUT"
 
@@ -144,11 +175,12 @@ jobs:
           sudo apt-get install -y -qq bubblewrap socat
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
 
-      - name: Pick the prompt
-        id: p
+      - name: Take the prompt from main, never from the pull request branch
         run: |
-          if [ "$MODE" = revise ]; then f=prototype-gate-loop/prompts/revise.md; else f="prototype-gate-loop/prompts/stage-$STAGE.md"; fi
-          echo "file=$f" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          if [ "$MODE" = revise ]; then f=revise.md; else f="stage-$STAGE.md"; fi
+          git fetch -q --depth=1 origin main
+          git show "origin/main:prototype-gate-loop/prompts/$f" > .agent-input/prompt.md
           date +%s > "$RUNNER_TEMP/agent-start"
 
       - name: Run the dummy agent
@@ -160,7 +192,7 @@ jobs:
           show_full_output: "false"
           display_report: "false"
           prompt: |
-            Read ${{ steps.p.outputs.file }} and follow it exactly.
+            Read .agent-input/prompt.md and follow it exactly.
           claude_args: >-
             --model sonnet
             --max-turns 30
