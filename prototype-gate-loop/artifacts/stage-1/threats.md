@@ -1,8 +1,5 @@
-# Asset card: dummy threats (prototype only)
+# Asset card: dummy threats (prototype only, all made up)
 
-- Unauthorized read: a user views assets they should not see. Mitigate with per-asset access checks.
-- ID enumeration: sequential ids let someone probe for assets. Use opaque ids.
-- Stale book value: a cached or outdated value is shown as current. Compute on read.
-- Data leakage in errors: 404 vs 403 reveals asset existence. Return a uniform response.
+- Unauthorized access: unauthorized reads, id enumeration, 404 vs 403 leaks. Use per-asset access checks, opaque ids, uniform errors.
+- Stale book value: a cached or outdated value shown as current. Compute on read.
 - Injection via asset name: unescaped name rendered in UI. Escape on output.
-- All threats are made up for the prototype.

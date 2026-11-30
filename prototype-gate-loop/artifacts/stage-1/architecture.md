@@ -9,4 +9,5 @@
 - Dates: stored UTC, rendered in the viewer's locale.
 - Errors: unknown id -> 404 and an "asset not found" card state.
 - Caching: none in v1; revisit if reads become hot.
+- Book value caching: the value is not cached in v1 (computed on each read); if cached later, invalidate on cost or depreciation-rule change.
 - Everything here is made up for the prototype.
