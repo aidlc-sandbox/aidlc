@@ -5,3 +5,4 @@
 3. Stale or wrong book value: depreciation miscalculated, misleading finance users.
 4. Injection: asset name rendered unescaped in the view (escape output).
 5. Information leak: error messages reveal whether an id exists.
+6. Stale acquisition date: an outdated or wrong acquisition date skews depreciation and book value (source the date from the system of record).
