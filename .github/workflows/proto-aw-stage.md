@@ -25,10 +25,10 @@ checkout:
 tools:
   edit:
 safe-outputs:
-  github-app:
-    client-id: ${{ secrets.AGENT_CLIENT_ID }}
-    private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
   create-pull-request:
+    github-app:
+      client-id: ${{ secrets.AGENT_CLIENT_ID }}
+      private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
     title-prefix: "[proto-aw] "
     allowed-files:
       - "prototype-gh-aw/artifacts/**"

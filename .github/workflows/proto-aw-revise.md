@@ -25,15 +25,18 @@ tools:
   github:
     toolsets: [pull_requests]
 safe-outputs:
-  github-app:
-    client-id: ${{ secrets.AGENT_CLIENT_ID }}
-    private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
   push-to-pull-request-branch:
+    github-app:
+      client-id: ${{ secrets.AGENT_CLIENT_ID }}
+      private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
     target: triggering
     required-title-prefix: "[proto-aw] "
     allowed-files:
       - "prototype-gh-aw/artifacts/**"
   add-comment:
+    github-app:
+      client-id: ${{ secrets.AGENT_CLIENT_ID }}
+      private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
     target: triggering
     max: 1
 ---
