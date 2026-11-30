@@ -36,8 +36,10 @@ attached to the site (Insights, Assets, Goals, Projects) are free and cannot be 
 Onboarding also created two throwaway team-managed projects, `KAN` and `SAM1`; ignore them.
 
 - Cloud ID: `07caaa20-b5a1-48fb-a924-f1422c9c8cd9`.
-- Site language is Italian, so localized type names appear (the subtask type is `Sottotask`).
-  Map issue types by ID or hierarchy level, never by name.
+- Names depend on language. The site was created in Italian and later switched to English:
+  issue type names follow the account's language (the subtask type read `Sottotask`, now
+  `Sub-task`), while the statuses created by the template stay Italian. Map issue types by ID
+  or hierarchy level and statuses by category, never by name.
 
 **Project.** `AIDLC`, "Northwind AI-SDLC Pilot", ID `10002`, **company-managed** (REST
 `style: classic`), Scrum template. **Check 1 passed: Free allows company-managed projects.**
@@ -48,7 +50,7 @@ Onboarding also created two throwaway team-managed projects, `KAN` and `SAM1`; i
 | Story | `10005` | 0 |
 | Task | `10012` | 0 |
 | Bug | `10011` | 0 |
-| Sottotask (subtask) | `10010` | -1, requires `parent` |
+| Sub-task | `10010` | -1, requires `parent` |
 
 **Fields.**
 
@@ -83,7 +85,7 @@ property `aidlc = {"externalId": "CHECK-001"}` and the label `aidlc-CHECK-001`.
 - JQL `labels = "aidlc-CHECK-001"` finds `AIDLC-1` straight away. The label works as the
   lookup key; the repository can still be the index.
 
-`AIDLC-1` stays as evidence; it can be deleted any time.
+`AIDLC-1` could not be deleted (see below). Its label was removed and it was moved to Done.
 
 **Facts for "Jira mirror"**
 
@@ -93,12 +95,22 @@ property `aidlc = {"externalId": "CHECK-001"}` and the label `aidlc-CHECK-001`.
   adds. The mirror needs configured defaults for required fields, or must read the 400
   response and report which field is missing.
 - A select value can be set by name (`{"value": "Platform"}`) as well as by option ID.
+- **Issues cannot be deleted in `AIDLC`**, through REST or in the browser. The project was
+  created during the Standard trial, and after a downgrade to Free the permission scheme stays
+  locked with Standard's defaults. "Delete issues" and "Administer projects" need the project
+  Administrators role, and Free cannot add people to project roles. The developer is a site
+  admin, yet has no `DELETE_ISSUES` permission on `AIDLC`. The mirror must never rely on
+  deleting: it closes or relabels instead.
+- Status names stayed Italian after the switch to English (`Da fare`, `In corso`, `Fatto`;
+  transitions `11`, `21`, `31`). Map statuses by status category (`new`, `indeterminate`,
+  `done`), not by name.
 
 **Portability:** the company's Jira has real permissions and a different schema: different
 issue type IDs, field IDs, required fields and probably other localized names. It also may
 block personal API tokens. In the corporate environment the mirror uses a service account's
 scoped token or OAuth client credentials through the same gateway URL, and the project key,
-type mapping, field mapping and required-field defaults are configuration, not code. Free
-hides permission problems because every user is an admin. The finding that entity properties
+type mapping, field mapping, status mapping and required-field defaults are configuration,
+not code. This site already shows one permission limit the company will also have: no delete
+permission. The finding that entity properties
 are not searchable without an app holds on every plan unless the company installs an app that
 indexes them.
