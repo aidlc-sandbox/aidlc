@@ -1,0 +1,9 @@
+# Every path needs the developer's review. Agents open pull requests under the
+# sandbox GitHub App, so the developer can approve them as code owner.
+# Per-role ownership of artifacts is decided in "Artifact layout, ownership and
+# traceability".
+*            @fabio-vitali
+/.github/    @fabio-vitali
+/.claude/    @fabio-vitali
+/CLAUDE.md   @fabio-vitali
+/AGENTS.md   @fabio-vitali

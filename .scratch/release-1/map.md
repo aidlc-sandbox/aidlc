@@ -34,6 +34,8 @@ input.
 - Every answer ends with a **Portability** line: what changes when the product moves from the
   sandbox to the corporate environment.
 - All repository content is in English.
+- The repository is public. The company is called Northwind Lending and the product Northwind
+  AI-SDLC; never write the real company name or its business specifics anywhere in it.
 
 **Fixed while charting** (do not reopen without the developer)
 
@@ -72,6 +74,7 @@ input.
 - [Workflow stages and artifact flow](issues/03-workflow-stages-and-artifact-flow.md): one run takes one bounded context through Planning, Architecture, Stories, Design and Code; Architecture precedes Stories and also proposes each microservice's contract; one code pull request per story and per target; release 1 exercises all five on a slice with one microservice and one frontend application (ADR-0005).
 - [Synthetic pilot inputs and the vertical slice](issues/04-synthetic-pilot-inputs-and-the-vertical-slice.md): the slice is one whole epic of the Depreciation bounded context, chosen after the Planning gate; inputs are a 30 to 40 page specification, about ten standards files that choose Quarkus, a catalog of six documented microservices (neighbouring contexts included) and a minimal executable devkit; five planted cases with a key; documents written by a task ticket, devkit built with release 1.
 - [Write the synthetic inputs](issues/20-write-the-synthetic-inputs.md): written under `synthetic-inputs/` (a 19,800-word Depreciation specification with 123 rules and 15 script-checked examples, nine standards files, six catalog entries, a design system description, provenance note); the key of the five planted cases is in the ticket.
+- [Provision the GitHub sandbox](issues/05-provision-the-github-sandbox.md): org `aidlc-sandbox`, public repo `aidlc-sandbox/aidlc` with history neutralized to Northwind Lending, six role teams, custom App `aidlc-sandbox-agent` without Workflows, secrets only in the `agent` environment; safe-triggering checklist applied, with an admin bypass on the `main` ruleset so the developer pushes directly; F2–F4 checks moved to the walking skeleton.
 
 ## Not yet specified
 
