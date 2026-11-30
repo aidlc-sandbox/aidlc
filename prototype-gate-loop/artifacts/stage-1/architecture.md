@@ -1,10 +1,11 @@
-# Asset card architecture (dummy)
+# Architecture: Asset Card (dummy)
 
-- Feature: read-only "asset card" showing name, acquisition date, current book value.
-- UI: a single card component rendering three labelled fields.
-- API: `GET /assets/{id}` returns `{ name, acquiredOn, bookValue }`.
-- Service: `AssetService.get(id)` reads from the asset repository; no writes.
-- Storage: existing assets table (dummy); book value is a stored column, not computed.
-- Formatting: dates in ISO 8601, currency with two decimals.
-- Errors: unknown id returns 404; the card shows a "not found" state.
-- Auth: any authenticated user may read (dummy assumption).
+- Read-only card showing asset name, acquisition date, current book value. Dates are shown without time of day.
+- Single GET endpoint: `/assets/{id}/card` returns JSON with the three fields.
+- Thin UI component renders the JSON; no editing, no local state beyond fetch status.
+- Data comes from a hypothetical asset-register service; no writes anywhere.
+- Book value is computed upstream; the card only formats it (currency, date).
+- Errors: 404 shows "asset not found"; other failures show a retry message.
+- Caching: short-lived client cache, no server-side cache.
+- Observability: one request log line per call with asset id and latency.
+- Everything here is made up for the prototype.
