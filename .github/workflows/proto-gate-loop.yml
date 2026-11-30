@@ -4,16 +4,10 @@ name: proto-gate-loop
 
 on:
   workflow_dispatch:
-    inputs:
-      pr:
-        description: "Pull request to revise (empty starts stage 1)"
-        required: false
-        default: ""
-  issue_comment:
-    types: [created]
-  push:
-    branches: [main]
-    paths: ["prototype-gate-loop/artifacts/stage-1/**"]
+  pull_request_review:
+    types: [submitted]
+  pull_request:
+    types: [closed]
 
 permissions: {}
 
@@ -37,30 +31,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
-          DISPATCH_PR: ${{ inputs.pr }}
           ACTOR: ${{ github.actor }}
           TRIGGERING_ACTOR: ${{ github.triggering_actor }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
-          ISSUE_IS_PR: ${{ github.event.issue.pull_request != null }}
-          COMMENT_BODY: ${{ github.event.comment.body }}
+          REVIEW_STATE: ${{ github.event.review.state }}
+          PR_HEAD: ${{ github.event.pull_request.head.ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_MERGED: ${{ github.event.pull_request.merged }}
         run: |
           set -euo pipefail
           mode=none; stage=""; pr=""; ref=""
           case "$EVENT" in
             workflow_dispatch)
-              if [ -n "$DISPATCH_PR" ]; then
-                head=$(gh pr view "$DISPATCH_PR" -R "$GITHUB_REPOSITORY" --json headRefName --jq .headRefName)
-                if [[ "$head" == proto-gate/* ]]; then mode=revise; pr="$DISPATCH_PR"; ref="$head"; fi
-              else
-                mode=stage; stage=1; ref=main
+              mode=stage; stage=1; ref=main ;;
+            pull_request_review)
+              # An ordinary "Request changes" review starts a revision.
+              if [ "$REVIEW_STATE" = changes_requested ] && [[ "$PR_HEAD" == proto-gate/* ]]; then
+                mode=revise; pr="$PR_NUMBER"; ref="$PR_HEAD"
               fi ;;
-            issue_comment)
-              if [ "$ISSUE_IS_PR" = "true" ] && [[ "$COMMENT_BODY" == /revise* ]]; then
-                head=$(gh pr view "$ISSUE_NUMBER" -R "$GITHUB_REPOSITORY" --json headRefName --jq .headRefName)
-                if [[ "$head" == proto-gate/* ]]; then mode=revise; pr="$ISSUE_NUMBER"; ref="$head"; fi
+            pull_request)
+              # Merging an approved stage 1 pull request starts stage 2.
+              if [ "$PR_MERGED" = true ] && [[ "$PR_HEAD" == proto-gate/stage-1-* ]]; then
+                mode=stage; stage=2; ref=main
               fi ;;
-            push)
-              mode=stage; stage=2; ref=main ;;
           esac
           if [ "$mode" = revise ]; then
             stage=$(sed -E 's#^proto-gate/stage-([0-9]+)-.*#\1#' <<<"$ref")

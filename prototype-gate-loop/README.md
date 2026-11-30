@@ -8,7 +8,7 @@ accepts `main` only. Afterwards it is archived on the branch
 
 Loop: a manual dispatch of `proto-gate-loop` runs dummy stage 1, which proposes two files
 under `artifacts/stage-1/` as a pull request by `aidlc-sandbox-agent[bot]`. A review with
-"Request changes" (or a `/revise` comment) starts a fresh revision run on the same branch.
+"Request changes" starts a fresh revision run on the same branch.
 Merging the stage 1 pull request starts dummy stage 2.
 
 Nothing here is product code.
