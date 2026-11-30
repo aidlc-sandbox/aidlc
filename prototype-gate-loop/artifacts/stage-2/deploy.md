@@ -1,7 +1,6 @@
-# Deployment notes (dummy)
+# Asset card: dummy deployment notes (prototype only)
 
-- Deploy the card service and UI component together behind a feature flag.
-- Stage in a test environment first; smoke-test one asset id and one unknown id (expect 404).
-- Enable rate limiting before any wider exposure.
-- Rollback: switch the flag off; no data migrations involved.
-- Everything here is made up for the prototype.
+- Deploy to a staging environment first; smoke test with a known asset id.
+- Roll out behind a feature flag to finance users.
+- Monitor error rate and "not found" rate for 24 hours.
+- Roll back by disabling the flag. All made up.
