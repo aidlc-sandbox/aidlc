@@ -23,3 +23,11 @@ repository": that `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` hides `CLAUDE_CODE_OAUTH_
 agent's shell, the second-person tests of comments, fork pull requests and the interaction
 limit, and the Actions policy insights if a policy exists. The sandbox identities and secret
 names are in "Provision the GitHub sandbox".
+
+## Comments
+
+**2026-11-30, from "Agent runtime portability".**
+
+- Build the loop with the portable pattern from the start: Claude Code runs with a prompt and leaves its changes in the working tree with a pull request body file; later workflow steps commit and open the pull request as the App. A revision is a fresh run, never a resumed session.
+- Give the agent a view without the dev tooling: no `.claude/`, no root `CLAUDE.md`, no `.scratch/`. Check that the dummy agent really does not see the Pocock skills.
+- Measure the duration of each stage run; anything above 20 minutes is a portability note for `gh-aw`.

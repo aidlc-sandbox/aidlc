@@ -14,3 +14,9 @@ server is not offered on the Free plan. Decide: which artifacts become which Jir
 which merges trigger the mirror; the key that makes it an idempotent upsert; what links back
 from Jira to the repository; what is kept in configuration so the same mirror can point at the
 company's site; and what happens when Jira is unreachable.
+
+## Comments
+
+**2026-11-30, from "Agent runtime portability".**
+
+- Jira is reached over REST by the workflow, not by an agent through MCP (ADR-0006).

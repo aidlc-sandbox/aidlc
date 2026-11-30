@@ -79,6 +79,7 @@ input.
 - [Write the synthetic inputs](issues/20-write-the-synthetic-inputs.md): written under `synthetic-inputs/` (a 19,800-word Depreciation specification with 123 rules and 15 script-checked examples, nine standards files, six catalog entries, a design system description, provenance note); the key of the five planted cases is in the ticket.
 - [Provision the GitHub sandbox](issues/05-provision-the-github-sandbox.md): org `aidlc-sandbox`, public repo `aidlc-sandbox/aidlc` with history neutralized to Northwind Lending, six role teams, custom App `aidlc-sandbox-agent` without Workflows, secrets only in the `agent` environment; safe-triggering checklist applied, with an admin bypass on the `main` ruleset so the developer pushes directly; F2–F4 checks moved to the walking skeleton.
 - [Provision the Jira Cloud Free site](issues/06-provision-the-jira-cloud-free-site.md): Free site `aidlc-sandbox`, set up during its Standard trial so the developer keeps project admin and delete after the downgrade; company-managed Scrum project `AIDLC` with a required select field on its screens; scoped token stored locally only; entity properties are not searchable by JQL without an app, labels are.
+- [Agent runtime portability](issues/07-agent-runtime-portability.md): agents are written once as runtime-neutral agent definitions and a runtime adapter per runtime runs them; `gh-aw` on Copilot is the corporate target, CLI the fallback; release 1 builds only the Claude Code adapter plus a mapping table; agents never commit or open pull requests, never load the dev tooling, and use no hooks, MCP or subagents (ADR-0006).
 
 ## Not yet specified
 
@@ -88,7 +89,8 @@ input.
   prototype. The UI/UX part has its own ticket, "Design proposal form".
 - **Model and effort per stage, and the usage budget.** Which model each agent uses and how
   many runs a full pass of the vertical slice costs against the subscription allowance. Waits
-  on the runtime, the product configuration and what the walking skeleton measures.
+  on the product configuration and what the walking skeleton measures; agent definitions name
+  a model family alias.
 - **When an agent cannot converge.** How many revision rounds before the workflow stops and
   who is told. May fall out of stage orchestration or need its own ticket.
 - **Consistency across artifacts.** What happens when a later artifact contradicts an approved

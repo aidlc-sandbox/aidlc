@@ -49,3 +49,8 @@ mocks of its contract.
 - The specification's worked examples are computed by script and are meant to become tests.
 - The slice is one whole epic, so the code is assessed against the sections of the
   specification that the Plan assigns to that epic.
+
+**2026-11-30, from "Agent runtime portability".**
+
+- No subagents in release 1. If the Code stage needs delegation to reach the bar, say so here; it would return only through the portable `Task` tool.
+- Agents never edit `.github/`, `.claude/`, `AGENTS.md` or `CODEOWNERS`. In `gh-aw`, `pom.xml` is protected by default, so the corporate Code stage needs an exclusion (untested).

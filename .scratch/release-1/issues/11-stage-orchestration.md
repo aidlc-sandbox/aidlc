@@ -39,3 +39,8 @@ from exhausting the subscription allowance.
   gate, among the epics with a user interface, and it goes through Stories, Design and Code
   with all its stories. Decide here how a run is told which epics go on.
 - Expect about six to ten code pull requests on two targets.
+
+**2026-11-30, from "Agent runtime portability".**
+
+- One job runs one agent, with no subagents in release 1. If a stage needs delegation, it returns only through the portable `Task` tool (aliased `agent` in Copilot) with a mapping-table row.
+- A revision is a fresh run from the pull request branch, review comments and artifact; the workflow, not the agent, commits and opens pull requests.

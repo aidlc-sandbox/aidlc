@@ -23,3 +23,7 @@ repository with Pocock's skills says about the choice.
   (architecture decisions and contracts), Stories (stories with tasks), Design (design
   proposals) and Code, the last for two kinds of target: a Java microservice and an Angular
   application.
+
+**2026-11-30, from "Agent runtime portability".**
+
+- Skills use only the `name` and `description` frontmatter fields; prompts, templates and checklists are plain Markdown referenced by path. Borrowed content must not rely on Claude-only behaviour (plugins, `permissionMode`, subagents, web and todo tools).

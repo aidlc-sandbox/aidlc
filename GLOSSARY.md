@@ -118,3 +118,18 @@ _Avoid_: dev environment, test environment
 **Corporate environment**:
 Northwind Lending's own accounts and services, where the **Product** runs once the company adopts it.
 _Avoid_: production, target
+
+**Runtime**:
+The software that executes **Agents** in an environment: Claude Code in the **Sandbox**, GitHub
+Copilot in the **Corporate environment**.
+_Avoid_: engine, provider
+
+**Agent definition**:
+What describes an **Agent** independently of any **Runtime**: its purpose, instructions,
+skills, the tools it needs and its model family.
+_Avoid_: agent file, custom agent
+
+**Runtime adapter**:
+The part of the **Product** that makes **Agent definitions** run on one **Runtime**, opens
+their pull requests and records their work.
+_Avoid_: wrapper, integration

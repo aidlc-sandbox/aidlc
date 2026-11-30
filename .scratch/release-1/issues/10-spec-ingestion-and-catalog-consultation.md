@@ -52,3 +52,7 @@ check the catalog before writing new code, so that the reuse rate can be measure
 - Two planted cases test this ticket's mechanisms: a rule changed by an exception in a distant
   section, and the near-miss catalog entry.
 - The documents are written by "Write the synthetic inputs", which now blocks this ticket.
+
+**2026-11-30, from "Agent runtime portability".**
+
+- Product agents use no MCP servers by default (ADR-0006). If GitHub MCP file reads are chosen, this ticket also writes their Copilot translation into the mapping table; sparse checkout and skills need none.
