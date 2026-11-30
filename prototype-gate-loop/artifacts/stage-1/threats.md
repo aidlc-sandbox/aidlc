@@ -1,5 +1,7 @@
-# Asset card: dummy threats (prototype only, all made up)
+# Threats (dummy)
 
-- Unauthorized access: unauthorized reads, id enumeration, 404 vs 403 leaks. Use per-asset access checks, opaque ids, uniform errors.
-- Stale book value: a cached or outdated value shown as current. Compute on read.
-- Injection via asset name: unescaped name rendered in UI. Escape on output.
+- Information disclosure: a user reads the book value of an asset they should not see.
+- Tampering: a client alters the id parameter to enumerate assets.
+- Injection: an unsanitised asset name rendered in the card (XSS).
+- Denial of service: unbounded requests to the read endpoint.
+- Stale data: the displayed book value lags the source of truth.
