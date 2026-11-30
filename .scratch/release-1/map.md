@@ -63,9 +63,9 @@ input.
 - CI runs share the subscription's usage allowance with the developer's interactive work, and
   a run that hits the limit fails until the reset.
 - The Rovo MCP server is not offered on Jira Cloud Free.
-- The sandbox Jira site's URL is never written in the repository; scripts reach it through
-  `https://api.atlassian.com/ex/jira/{cloudId}` with the cloud ID recorded in "Provision the
-  Jira Cloud Free site".
+- The sandbox Jira site is `aidlc-sandbox.atlassian.net`, on Free. Its roles and permissions
+  are frozen since the downgrade from the trial; scripts call it through
+  `https://api.atlassian.com/ex/jira/{cloudId}`.
 
 ## Decisions so far
 
@@ -78,7 +78,7 @@ input.
 - [Synthetic pilot inputs and the vertical slice](issues/04-synthetic-pilot-inputs-and-the-vertical-slice.md): the slice is one whole epic of the Depreciation bounded context, chosen after the Planning gate; inputs are a 30 to 40 page specification, about ten standards files that choose Quarkus, a catalog of six documented microservices (neighbouring contexts included) and a minimal executable devkit; five planted cases with a key; documents written by a task ticket, devkit built with release 1.
 - [Write the synthetic inputs](issues/20-write-the-synthetic-inputs.md): written under `synthetic-inputs/` (a 19,800-word Depreciation specification with 123 rules and 15 script-checked examples, nine standards files, six catalog entries, a design system description, provenance note); the key of the five planted cases is in the ticket.
 - [Provision the GitHub sandbox](issues/05-provision-the-github-sandbox.md): org `aidlc-sandbox`, public repo `aidlc-sandbox/aidlc` with history neutralized to Northwind Lending, six role teams, custom App `aidlc-sandbox-agent` without Workflows, secrets only in the `agent` environment; safe-triggering checklist applied, with an admin bypass on the `main` ruleset so the developer pushes directly; F2–F4 checks moved to the walking skeleton.
-- [Provision the Jira Cloud Free site](issues/06-provision-the-jira-cloud-free-site.md): Free site reached only through the gateway by cloud ID (URL kept out of the repo), company-managed Scrum project `AIDLC` with a required select field; scoped token stored locally only; entity properties are not searchable by JQL without an app, labels are; required fields added by a field scheme are enforced but missing from `createmeta`; issues cannot be deleted, and type and status names are localized.
+- [Provision the Jira Cloud Free site](issues/06-provision-the-jira-cloud-free-site.md): Free site `aidlc-sandbox`, set up during its Standard trial so the developer keeps project admin and delete after the downgrade; company-managed Scrum project `AIDLC` with a required select field on its screens; scoped token stored locally only; entity properties are not searchable by JQL without an app, labels are.
 
 ## Not yet specified
 
