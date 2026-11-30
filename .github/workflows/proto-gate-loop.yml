@@ -135,6 +135,15 @@ jobs:
           } > .agent-input/review.md
           wc -l .agent-input/review.md
 
+      - name: Install the Bash sandbox dependencies
+        # claude-code-action requires Claude Code's Bash sandbox, which needs bubblewrap and
+        # socat; Ubuntu 24.04 also blocks unprivileged user namespaces through AppArmor.
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+
       - name: Pick the prompt
         id: p
         run: |
