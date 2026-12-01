@@ -39,3 +39,16 @@ The Copilot cloud agent stays out of the design for the reasons in ADR-0006.
   model mapping can be proven only in the corporate environment, or in the sandbox with a paid
   organization plan.
 - `gh-aw` itself can be tried in the sandbox with `engine: claude` ("gh-aw spike").
+
+**2026-12-01, from "gh-aw spike".**
+
+- The gate loop runs as real `gh-aw` workflows that differ from the corporate ones only in
+  `engine:`, once three defaults are overridden (`draft: false`, `checkout: pull-request:
+  false` on the stage workflow, App credentials per safe output).
+- A run costs about 0.23 to 0.26 USD of API credit and about 5.5 minutes. More than half the
+  cost is threat detection. The CLI adapter takes 0.09 to 0.10 USD and about 1 minute.
+- To decide here: `gh-aw` loads `.claude/`, `.github/`, `CLAUDE.md` and `AGENTS.md` from
+  `main` as agent configuration on pull request events, and the root `CLAUDE.md` always. With
+  the dev tooling in the same repository, agents see the Pocock skills, against ADR-0006.
+- `ANTHROPIC_API_KEY` stays in the `agent` environment until this ticket decides. It expires
+  on 2026-12-14, and its workspace is capped at 10 USD a month.

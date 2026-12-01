@@ -25,6 +25,13 @@ The walking skeleton ("Gate loop walking skeleton") ran this loop end to end.
 - **Running `gh-aw` itself in the sandbox with `engine: claude`:** rejected. `gh-aw` does not
   accept a Claude subscription token, only a billed API key, and the sandbox must cost
   nothing.
+  - "gh-aw spike" ran the same loop this way on API credit. It works with the same native
+    gestures, and the workflow files differ from the corporate ones only in `engine:`.
+  - It costs about 0.23 to 0.26 USD and 5.5 minutes per run, against 0.09 to 0.10 USD and
+    1 minute for the CLI. More than half the cost is `gh-aw`'s threat detection.
+  - The loop needs `draft: false`, `checkout: pull-request: false` on the stage workflow, and
+    App credentials per safe output.
+  - `gh-aw` loads `.claude/`, `CLAUDE.md` and `AGENTS.md` from `main` as agent configuration.
 
 ## Consequences
 
