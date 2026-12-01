@@ -3,7 +3,7 @@
 Map: [Release 1 map](../map.md)
 Type: grilling
 Status: open
-Blocked by: 12, 21, 23
+Blocked by: 12, 21, 23, 25
 
 ## Question
 

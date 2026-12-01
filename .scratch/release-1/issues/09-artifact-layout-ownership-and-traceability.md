@@ -108,17 +108,26 @@ repositories made by scaffolders. The mechanics come from
 developer chose one repository per target from the start, over one delivery monorepo per
 bounded context.
 
+Amended on 2026-12-02, after the developer asked for a review of this answer. Provisioning now
+runs only in the home repository, both Apps are installed on all repositories, contract copies
+are guarded by CI instead of code owners, and the invalid CODEOWNERS examples are corrected.
+The mechanics that are still inferred are verified by
+[Cross-repository gate loop](25-cross-repository-gate-loop.md).
+
 **Repositories** (all public in the sandbox, because GitHub Free enforces CODEOWNERS and
 rulesets only there)
 
 | Repository | Holds | Created by |
 | --- | --- | --- |
 | Home (`aidlc-sandbox/aidlc`) | the product: agent definitions, skills, reusable workflows, delivery skeleton, configuration; the dev tooling | exists |
-| Reference (`aidlc-sandbox/reference`) | `standards/`, `catalog/`, `devkit/` (`service-template/`, `app-template/` with the design system, the two backend libraries), `PROVENANCE.md` | moved from `synthetic-inputs/` during the release 1 build |
+| Reference (`aidlc-sandbox/reference`) | `functional-specs/` (a specification waits here until its run starts), `standards/`, `catalog/`, `devkit/` (`service-template/`, `app-template/` with the design system, the two backend libraries, a rename script per template), `PROVENANCE.md` | moved from `synthetic-inputs/` during the release 1 build |
 | Delivery, one per bounded context (`aidlc-sandbox/depreciation`) | the functional specification and the run's artifacts | the start-run dispatch |
 | Target, one per microservice or frontend application | that target's code | provisioning, from the approved manifest |
 
-- A synthetic delivery standard rule states this topology, and Architecture applies it.
+- A synthetic delivery standard rule states this topology, and Architecture applies it. It
+  also says that a run's architecture decisions live in `docs/adr/` of the delivery
+  repository, because "the repository" of the standards' exceptions clauses would otherwise
+  mean the target repository.
 - The key of the planted cases stays in `.scratch/` of the home repository. Agents check out
   only the product's paths from the home repository.
 
@@ -135,8 +144,8 @@ rulesets only there)
     docs/stories/DEP-E01-S01-<slug>.md
     docs/designs/DEP-E01/       form decided by "Design proposal form"
 
-- Architecture decisions go in `docs/adr/`, where every synthetic standard's exceptions clause
-  already puts them.
+- Architecture decisions go in `docs/adr/`, the folder name the synthetic standards'
+  exceptions clauses use.
 - The skeleton of the delivery repository (CODEOWNERS, stubs, empty folders) is a folder of
   the home repository, versioned with the product, and is pushed as the first commit. There is
   no template repository, and no agent files are pushed.
@@ -144,68 +153,94 @@ rulesets only there)
 **Target repositories**
 
 - The first commit comes from provisioning, never from a pull request:
-  - the scaffolder's output;
-  - the approved contract, copied to `src/main/contracts/` as INT-001 requires;
-  - the product's overlay: CODEOWNERS, stubs, CI.
+  - the scaffolder's output: the template copied and renamed by the devkit's rename script
+    (group id, artifact id, base package and application name, as TEC-006 requires);
+  - the target's own approved contract, copied to `src/main/contracts/` as INT-001 requires;
+  - the approved contracts the target consumes, copied to `contracts/<provider>/`, so that a
+    frontend application can build its typed client (FCO-010);
+  - the product's overlay: CODEOWNERS, stubs that carry the name of the delivery repository,
+    and CI.
 - The Tech Lead never reviews a skeleton: it follows from the approved manifest without any
   choice in between. This changes the rule "the first code pull request carries the skeleton" of "Workflow stages and artifact flow".
-- CI checks that `src/main/contracts/` matches the approved version in the delivery
-  repository. A later contract change passes the Architecture gate again and reaches the
-  target as a pull request opened by the automation.
+- A required CI check verifies that every contract copy matches the approved version in the
+  delivery repository. The check, not code ownership, is what stops a code pull request from
+  changing a contract. A later contract change passes the Architecture gate again and reaches
+  the targets as a pull request opened by the automation, which the Tech Lead approves like
+  any other.
+- The rename script is build work for release 1. "Synthetic pilot inputs and the vertical
+  slice" had cut a real scaffolder for speed; a deterministic first commit brings a small one
+  back.
 - The devkit's libraries are built from source and installed in the local Maven repository by
   a workflow step before the agent runs and before CI. No package token reaches the agent.
 
 **Repository manifest** (`docs/repositories.yaml`, in the Architecture pull request)
 
 - Per new target: target identifier, kind (`service` or `app`), repository name, scaffolder
-  from the devkit's list and its version, and the architecture decision that motivates it.
+  from the devkit's list, the targets whose contracts it consumes, and the architecture
+  decision that motivates it. The scaffolder's version is the reference repository's tag
+  pinned in the product configuration, never a field of the manifest.
 - It names no permissions, teams or rulesets. Those come from a product baseline per kind:
   - public visibility;
   - team access;
-  - a ruleset requiring code owners, with the three-role `required_reviewers` rules on contract
-    paths, merge commits only and no bypass;
-  - the `agent` environment admitting `main` and `refs/pull/*/merge`;
-  - the agent App's access.
-- Provisioning validates the file against a schema and refuses anything outside the lists.
+  - a ruleset requiring code owners and the contract check, merge commits only and no bypass;
+  - the `agent` environment admitting `main` and `refs/pull/*/merge`, with its secrets.
+- Provisioning validates the file against a schema and refuses anything outside the lists. It
+  only creates: a repository name that already exists is an error.
 
 **Provisioning**
 
-- **Starting a run** is a `workflow_dispatch` in the home repository by the developer. It
-  creates the delivery repository, applies the baseline, commits the specification and
-  dispatches Planning.
-- **Creating targets** runs on `push` to `main` in the delivery repository when the merge
-  changes `docs/repositories.yaml`. The developer is the actor, and the event is evaluated
-  against `refs/heads/main`. A stub calls the home repository's provisioning workflow.
-- Both use a provisioning App separate from `aidlc-sandbox-agent`, with "Repository
-  creation", Administration, Environments and Workflows write.
-  - Its key lives in a `provisioning` environment that admits only `main`, in the home
-    repository and in each delivery repository. On Free an organization secret cannot be tied
-    to an environment.
-  - No agent job runs in that environment.
-- Creating the App, and the organization owner approving its permissions, is a one-time setup
-  in the release 1 build.
+- **Provisioning runs only in the home repository.** Both workflows below run there, in a
+  `provisioning` environment that admits only `main`. No agent job runs in that environment.
+- **Starting a run** is a `workflow_dispatch` in the home repository by the developer. Its
+  inputs are the bounded context's name, its code and the specification's path in the
+  reference repository. It creates the delivery repository, applies the baseline, commits the
+  specification and dispatches Planning.
+- **Creating targets.** A stub in the delivery repository runs on `push` to `main` when the
+  merge changes `docs/repositories.yaml`, and sends a `repository_dispatch` to the home
+  repository with the agent App's token.
+  - The provisioning workflow does not trust the payload. It reads the manifest again from
+    `main` of the delivery repository, which the ruleset protects.
+  - The dispatch reports the App as actor. That is acceptable here because the trigger carries
+    no trusted data.
+- **Secrets.** Secrets cannot be read back from GitHub, so whoever provisions must hold the
+  values it writes. The home repository's `provisioning` environment is the only place that
+  holds the provisioning App's key together with the Claude token and the agent App's key. From
+  there they are written to the `agent` environment of each new repository.
+- **The provisioning App** is separate from `aidlc-sandbox-agent` and has "Repository
+  creation", Administration, Environments and Workflows write, and Members read.
+- **Installations.** Both Apps are installed on all repositories of the organization, which
+  exists only for the sandbox. GitHub gives a new repository only to the App that created it,
+  and one App cannot add a repository to another App's installation.
+- Creating the provisioning App, and the organization owner approving its permissions, is done
+  in "Cross-repository gate loop".
 
 **Ownership**
 
 Delivery repository CODEOWNERS (last match wins):
 
-    *                                   @fabio-vitali
-    /docs/plan.md /docs/epics/ /docs/stories/   @aidlc-sandbox/product-manager
-    /docs/adr/ /docs/contracts/         @aidlc-sandbox/architect @aidlc-sandbox/security @aidlc-sandbox/devops
-    /docs/repositories.yaml             @aidlc-sandbox/devops
-    /docs/designs/                      @aidlc-sandbox/ui-ux
-    /.github/ /docs/specification.md    @fabio-vitali
+    *                         @fabio-vitali
+    /docs/plan.md             @aidlc-sandbox/product-manager
+    /docs/epics/              @aidlc-sandbox/product-manager
+    /docs/stories/            @aidlc-sandbox/product-manager
+    /docs/adr/                @aidlc-sandbox/architect @aidlc-sandbox/security @aidlc-sandbox/devops
+    /docs/contracts/          @aidlc-sandbox/architect @aidlc-sandbox/security @aidlc-sandbox/devops
+    /docs/repositories.yaml   @aidlc-sandbox/devops
+    /docs/designs/            @aidlc-sandbox/ui-ux
+    /docs/specification.md    @fabio-vitali
+    /.github/                 @fabio-vitali
 
 Target repository CODEOWNERS:
 
-    *                                   @aidlc-sandbox/tech-lead
-    /src/main/contracts/                @aidlc-sandbox/architect @aidlc-sandbox/security @aidlc-sandbox/devops
-    /.github/                           @fabio-vitali
+    *                         @aidlc-sandbox/tech-lead
+    /.github/                 @fabio-vitali
 
 - **The three-role gate.** A CODEOWNERS line with several teams needs only one of them, so a
   `required_reviewers` ruleset rule per team (`architect`, `security`, `devops`) covers
-  `docs/adr/**` and `docs/contracts/**` in the delivery repository and `src/main/contracts/**`
-  in targets. One more rule gives `docs/repositories.yaml` to `devops`.
+  `docs/adr/**` and `docs/contracts/**` in the delivery repository. One more rule gives
+  `docs/repositories.yaml` to `devops`.
+- **Contract copies in targets** have no owners of their own. The three roles approved the
+  contract once, in the delivery repository, and the required CI check keeps the copies equal
+  to it.
 - **In the sandbox** one approval by the developer satisfies them all. Separate accounts per
   role are not an option: GitHub's terms allow one free account per person.
 - **Specification and `.github/`** stay with the developer: they are input and security, not
@@ -228,10 +263,11 @@ Target repository CODEOWNERS:
 
 **Identifiers**
 
-- **Bounded context code.** The specification's document control declares a short code, for
-  example `DEP` for Depreciation.
+- **Bounded context code.** A short code given when the run starts, for example `DEP` for
+  Depreciation. It must not equal a prefix of the standards' rules (`DEL`, `SEC`, `INT` and the
+  others).
 - **The specification's own identifiers**, qualified when cited outside it: `DEP-BR-045`,
-  `DEP-EX-07`, `DEP-UF-03`, sections `DEP-§5.4`.
+  `DEP-EX-07`, `DEP-UF-03`, and sections as `DEP-5.4`. Identifiers are ASCII only.
 - **Artifacts:**
   - Plan `DEP-PLAN`;
   - epic `DEP-E01`, story `DEP-E01-S03`, task `DEP-E01-S03-T2`;
@@ -262,8 +298,15 @@ Target repository CODEOWNERS:
 - Repository naming rules beyond kebab-case, the manifest's schema, the baseline's exact
   settings and the location of the delivery skeleton inside the home repository belong to the
   spec and to "Product configuration".
-- Whether `gh-aw` callees work across repositories is unverified. It is noted on "Copilot
-  adapter in release 1".
+- Three mechanics are inferred from documentation and not yet run: that a reusable workflow's
+  environment is the caller's, that an App installed on all repositories covers new ones, and
+  where a `gh-aw` callee loads its prompts on a review event. "Cross-repository gate loop"
+  verifies them. If `gh-aw` fails as a callee, the fallback is workflows copied into each
+  repository, which also keep the human as actor but must be updated in every repository.
+- With one repository per target, the Code stage works across repositories: the Stories merge
+  in the delivery repository opens pull requests in several target repositories, and a merge
+  in a target must find the next story in the delivery repository. That cost falls on "Stage
+  orchestration".
 
 **Portability**
 

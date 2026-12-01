@@ -62,8 +62,12 @@ mocks of its contract.
 
 **2026-12-02, from "Artifact layout, ownership and traceability".**
 
-- Each target is its own repository with CI from the product's overlay. CI checks that
-  `src/main/contracts/` matches the approved contract in the delivery repository.
+- Each target is its own repository with CI from the product's overlay. A required CI check
+  verifies that `src/main/contracts/` and the consumed contracts under `contracts/<provider>/`
+  match the approved versions in the delivery repository. That check, not code ownership, stops
+  a code pull request from changing a contract.
+- The skeleton is the first commit, made by provisioning with the devkit's rename script; no
+  code pull request carries it.
 - The devkit's libraries are built from source and installed in the local Maven repository
   before the agent runs and before CI, so no package token reaches the agent.
 - Business-rule tests carry the rule identifier in their name (`DEP-BR-045`).

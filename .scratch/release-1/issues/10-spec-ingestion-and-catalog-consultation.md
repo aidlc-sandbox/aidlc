@@ -61,8 +61,10 @@ check the catalog before writing new code, so that the reuse rate can be measure
 
 - Standards, catalog and devkit move to a public repository `aidlc-sandbox/reference`
   (`standards/`, `catalog/`, `devkit/`), checked out at a tag pinned in the product
-  configuration. The functional specification is `docs/specification.md` of the delivery
-  repository (ADR-0008).
+  configuration. A functional specification waits in `functional-specs/` of the reference
+  repository until its run starts, then is `docs/specification.md` of the delivery repository
+  (ADR-0008).
 - The specification's identifiers (`BR-nnn`, `EX-nn`, `UF-nn`, numbered sections) are
   qualified by the bounded context code from its document control when cited outside it:
-  `DEP-BR-045`, `DEP-§5.4`. Artifacts cite them in a `covers` front matter field.
+  `DEP-BR-045`, and sections as `DEP-5.4` (ASCII only). The code is an input of the start-run
+  dispatch; the specification does not declare one today. Artifacts cite them in a `covers` front matter field.

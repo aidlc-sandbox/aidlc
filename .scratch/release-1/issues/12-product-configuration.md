@@ -42,7 +42,7 @@ expressed as two settings of the same configuration; and how it stays separate f
   delivery repository skeleton pushed by the start-run dispatch; the baseline applied to new
   repositories per kind (visibility, team access, ruleset, `agent` environment, App access);
   the list of allowed scaffolders and the schema of `docs/repositories.yaml`; the pinned tag of
-  the reference repository.
+  the reference repository, which is also the scaffolders' version.
 - With runs outside the home repository, the agent's view is a checkout of the delivery or
   target repository plus the product's paths of the home repository, never `.claude/`,
   `CLAUDE.md` or `.scratch/`.

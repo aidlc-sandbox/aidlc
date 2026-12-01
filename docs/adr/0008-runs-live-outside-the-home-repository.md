@@ -10,15 +10,15 @@ repositories of its own:
 
 Every stage is started by a stub workflow in the repository that holds the pull request, which
 calls a reusable workflow of the home repository. Reviews and merges fire events only where the
-pull request is. This is the only mechanism found that keeps the human as `github.actor` and the
-gate loop native ("Home repository and target repositories").
+pull request is. The stub keeps the human as `github.actor` and the gate loop native, without
+copying the workflow logic into every repository ("Home repository and target repositories").
 
 Target repositories are proposed like any other artifact. In the Architecture pull request a
 repository manifest names each new target, its kind and the devkit scaffolder to create it
 from. It never names permissions, teams or rulesets: those come from a baseline of the product.
-DevOps owns the manifest. After the merge, a provisioning workflow creates the repositories
-under a provisioning App separate from the agent App. It pushes the scaffolder's output, the
-approved contract and the product's overlay as the first commit.
+DevOps owns the manifest. After the merge, a provisioning workflow in the home repository
+creates the repositories under a provisioning App separate from the agent App. It pushes the
+scaffolder's output, the approved contracts and the product's overlay as the first commit.
 
 The delivery repository itself is created when a person starts a run with a dispatch in the
 home repository.
@@ -39,6 +39,12 @@ home repository.
   proposed by an agent and approved by a role.
 - **The agent App creates repositories.** Rejected. The agent App would need Administration on
   the organization, a power one step away from the agent.
+- **Provisioning called from each delivery repository.** A reusable workflow uses the caller's
+  secrets, so every delivery repository would hold the provisioning App's key, the Claude token
+  and the agent App's key. Rejected for a workflow that runs only in the home repository.
+- **Whole workflows copied into each repository.** They also keep the human as actor, but every
+  product change must then be pushed to every repository. Kept as the fallback if `gh-aw` does
+  not work as a reusable workflow across repositories.
 
 ## Consequences
 
@@ -46,15 +52,25 @@ home repository.
   per frontend application, and a run's artifacts in its bounded context's delivery
   repository. Architecture applies it.
 - The contract lives in the delivery repository, under `docs/contracts/<target>/`. Provisioning
-  copies it to the target's `src/main/contracts/`, the place the integration standard requires.
-  The target's CI checks that the copy matches. A later change passes the Architecture gate
-  again and reaches the target as a pull request opened by the automation.
+  copies it to the target's `src/main/contracts/`, the place the integration standard requires,
+  and to every target that consumes it. A required CI check in each target verifies that the
+  copies match; the three roles do not approve them a second time. A later change passes the
+  Architecture gate again and reaches the targets as a pull request opened by the automation.
 - A target's skeleton is never reviewed by the Tech Lead. It follows from the approved manifest
   without any choice in between. This changes the rule "the first code pull request carries the
   skeleton" of "Workflow stages and artifact flow".
-- The provisioning App's key lives in a `provisioning` environment that admits only `main`, in
-  the home repository and in each delivery repository. Provisioning runs on `push` to `main`, so
-  that environment never needs the pull request merge refs. No agent job uses it.
+- The provisioning App's key lives only in the home repository, in a `provisioning` environment
+  that admits only `main`. The same environment holds the Claude token and the agent App's key,
+  because provisioning writes them to each new repository's `agent` environment. No agent job
+  uses it.
+- A merge that changes the manifest reaches provisioning as a `repository_dispatch` from the
+  delivery repository. The payload is not trusted: provisioning reads the manifest again from
+  the delivery repository's protected `main`, and only creates.
+- Both Apps are installed on all repositories of the organization. GitHub gives a new
+  repository only to the App that created it.
+- Three mechanics are inferred from documentation and not yet run: the environment a reusable
+  workflow resolves, installations covering new repositories, and where a `gh-aw` callee loads
+  its prompts. "Cross-repository gate loop" verifies them.
 - On GitHub Free there are no organization rulesets, so provisioning applies rulesets, team
   access, environments and secrets to every new repository through the API.
 - Traceability spans repositories:

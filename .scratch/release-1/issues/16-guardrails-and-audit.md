@@ -3,7 +3,7 @@
 Map: [Release 1 map](../map.md)
 Type: grilling
 Status: open
-Blocked by: 02, 07, 11
+Blocked by: 02, 07, 11, 25
 
 ## Question
 
@@ -40,6 +40,11 @@ per client bank needs anything in release 1 or is only a portability note.
 **2026-12-02, from "Artifact layout, ownership and traceability".**
 
 - A second App, for provisioning, holds Repository creation, Administration, Environments and
-  Workflows write. Its key lives in a `provisioning` environment admitting only `main`, in the
-  home repository and in every delivery repository; no agent job runs there. Its input is a
-  manifest validated against a schema; it never takes permissions from an agent.
+  Workflows write. Its key lives only in the home repository, in a `provisioning` environment
+  admitting only `main`, together with the Claude token and the agent App's key, which
+  provisioning writes to each new repository's `agent` environment. No agent job runs there.
+- Provisioning is started by a `repository_dispatch` whose payload it does not trust: it reads
+  the manifest again from the delivery repository's protected `main`, validates it against a
+  schema, only creates, and never takes permissions from an agent. Manifest fields reach shell
+  steps, so they need strict patterns.
+- Both Apps are installed on all repositories of the sandbox organization.

@@ -3,7 +3,7 @@
 Map: [Release 1 map](../map.md)
 Type: grilling
 Status: open
-Blocked by: 03, 08
+Blocked by: 03, 08, 25
 
 ## Question
 
@@ -64,8 +64,13 @@ from exhausting the subscription allowance.
 - A run starts with a `workflow_dispatch` in the home repository that creates the delivery
   repository and dispatches Planning. Stages are then started by stubs in the delivery or
   target repository that call the home repository's reusable workflows.
-- Target repositories are created by a provisioning workflow on `push` to `main` of the
-  delivery repository when `docs/repositories.yaml` changes, after the Architecture merge.
-  Code stage work on a target can start only after its repository exists.
+- Target repositories are created by a provisioning workflow of the home repository. A stub
+  in the delivery repository, on `push` to `main` when `docs/repositories.yaml` changes, sends
+  it a `repository_dispatch`. Code stage work on a target can start only after its repository
+  exists.
+- The Code stage works across repositories: the Stories merge in the delivery repository
+  opens pull requests in several target repositories; a merge in a target must find the next
+  story in the delivery repository (each target's stub carries its delivery repository's
+  name); a story is done when its pull requests in different repositories are all approved.
 - A contract change after code exists passes the Architecture gate again and reaches the
   target as a pull request opened by the automation.
