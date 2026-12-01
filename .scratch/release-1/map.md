@@ -39,7 +39,7 @@ input.
 
 **Fixed while charting** (do not reopen without the developer)
 
-- Sandbox: a public repository on GitHub Free, Claude Code in GitHub Actions on a personal
+- Sandbox: public repositories on GitHub Free (ADR-0008), Claude Code in GitHub Actions on a personal
   Claude Max subscription, a Jira Cloud Free site reached over REST. Corporate environment:
   GitHub Enterprise Cloud, GitHub Copilot, the company's Jira Cloud. No Amazon Bedrock
   (ADR-0004).
@@ -68,7 +68,7 @@ input.
   are frozen since the downgrade from the trial; scripts call it through
   `https://api.atlassian.com/ex/jira/{cloudId}`.
 - The `agent` environment admits `main` and `refs/pull/*/merge`, so reviews and merges start
-  agents natively. Agents run through the pinned Claude Code CLI (`claude -p`), not
+  agents natively. Every delivery and target repository gets the same environment. Agents run through the pinned Claude Code CLI (`claude -p`), not
   `claude-code-action`, and the adapter follows `gh-aw`'s shape (ADR-0007).
 
 ## Decisions so far
@@ -87,6 +87,8 @@ input.
 - [Gate loop walking skeleton](issues/08-gate-loop-walking-skeleton.md): the loop works with native gestures. A dispatch starts a stage, "Request changes" a revision, and the merge the next stage, once the `agent` environment admits pull request merge refs. The adapter runs the pinned CLI in `gh-aw`'s shape instead of `claude-code-action`. One approval satisfies several code-owner and required-reviewer teams. F2 passed and F3 stays unverified. A dummy stage takes about 1 minute (ADR-0007).
 - [Copilot in the sandbox at no cost](issues/21-copilot-in-the-sandbox-at-no-cost.md): `gh-aw` on Copilot is not possible on Copilot Free, and organization plans are paid. Plain `copilot -p` with a Copilot Free PAT and automatic model selection is the only zero-cost candidate, unverified in Actions. The gh-aw spike uses the Claude engine on API credit.
 - [gh-aw spike](issues/23-gh-aw-spike.md): the gate loop runs as real `gh-aw` workflows on the `claude` engine, differing from the corporate ones only in `engine:`, once three defaults are overridden. A run costs about 0.23 to 0.26 USD and 5.5 minutes, more than half of it threat detection, so ADR-0007's CLI adapter stays. `gh-aw` loads `.claude/`, `CLAUDE.md` and `AGENTS.md` as agent configuration, which conflicts with ADR-0006 while the dev tooling shares the repository.
+- [Home repository and target repositories](issues/24-home-repository-and-target-repositories.md): only a caller stub plus a reusable workflow in the home repository keeps the gate loop native across repositories; one delivery monorepo per bounded context fits release 1, one repository per target is the likely corporate shape; repository creation needs a separate identity; `gh-aw` callees across repositories are unverified.
+- [Artifact layout, ownership and traceability](issues/09-artifact-layout-ownership-and-traceability.md): runs live outside the home repository, in a delivery repository per bounded context for artifacts and a target repository per target, which DevOps approves as a manifest at the Architecture gate and a separate provisioning App creates; contracts live in the delivery repository and are copied to targets; hierarchical identifiers (`DEP-E01-S03-T2`) in YAML front matter and commit footers (ADR-0008).
 
 ## Not yet specified
 
@@ -109,8 +111,6 @@ input.
 - **How the product itself is tested.** What "tested" means for workflows, skills and prompts,
   as opposed to the generated microservice. A first handle exists: the five planted cases of
   the synthetic inputs, each with a known right outcome (key in "Write the synthetic inputs").
-- **Separating the product from the pilot.** How much release 1 must do so that a second
-  domain could reuse the product. Touched by the artifact layout; may be ruled out of scope.
 
 ## Out of scope
 

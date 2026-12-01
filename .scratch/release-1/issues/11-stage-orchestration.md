@@ -51,3 +51,21 @@ from exhausting the subscription allowance.
 - A pull request keeps the workflow file of its merge ref until its branch is updated. Decide how in-flight pull requests are handled when the workflow changes.
 - Events made by the App start runs that the actor guard skips. Expect them in the run list.
 - A dummy stage job takes about one minute, of which about 30 seconds is the agent. Concurrency per pull request with `cancel-in-progress: false` worked.
+
+**2026-12-01, from "Home repository and target repositories".**
+
+- If runs live outside the home repository, every stage starts from a caller stub in the
+  delivery repository calling a reusable workflow of the home repository: the actor stays the
+  human and secrets live in the caller. `repository_dispatch`, `workflow_dispatch` and ruleset
+  required workflows do not work as gate-loop triggers.
+
+**2026-12-02, from "Artifact layout, ownership and traceability".**
+
+- A run starts with a `workflow_dispatch` in the home repository that creates the delivery
+  repository and dispatches Planning. Stages are then started by stubs in the delivery or
+  target repository that call the home repository's reusable workflows.
+- Target repositories are created by a provisioning workflow on `push` to `main` of the
+  delivery repository when `docs/repositories.yaml` changes, after the Architecture merge.
+  Code stage work on a target can start only after its repository exists.
+- A contract change after code exists passes the Architecture gate again and reaches the
+  target as a pull request opened by the automation.

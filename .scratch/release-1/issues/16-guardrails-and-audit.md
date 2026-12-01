@@ -36,3 +36,10 @@ per client bank needs anything in release 1 or is only a portability note.
 - `claude-code-action` is not used (ADR-0007), so transcript capture is not `execution_file`. `claude -p --output-format json` gives only the final result and metrics; a full transcript needs `stream-json` or the session file. The comment filtering the action did is replaced by the workflow collecting only the developer's comments.
 - F3 was not verified (no second person). It moves to the corporate environment.
 - The `agent` environment now admits `refs/pull/*/merge` as well as `main`. That holds only while the App lacks the Workflows permission, CODEOWNERS covers `/.github/`, and only collaborators open pull requests (ADR-0007).
+
+**2026-12-02, from "Artifact layout, ownership and traceability".**
+
+- A second App, for provisioning, holds Repository creation, Administration, Environments and
+  Workflows write. Its key lives in a `provisioning` environment admitting only `main`, in the
+  home repository and in every delivery repository; no agent job runs there. Its input is a
+  manifest validated against a schema; it never takes permissions from an agent.

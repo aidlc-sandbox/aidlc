@@ -59,3 +59,11 @@ mocks of its contract.
 
 - With the CLI adapter, a revision run on an App-authored pull request can run shell commands allowed by its tool allowlist. `claude-code-action` would have denied test runners there, which is one reason it was dropped (ADR-0007).
 - The runner needs `bubblewrap` and `socat` for the subprocess scrub. Claude Code's full Bash sandbox does not work on hosted runners, so network limits during tests must come from elsewhere.
+
+**2026-12-02, from "Artifact layout, ownership and traceability".**
+
+- Each target is its own repository with CI from the product's overlay. CI checks that
+  `src/main/contracts/` matches the approved contract in the delivery repository.
+- The devkit's libraries are built from source and installed in the local Maven repository
+  before the agent runs and before CI, so no package token reaches the agent.
+- Business-rule tests carry the rule identifier in their name (`DEP-BR-045`).

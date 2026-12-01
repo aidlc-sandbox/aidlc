@@ -30,3 +30,9 @@ layout, ownership and traceability".
   blocks this ticket; its code is built with release 1.
 - The prototype may use throwaway components. For the story with a user interface, write one
   by hand from the Depreciation specification.
+
+**2026-12-02, from "Artifact layout, ownership and traceability".**
+
+- Design proposals live in the delivery repository under `docs/designs/<epic-id>/`, owned by
+  `@aidlc-sandbox/ui-ux`. The design system ships inside `devkit/app-template/` of the
+  reference repository.

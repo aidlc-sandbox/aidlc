@@ -56,3 +56,13 @@ check the catalog before writing new code, so that the reuse rate can be measure
 **2026-11-30, from "Agent runtime portability".**
 
 - Product agents use no MCP servers by default (ADR-0006). If GitHub MCP file reads are chosen, this ticket also writes their Copilot translation into the mapping table; sparse checkout and skills need none.
+
+**2026-12-02, from "Artifact layout, ownership and traceability".**
+
+- Standards, catalog and devkit move to a public repository `aidlc-sandbox/reference`
+  (`standards/`, `catalog/`, `devkit/`), checked out at a tag pinned in the product
+  configuration. The functional specification is `docs/specification.md` of the delivery
+  repository (ADR-0008).
+- The specification's identifiers (`BR-nnn`, `EX-nn`, `UF-nn`, numbered sections) are
+  qualified by the bounded context code from its document control when cited outside it:
+  `DEP-BR-045`, `DEP-§5.4`. Artifacts cite them in a `covers` front matter field.

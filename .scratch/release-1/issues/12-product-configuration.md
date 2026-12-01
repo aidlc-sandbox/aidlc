@@ -35,3 +35,14 @@ expressed as two settings of the same configuration; and how it stays separate f
 
 - Claude Code's bundled skills (`code-review`, `simplify`, `init`, `security-review`, `loop` and others) are always in an agent's context. `--disable-slash-commands` would remove product skills too. Decide whether that matters and how to hide them.
 - The adapter installs a pinned Claude Code CLI (2.1.332 in the skeleton) and reads prompts from `main`, never from the pull request branch (ADR-0007).
+
+**2026-12-02, from "Artifact layout, ownership and traceability".**
+
+- The home repository holds the product only (ADR-0008). This ticket places, inside it: the
+  delivery repository skeleton pushed by the start-run dispatch; the baseline applied to new
+  repositories per kind (visibility, team access, ruleset, `agent` environment, App access);
+  the list of allowed scaffolders and the schema of `docs/repositories.yaml`; the pinned tag of
+  the reference repository.
+- With runs outside the home repository, the agent's view is a checkout of the delivery or
+  target repository plus the product's paths of the home repository, never `.claude/`,
+  `CLAUDE.md` or `.scratch/`.

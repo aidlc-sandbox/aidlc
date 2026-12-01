@@ -52,3 +52,12 @@ The Copilot cloud agent stays out of the design for the reasons in ADR-0006.
   the dev tooling in the same repository, agents see the Pocock skills, against ADR-0006.
 - `ANTHROPIC_API_KEY` stays in the `agent` environment until this ticket decides. It expires
   on 2026-12-14, and its workspace is capped at 10 USD a month.
+
+**2026-12-01, from "Home repository and target repositories".**
+
+- Runs may move out of the home repository into delivery repositories created from a clean
+  template, which removes the dev-tooling conflict for every stage that runs there, as long as
+  templates carry no agent files.
+- Unverified and decisive for `gh-aw`: whether a `gh-aw` `workflow_call` callee reads prompts
+  and `.github` from the home repository or from the caller's base commit on a review event,
+  and whether the home repository's root `CLAUDE.md` reaches the agent job. Needs a spike.

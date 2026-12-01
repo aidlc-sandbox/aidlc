@@ -39,3 +39,12 @@ no improvement loop: the evaluation stage is out of scope.
 
 - `claude -p --output-format json` gives per-run `duration_ms`, `num_turns`, `total_cost_usd` and token usage. The skeleton appended them to each pull request body as a table, which is a ready source for lead time and usage.
 - Rule suites (`GET /repos/{owner}/{repo}/rulesets/rule-suites`) record whether a merge passed the rules or bypassed them. A merge with `pass` is a clean signal of a real approval.
+
+**2026-12-02, from "Artifact layout, ownership and traceability".**
+
+- Traceability data: YAML front matter of each artifact in the delivery repository (`id`,
+  `covers`, `epic`, `decisions`, `targets`, tasks with `target` and `operations`); commit
+  footers `Refs:` and `Implements:` in target repositories, kept by merge-commit-only rulesets;
+  business-rule tests named after `DEP-BR-nnn`. The checker clones the delivery repository and
+  the target repositories its `docs/repositories.yaml` lists; REST code search is too limited.
+- Reuse: the `reuses` field of architecture decisions.

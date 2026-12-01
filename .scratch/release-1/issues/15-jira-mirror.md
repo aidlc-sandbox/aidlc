@@ -20,3 +20,10 @@ company's site; and what happens when Jira is unreachable.
 **2026-11-30, from "Agent runtime portability".**
 
 - Jira is reached over REST by the workflow, not by an agent through MCP (ADR-0006).
+
+**2026-12-02, from "Artifact layout, ownership and traceability".**
+
+- Artifacts live in the delivery repository of a run (`docs/plan.md`, `docs/epics/`,
+  `docs/stories/`), code in target repositories. Identifiers (`DEP-E01`, `DEP-E01-S03`,
+  `DEP-E01-S03-T2`) are stable after merge and are the upsert key. Links from Jira must be
+  full URLs, as they cross repositories.

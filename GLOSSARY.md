@@ -119,6 +119,21 @@ _Avoid_: dev environment, test environment
 Northwind Lending's own accounts and services, where the **Product** runs once the company adopts it.
 _Avoid_: production, target
 
+**Home repository**:
+The repository that holds the **Product** and the tooling used to build it. No **Run** writes
+to it: a Run's **Artifacts** and code live in other repositories.
+_Avoid_: product repo, main repo, monorepo
+
+**Delivery repository**:
+The repository of one **Run**: the functional specification of its **Bounded context** and the
+Run's **Artifacts**, but not code. A person creates it by starting the Run.
+_Avoid_: project repo, run repo
+
+**Target repository**:
+The repository that holds the code of one **Target**. It is created from a repository manifest
+approved at the Architecture **Gate**.
+_Avoid_: service repo, code repo
+
 **Runtime**:
 The software that executes **Agents** in an environment: Claude Code in the **Sandbox**, GitHub
 Copilot in the **Corporate environment**.
