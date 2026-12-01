@@ -1,12 +1,11 @@
-# Asset card: dummy architecture (prototype only)
-
-- A read-only card showing asset name, acquisition date and current book value.
-- UI: one card component, no editing controls.
+# Architecture (dummy): asset card
+- Read-only view; no writes anywhere.
+- UI: single `AssetCard` component.
 - API: `GET /assets/{id}` returns name, acquisition date, book value.
-- Service: reads from the asset register; no writes.
-- Book value is computed server-side from cost and depreciation.
-- Caching: the computed book value is cached per asset with a short TTL and invalidated when cost or depreciation changes.
-- Data store: existing asset table, read replica preferred.
-- Auth: caller must be allowed to view the asset.
-- Observability: request count and latency metrics.
-- Everything here is made up.
+- Service: `AssetService` reads from an `AssetRepository`.
+- Repository: read-only query against a made-up `assets` table.
+- Book value is computed on read from cost and a straight-line rule.
+- Dates are ISO 8601, UTC.
+- Money is a decimal string with currency code.
+- No caching in v0.
+- Errors: 404 for unknown asset, 500 otherwise.
