@@ -30,6 +30,7 @@ safe-outputs:
       client-id: ${{ secrets.AGENT_CLIENT_ID }}
       private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
     title-prefix: "[proto-aw] "
+    draft: false
     allowed-files:
       - "prototype-gh-aw/artifacts/**"
     max: 1
