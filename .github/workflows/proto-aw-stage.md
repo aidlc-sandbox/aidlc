@@ -20,6 +20,9 @@ engine:
 max-turns: 30
 timeout-minutes: 20
 checkout:
+  # A merge event would otherwise check out the merged pull request's old branch.
+  pull-request: false
+  ref: main
   sparse-checkout: |
     prototype-gh-aw
 tools:
