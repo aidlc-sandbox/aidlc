@@ -5,6 +5,7 @@
 - API: `GET /assets/{id}` returns name, acquisition date, book value.
 - Service: reads from the asset register; no writes.
 - Book value is computed server-side from cost and depreciation.
+- Caching: the computed book value is cached per asset with a short TTL and invalidated when cost or depreciation changes.
 - Data store: existing asset table, read replica preferred.
 - Auth: caller must be allowed to view the asset.
 - Observability: request count and latency metrics.
