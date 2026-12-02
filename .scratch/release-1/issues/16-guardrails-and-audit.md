@@ -48,3 +48,11 @@ per client bank needs anything in release 1 or is only a portability note.
   schema, only creates, and never takes permissions from an agent. Manifest fields reach shell
   steps, so they need strict patterns.
 - Both Apps are installed on all repositories of the sandbox organization.
+
+**2026-12-02, from "Spec ingestion and catalog consultation".**
+
+- What an agent may read of the reference material is settled by ADR-0009: the workflow
+  materialises only the stage's paths, outside the working tree. The functional specification
+  is wholly readable by every stage. The reference repository is public in the sandbox, so the
+  selection is a design constraint there and becomes an access control only where the
+  repositories are private.

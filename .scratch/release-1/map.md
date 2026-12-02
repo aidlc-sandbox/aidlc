@@ -89,6 +89,7 @@ input.
 - [gh-aw spike](issues/23-gh-aw-spike.md): the gate loop runs as real `gh-aw` workflows on the `claude` engine, differing from the corporate ones only in `engine:`, once three defaults are overridden. A run costs about 0.23 to 0.26 USD and 5.5 minutes, more than half of it threat detection, so ADR-0007's CLI adapter stays. `gh-aw` loads `.claude/`, `CLAUDE.md` and `AGENTS.md` as agent configuration, which conflicts with ADR-0006 while the dev tooling shares the repository.
 - [Home repository and target repositories](issues/24-home-repository-and-target-repositories.md): only a caller stub plus a reusable workflow in the home repository keeps the gate loop native across repositories; one delivery monorepo per bounded context fits release 1, one repository per target is the likely corporate shape; repository creation needs a separate identity; `gh-aw` callees across repositories are unverified.
 - [Artifact layout, ownership and traceability](issues/09-artifact-layout-ownership-and-traceability.md): runs live outside the home repository, in a delivery repository per bounded context for artifacts and a target repository per target, which DevOps approves as a manifest at the Architecture gate and a separate provisioning App creates from the home repository; contracts live in the delivery repository and are copied to targets; hierarchical identifiers (`DEP-E01-S03-T2`) in YAML front matter and commit footers (ADR-0008).
+- [Spec ingestion and catalog consultation](issues/10-spec-ingestion-and-catalog-consultation.md): the workflow gives each stage only the reference material it is entitled to, by sparse checkout of the reference repository through hand-written index files; the specification stays one file with a script-built specification index and a format contract checked at run start; Planning and Architecture read it whole, later stages by `covers` plus one hop of "cited by"; one architecture decision per run is the catalog consultation, with an outcome for every catalog entry (ADR-0009).
 
 ## Not yet specified
 
@@ -107,10 +108,15 @@ input.
   earlier one, or when the functional spec changes after artifacts exist. Settled so far: a
   stage that finds a gap upstream reports it and never fixes it in place. Open: who is told,
   how the earlier gate is passed again and what waits meanwhile. Contracts sharpen this,
-  because they are frozen before stories exist. Possibly beyond release 1.
+  because they are frozen before stories exist. Possibly beyond release 1. Known: the
+  specification index records the specification's version and hash, and a check fails when
+  the specification changes without it. Two kinds of gap report now exist: a gap in the
+  specification, and a Code stage that needs a catalog entry outside the approved `reuses`.
 - **How the product itself is tested.** What "tested" means for workflows, skills and prompts,
   as opposed to the generated microservice. A first handle exists: the five planted cases of
   the synthetic inputs, each with a known right outcome (key in "Write the synthetic inputs").
+  Cases 1 and 2 can be read by a script from the catalog consultation, and case 4 from the
+  `covers` of the stories.
 
 ## Out of scope
 

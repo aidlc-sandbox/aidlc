@@ -46,3 +46,14 @@ expressed as two settings of the same configuration; and how it stays separate f
 - With runs outside the home repository, the agent's view is a checkout of the delivery or
   target repository plus the product's paths of the home repository, never `.claude/`,
   `CLAUDE.md` or `.scratch/`.
+
+**2026-12-02, from "Spec ingestion and catalog consultation".**
+
+- The product configuration holds the table "stage to kinds of reference material" from which
+  the sparse checkout patterns are computed (ADR-0009). Its starting value is the Reads column
+  of "Workflow stages and artifact flow"; kinds are catalog capabilities, catalog integration
+  specifications, devkit and standards by area and group, as `catalog/index.yaml`,
+  `standards/index.yaml` and `devkit/index.yaml` of the reference repository name them.
+- `devkit/index.yaml` is the list of scaffolders the repository manifest chooses from.
+- This ticket places in the home repository: the specification index script with its format
+  contract, the coverage check and the catalog consultation check.

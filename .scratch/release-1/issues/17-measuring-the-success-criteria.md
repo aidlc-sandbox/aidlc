@@ -48,3 +48,13 @@ no improvement loop: the evaluation stage is out of scope.
   business-rule tests named after `DEP-BR-nnn`. The checker clones the delivery repository and
   the target repositories its `docs/repositories.yaml` lists; REST code search is too limited.
 - Reuse: the `reuses` field of architecture decisions.
+
+**2026-12-02, from "Spec ingestion and catalog consultation".**
+
+- Reuse data is richer than `reuses`: the catalog consultation gives every catalog entry an
+  outcome, `reused`, `rejected` or `not-relevant`, with citations for the first two. A rate
+  can exclude `not-relevant` entries from its denominator. Expected on the synthetic inputs:
+  3 reused, 1 rejected, 2 not relevant.
+- Traceability completeness has a script-checked floor: every rule of the specification is in
+  the `covers` of at least one epic, or listed in the Plan as excluded with a reason; the same
+  holds for an epic's stories.

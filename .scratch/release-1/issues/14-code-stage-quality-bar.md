@@ -71,3 +71,12 @@ mocks of its contract.
 - The devkit's libraries are built from source and installed in the local Maven repository
   before the agent runs and before CI, so no package token reaches the agent.
 - Business-rule tests carry the rule identifier in their name (`DEP-BR-045`).
+
+**2026-12-02, from "Spec ingestion and catalog consultation".**
+
+- A Code agent sees the `integration.md` of only those catalog entries named in the `reuses`
+  of the architecture decisions for its target (ADR-0009). "Catalog reuse" as a check on code
+  can therefore mean two things, to be decided here: code calls every entry in `reuses` for
+  its target, and code calls no catalog microservice outside it.
+- A Code agent that needs an entry outside `reuses` reports the gap in its pull request and
+  does not integrate or rebuild it.

@@ -48,6 +48,16 @@ Northwind Lending's rules for building software, grouped by area: coding, techno
 observability, delivery and security. Frontend applications have a group of their own.
 _Avoid_: guidelines, conventions, policies
 
+**Reference material**:
+The **Standards**, **Catalog** and **Devkit** taken together: what a **Run** consults and
+never produces.
+_Avoid_: knowledge base, context, docs
+
+**Specification index**:
+The list, derived mechanically from a functional specification, of its sections, rules and
+examples and of which rules cite which. It adds no wording of its own.
+_Avoid_: summary, digest
+
 ### Workflow
 
 **Artifact**:
@@ -75,6 +85,11 @@ _Avoid_: component, module, service
 What a **Target** exposes to others, its operations and events, approved before the code that
 implements it exists.
 _Avoid_: interface, API spec
+
+**Catalog consultation**:
+The record, among a **Run**'s architecture decisions, of the outcome given to every **Catalog**
+entry: reused, rejected or not relevant.
+_Avoid_: reuse analysis, catalog check
 
 **Agent**:
 An AI worker that proposes **Artifacts** and revises them when a **Role** asks for changes.
@@ -123,6 +138,11 @@ _Avoid_: production, target
 The repository that holds the **Product** and the tooling used to build it. No **Run** writes
 to it: a Run's **Artifacts** and code live in other repositories.
 _Avoid_: product repo, main repo, monorepo
+
+**Reference repository**:
+The repository that holds the **Reference material** and the functional specifications that
+wait for their **Run**.
+_Avoid_: inputs repo, docs repo, knowledge repo
 
 **Delivery repository**:
 The repository of one **Run**: the functional specification of its **Bounded context** and the

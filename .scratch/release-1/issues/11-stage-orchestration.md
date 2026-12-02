@@ -74,3 +74,16 @@ from exhausting the subscription allowance.
   name); a story is done when its pull requests in different repositories are all approved.
 - A contract change after code exists passes the Architecture gate again and reaches the
   target as a pull request opened by the automation.
+
+**2026-12-02, from "Spec ingestion and catalog consultation".**
+
+- The start-run dispatch runs the specification index script before it commits anything: the
+  script validates the specification's format and a failure stops the dispatch. Specification
+  and `docs/specification.index.md` are committed together.
+- Every agent job has a step before the agent starts: a sparse checkout of the reference
+  repository at the pinned tag, limited to the paths the stage is entitled to, into a folder
+  outside the working tree. For Code the paths depend on the `reuses` of the architecture
+  decisions that name the target, read from the delivery repository (ADR-0009).
+- New required checks: coverage of the specification's rules by the Plan and by each epic's
+  stories, the catalog consultation on the Architecture pull request, and the index being in
+  step with the specification.

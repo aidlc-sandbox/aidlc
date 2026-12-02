@@ -27,3 +27,14 @@ repository with Pocock's skills says about the choice.
 **2026-11-30, from "Agent runtime portability".**
 
 - Skills use only the `name` and `description` frontmatter fields; prompts, templates and checklists are plain Markdown referenced by path. Borrowed content must not rely on Claude-only behaviour (plugins, `permissionMode`, subagents, web and todo tools).
+
+**2026-12-02, from "Spec ingestion and catalog consultation".**
+
+- Reading rules that the stage skills must carry, whatever their source: Planning and
+  Architecture read the whole specification; Stories, Design and Code read
+  `docs/specification.index.md`, then the sections of the identifiers in the upstream `covers`,
+  then every rule the index lists as citing one of them. The Architecture skill writes the
+  catalog consultation: one architecture decision with an outcome (`reused`, `rejected`,
+  `not-relevant`) for every catalog entry.
+- Reference material is already selected by the workflow when the agent starts (ADR-0009), so
+  a skill never tells an agent where to fetch it, only that it is in the reference folder.
