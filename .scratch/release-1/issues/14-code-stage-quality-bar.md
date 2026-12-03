@@ -80,3 +80,12 @@ mocks of its contract.
   its target, and code calls no catalog microservice outside it.
 - A Code agent that needs an entry outside `reuses` reports the gap in its pull request and
   does not integrate or rebuild it.
+
+**2026-12-03, from "Methodology source for stage skills".**
+
+- Code agents load `test-first` (Pocock's `tdd` without the user: the seams are the contract
+  operations and the story's acceptance criteria) and walk a self-review on two axes,
+  Standards and Spec, before writing the pull request body. The bar decided here should say
+  which of its checks a script runs and which stay in that self-review.
+- `code-service` and `code-app` hold no stack rules. Anything the bar needs about Quarkus,
+  JUnit or Angular must come from the Standards or the Devkit, not from a skill.

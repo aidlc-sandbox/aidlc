@@ -36,3 +36,11 @@ layout, ownership and traceability".
 - Design proposals live in the delivery repository under `docs/designs/<epic-id>/`, owned by
   `@aidlc-sandbox/ui-ux`. The design system ships inside `devkit/app-template/` of the
   reference repository.
+
+**2026-12-03, from "Methodology source for stage skills".**
+
+- The `design-proposal` skill is written from AI-DLC's `refined-mockups` (mockups per screen,
+  interactions, mapping to the design system) and `component-spec-template` (states, inputs
+  and outputs, responsive behaviour), reworded for Angular. This ticket decides only how the
+  proposal shows screens in a pull request; the skill's template follows that form.
+- Accessibility comes from the frontend Standards (`FAC-nnn`), not from the skill.

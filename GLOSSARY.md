@@ -173,6 +173,11 @@ What describes an **Agent** independently of any **Runtime**: its purpose, instr
 skills, the tools it needs and its model family.
 _Avoid_: agent file, custom agent
 
+**Skill**:
+The method an **Agent** follows to propose one kind of **Artifact**: its steps, the Artifact's
+template and a self-check. It holds no **Standards**.
+_Avoid_: prompt, playbook, methodology
+
 **Runtime adapter**:
 The part of the **Product** that makes **Agent definitions** run on one **Runtime**, opens
 their pull requests and records their work.

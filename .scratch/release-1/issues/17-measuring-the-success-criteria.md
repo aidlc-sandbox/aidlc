@@ -58,3 +58,10 @@ no improvement loop: the evaluation stage is out of scope.
 - Traceability completeness has a script-checked floor: every rule of the specification is in
   the `covers` of at least one epic, or listed in the Plan as excluded with a reason; the same
   holds for an epic's stories.
+
+**2026-12-03, from "Methodology source for stage skills".**
+
+- Every skill ends with a self-check walked before the pull request body. The first-pass
+  approval rate is the measure of whether those self-checks catch enough before the gate.
+- Agents list their marked assumptions under "Open questions" in the pull request body. Their
+  count per pull request may be worth recording next to the first-pass approval rate.
