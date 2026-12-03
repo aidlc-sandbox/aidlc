@@ -90,6 +90,7 @@ input.
 - [Home repository and target repositories](issues/24-home-repository-and-target-repositories.md): only a caller stub plus a reusable workflow in the home repository keeps the gate loop native across repositories; one delivery monorepo per bounded context fits release 1, one repository per target is the likely corporate shape; repository creation needs a separate identity; `gh-aw` callees across repositories are unverified.
 - [Artifact layout, ownership and traceability](issues/09-artifact-layout-ownership-and-traceability.md): runs live outside the home repository, in a delivery repository per bounded context for artifacts and a target repository per target, which DevOps approves as a manifest at the Architecture gate and a separate provisioning App creates from the home repository; contracts live in the delivery repository and are copied to targets; hierarchical identifiers (`DEP-E01-S03-T2`) in YAML front matter and commit footers (ADR-0008).
 - [Spec ingestion and catalog consultation](issues/10-spec-ingestion-and-catalog-consultation.md): the workflow gives each stage only the reference material it is entitled to, by sparse checkout of the reference repository through hand-written index files; the specification stays one file with a script-built specification index and a format contract checked at run start; Planning and Architecture read it whole, later stages by `covers` plus one hop of "cited by"; one architecture decision per run is the catalog consultation, with an outcome for every catalog entry (ADR-0009).
+- [Product configuration](issues/12-product-configuration.md): everything lives under `product/` of the home repository. Six agent definitions (Markdown with front matter) carry model, skills, abstract tools, commands and `reads`, which replaces the stage-to-material table. `product.yaml` holds the approval matrix and baseline, plus two environment files with one schema. CODEOWNERS, rulesets and runtime files are generated, never committed. The Claude Code adapter appends `product/AGENTS.md` to the system prompt, loads only the listed skills, removes bundled skills and CLAUDE.md, and calls the product at `@main` with its SHA in every pull request (ADR-0010).
 
 ## Not yet specified
 
@@ -98,8 +99,9 @@ input.
   approval rate, but it cannot be shaped before the artifact layout exists. Likely a
   prototype. Known: the reviewer uses only ordinary GitHub reviews (ADR-0007). The UI/UX part has its own ticket, "Design proposal form".
 - **Model and effort per stage, and the usage budget.** Which model each agent uses and how
-  many runs a full pass of the vertical slice costs against the subscription allowance. Waits
-  on the product configuration; agent definitions name a model family alias. Floor measured by
+  many runs a full pass of the vertical slice costs against the subscription allowance. Lands
+  in the `model` field of each agent definition ("Product configuration"), `sonnet` for all
+  until decided. Floor measured by
   the walking skeleton: a dummy Sonnet run is about 30 seconds and 120k to 170k mostly cached
   tokens; the limit was not reached in about 18 runs in two hours.
 - **When an agent cannot converge.** How many revision rounds before the workflow stops and

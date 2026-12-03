@@ -28,7 +28,10 @@ pull request.
   fresh run, never a resumed session.
 - A product agent never loads the tooling used to build this repository (`.claude/skills/`,
   the root `CLAUDE.md`) and never reads `.scratch/`; the adapter gives it a view with product
-  files only, and a single product instruction file delivered as `AGENTS.md`.
+  files only, and a single product instruction file, `product/AGENTS.md`. Each adapter
+  delivers that file where its runtime reads it. The Claude Code adapter appends it to the
+  system prompt. A Copilot adapter would place it as `AGENTS.md` ("Product configuration",
+  amended on 2026-12-03).
 - Release 1 agents use no hooks, no MCP servers and no subagents. A later decision that adds
   one also writes its Copilot translation into the mapping table.
 - Agent definitions name the model by family alias (`opus`, `sonnet`, `haiku`), which both

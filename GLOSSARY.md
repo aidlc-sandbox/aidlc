@@ -119,9 +119,18 @@ _Avoid_: execution, pipeline, job
 
 **Product configuration**:
 The versioned settings that say which model, tools and skills each **Agent** uses and which
-**Roles** own which **Artifact**. It is independent of the tooling used to build this
-repository.
+**Roles** own which **Artifact**. It has one part common to every environment and one part per
+environment. It is independent of the tooling used to build this repository.
 _Avoid_: settings, dev config
+
+**Approval matrix**:
+The part of the **Product configuration** that says, for each kind of repository, which
+**Roles** own which **Artifacts**. Every ownership rule of a **Gate** is derived from it.
+_Avoid_: CODEOWNERS (that is one thing derived from it), ownership table
+
+**Product instruction file**:
+The rules every **Agent** follows whatever its **Stage**, written once for every **Runtime**.
+_Avoid_: system prompt, CLAUDE.md
 
 ### Environments
 

@@ -87,3 +87,20 @@ from exhausting the subscription allowance.
 - New required checks: coverage of the specification's rules by the Plan and by each epic's
   stories, the catalog consultation on the Architecture pull request, and the index being in
   step with the specification.
+
+**2026-12-03, from "Product configuration".**
+
+- The reusable workflows are called at `@main` and the adapter writes the product's commit SHA
+  into every pull request body and the run metrics. Decide here how the SHA is captured when
+  the job starts and how it reaches the body.
+- The agent's working tree is the delivery or target repository; `product/` is checked out at
+  `$RUNNER_TEMP/product`. Decide where the agent's inputs sit outside the working tree (stage,
+  epic or story, target, review comments, the resolved reference material). The walking
+  skeleton used `.agent-input/` inside the tree.
+- There are six agent definitions: `planning`, `architecture`, `stories`, `design`,
+  `code-service` and `code-app`. A revision uses the proposal's definition with different
+  inputs. Which one a code pull request starts follows the target's kind in
+  `docs/repositories.yaml`.
+- The start-run dispatch generates the delivery repository's CODEOWNERS and
+  `required_reviewers` rules from the approval matrix, as provisioning does for targets
+  (ADR-0010).

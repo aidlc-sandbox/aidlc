@@ -61,3 +61,15 @@ The Copilot cloud agent stays out of the design for the reasons in ADR-0006.
 - Unverified and decisive for `gh-aw`: whether a `gh-aw` `workflow_call` callee reads prompts
   and `.github` from the home repository or from the caller's base commit on a review event,
   and whether the home repository's root `CLAUDE.md` reaches the agent job. Needs a spike.
+
+**2026-12-03, from "Product configuration".**
+
+- Agent definitions are `product/agents/<agent>.md`, Markdown with front matter: `name`,
+  `description`, `model`, `skills`, `tools` (abstract), `commands`, `reads`. Nothing
+  runtime-specific is committed (ADR-0010): a Copilot adapter would generate its
+  `.github/agents/*.agent.md` and allowlists at job time.
+- The product instruction file is `product/AGENTS.md`. The Claude Code adapter appends it to
+  the system prompt; a Copilot adapter would place it as `AGENTS.md` where Copilot reads it
+  (amended ADR-0006).
+- The runtime and its pinned version are keys of the environment file selected by
+  `AIDLC_ENVIRONMENT`; `corporate.yaml` exists with unknown values set to `null`.
