@@ -62,3 +62,10 @@ per client bank needs anything in release 1 or is only a portability note.
 - Code agents run Quarkus Dev Services in their own run, so Kafka and PostgreSQL containers
   start on the runner beside the agent. Docker under the subprocess scrub is unverified. Any
   network limit during tests must leave the local Docker daemon reachable.
+
+**2026-12-05, from "Jira mirror".**
+
+- The Jira token lives only in a `jira` environment of the home repository that admits only
+  `main`. No agent job uses it, and it is never copied to delivery or target repositories.
+- The mirror trusts no dispatch payload: it checks that the named repository is a delivery
+  repository of the organization and reads everything again from `main`.

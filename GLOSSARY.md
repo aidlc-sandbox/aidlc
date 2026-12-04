@@ -105,6 +105,11 @@ The approval of an **Artifact** by the **Roles** that own it, given only as a pu
 review.
 _Avoid_: checkpoint, sign-off, approval step
 
+**Jira mirror**:
+The copy in Jira of approved epics, stories and **Tasks**, kept by the workflow after each
+**Gate**. It is never a source of approval.
+_Avoid_: Jira sync, sync
+
 **Stage**:
 A step of the workflow in which **Agents** propose **Artifacts** that must then pass a
 **Gate**. There are five, in this order: Planning, Architecture, Stories, Design and Code.

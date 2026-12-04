@@ -111,3 +111,13 @@ from exhausting the subscription allowance.
   and tests are green, and marked ready for review when every required check passes. Decide
   here what starts when a required check fails on the draft (another run of the agent with the
   failure as input, or nothing), and hand the round limit to "When an agent cannot converge".
+
+**2026-12-05, from "Jira mirror".**
+
+- The stubs also start the Jira mirror: the delivery repository's stub sends a
+  `repository_dispatch` to the home repository on every push to `main`, and each target
+  repository's stub sends one when a code pull request is merged. The payload names only the
+  delivery repository. Nothing in the gate loop waits for the mirror.
+- The product never polls (standing preference added to the map's Notes). No scheduled
+  reconciliation: recovery after a failed or limit-stopped run is the next event or a manual
+  re-run.

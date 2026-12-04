@@ -75,3 +75,8 @@ no improvement loop: the evaluation stage is out of scope.
   catalog entry outside `reuses`.
 - A script checks that every covered `DEP-BR-nnn` and every `EX-nn` of a covered section has a
   test carrying its identifier. Its output is the code end of the traceability chain.
+
+**2026-12-05, from "Jira mirror".**
+
+- Jira is not a source for any criterion. It is a one-way copy of approved work, written
+  after each gate; every measure is read from GitHub.

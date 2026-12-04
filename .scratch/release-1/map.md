@@ -34,6 +34,9 @@ input.
 - Every answer ends with a **Portability** line: what changes when the product moves from the
   sandbox to the corporate environment.
 - All repository content is in English.
+- The product never polls. Every reaction starts from an event (a workflow trigger, a
+  dispatch, a push from Jira); a scheduled scan counts as polling. Recovery after a failure is
+  the next event or a manual re-run.
 - The repository is public. The company is called Northwind Lending and the product Northwind
   AI-SDLC; never write the real company name or its business specifics anywhere in it.
 
@@ -93,6 +96,7 @@ input.
 - [Product configuration](issues/12-product-configuration.md): everything lives under `product/` of the home repository. Six agent definitions (Markdown with front matter) carry model, skills, abstract tools, commands and `reads`, which replaces the stage-to-material table. `product.yaml` holds the approval matrix and baseline, plus two environment files with one schema. CODEOWNERS, rulesets and runtime files are generated, never committed. The Claude Code adapter appends `product/AGENTS.md` to the system prompt, loads only the listed skills, removes bundled skills and CLAUDE.md, and calls the product at `@main` with its SHA in every pull request (ADR-0010).
 - [Methodology source for stage skills](issues/13-methodology-source-for-stage-skills.md): skills are written in our own words with the sources as reading material, one per kind of artifact plus a shared `test-first`, each with steps, a template and a self-check; they hold method, never Standards; a product agent cannot ask, so it writes marked assumptions and lists them as "Open questions" in the pull request body; provenance in `product/skills/PROVENANCE.md`, MIT notices only where text is copied.
 - [Code stage quality bar](issues/14-code-stage-quality-bar.md): the Standards are the bar. Their checks live in the Devkit templates, and the product's CI overlay adds contract match, a test per covered rule and example, no catalog call outside `reuses`, and kustomize/kubeconform validation. The sandbox cuts static analysis, vulnerability scanning, the image build and changed-code coverage (80 % on the whole module instead). The adapter opens code pull requests as drafts and marks them ready when the checks are green. No end-to-end tests are written: the frontend meets the microservice only through the contract.
+- [Jira mirror](issues/15-jira-mirror.md): a full-state reconciliation in the home repository's `jira` environment, started only by dispatches on a push to `main` of the delivery repository and on a merged code pull request; epics, stories and tasks become Epic, Story and Sub-task, found by the label `aidlc-<id>`; remote links to artifacts, gate and code pull requests; only moves to Done, never deletes; no notification on failure in release 1; no GitHub for Atlassian.
 
 ## Not yet specified
 
@@ -144,5 +148,9 @@ input.
 - **Integration between runs**: another bounded context building against an approved contract,
   and a finished microservice entering the catalog with its capabilities and integration
   specification. Release 1 has one run.
+- **Approvals from Jira status changes**: non-technical roles approving by moving a Jira
+  issue would redraw the Gate of ADR-0001, replacing the code-owner review with a status check.
+  Transport would be Jira Automation to `repository_dispatch`. See
+  [Jira mirror](issues/15-jira-mirror.md).
 - **Extending a catalog microservice owned elsewhere**: an architecture decision may choose it,
   but its code is outside the repository.
