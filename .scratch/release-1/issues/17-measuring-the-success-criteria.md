@@ -65,3 +65,13 @@ no improvement loop: the evaluation stage is out of scope.
   approval rate is the measure of whether those self-checks catch enough before the gate.
 - Agents list their marked assumptions under "Open questions" in the pull request body. Their
   count per pull request may be worth recording next to the first-pass approval rate.
+
+**2026-12-04, from "Code stage quality bar".**
+
+- Test coverage comes from the JaCoCo and Jest reports of the whole module, at an 80 % line
+  threshold that the build enforces. The sandbox does not measure coverage of changed code.
+- "Every entry in `reuses` is called by the code" is not checked per pull request. Measure it
+  here, once on the approved epic. Per pull request, a script only fails code that calls a
+  catalog entry outside `reuses`.
+- A script checks that every covered `DEP-BR-nnn` and every `EX-nn` of a covered section has a
+  test carrying its identifier. Its output is the code end of the traceability chain.

@@ -56,3 +56,9 @@ per client bank needs anything in release 1 or is only a portability note.
   is wholly readable by every stage. The reference repository is public in the sandbox, so the
   selection is a design constraint there and becomes an access control only where the
   repositories are private.
+
+**2026-12-04, from "Code stage quality bar".**
+
+- Code agents run Quarkus Dev Services in their own run, so Kafka and PostgreSQL containers
+  start on the runner beside the agent. Docker under the subprocess scrub is unverified. Any
+  network limit during tests must leave the local Docker daemon reachable.

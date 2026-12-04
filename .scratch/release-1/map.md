@@ -92,6 +92,7 @@ input.
 - [Spec ingestion and catalog consultation](issues/10-spec-ingestion-and-catalog-consultation.md): the workflow gives each stage only the reference material it is entitled to, by sparse checkout of the reference repository through hand-written index files; the specification stays one file with a script-built specification index and a format contract checked at run start; Planning and Architecture read it whole, later stages by `covers` plus one hop of "cited by"; one architecture decision per run is the catalog consultation, with an outcome for every catalog entry (ADR-0009).
 - [Product configuration](issues/12-product-configuration.md): everything lives under `product/` of the home repository. Six agent definitions (Markdown with front matter) carry model, skills, abstract tools, commands and `reads`, which replaces the stage-to-material table. `product.yaml` holds the approval matrix and baseline, plus two environment files with one schema. CODEOWNERS, rulesets and runtime files are generated, never committed. The Claude Code adapter appends `product/AGENTS.md` to the system prompt, loads only the listed skills, removes bundled skills and CLAUDE.md, and calls the product at `@main` with its SHA in every pull request (ADR-0010).
 - [Methodology source for stage skills](issues/13-methodology-source-for-stage-skills.md): skills are written in our own words with the sources as reading material, one per kind of artifact plus a shared `test-first`, each with steps, a template and a self-check; they hold method, never Standards; a product agent cannot ask, so it writes marked assumptions and lists them as "Open questions" in the pull request body; provenance in `product/skills/PROVENANCE.md`, MIT notices only where text is copied.
+- [Code stage quality bar](issues/14-code-stage-quality-bar.md): the Standards are the bar. Their checks live in the Devkit templates, and the product's CI overlay adds contract match, a test per covered rule and example, no catalog call outside `reuses`, and kustomize/kubeconform validation. The sandbox cuts static analysis, vulnerability scanning, the image build and changed-code coverage (80 % on the whole module instead). The adapter opens code pull requests as drafts and marks them ready when the checks are green. No end-to-end tests are written: the frontend meets the microservice only through the contract.
 
 ## Not yet specified
 
@@ -106,7 +107,8 @@ input.
   the walking skeleton: a dummy Sonnet run is about 30 seconds and 120k to 170k mostly cached
   tokens; the limit was not reached in about 18 runs in two hours.
 - **When an agent cannot converge.** How many revision rounds before the workflow stops and
-  who is told. May fall out of stage orchestration or need its own ticket.
+  who is told. May fall out of stage orchestration or need its own ticket. Also covers a code pull request whose required checks stay red while it is a draft
+  ("Code stage quality bar").
 - **Consistency across artifacts.** What happens when a later artifact contradicts an approved
   earlier one, or when the functional spec changes after artifacts exist. Settled so far: a
   stage that finds a gap upstream reports it and never fixes it in place. Open: who is told,
@@ -119,7 +121,8 @@ input.
   as opposed to the generated microservice. A first handle exists: the five planted cases of
   the synthetic inputs, each with a known right outcome (key in "Write the synthetic inputs").
   Cases 1 and 2 can be read by a script from the catalog consultation, and case 4 from the
-  `covers` of the stories.
+  `covers` of the stories. Case 4 also fails the rule and example test check on the code pull request when
+  `EX-14` has no test ("Code stage quality bar").
 
 ## Out of scope
 

@@ -104,3 +104,10 @@ from exhausting the subscription allowance.
 - The start-run dispatch generates the delivery repository's CODEOWNERS and
   `required_reviewers` rules from the approval matrix, as provisioning does for targets
   (ADR-0010).
+
+**2026-12-04, from "Code stage quality bar".**
+
+- A code pull request is opened by the adapter as a draft, only after the agent's own build
+  and tests are green, and marked ready for review when every required check passes. Decide
+  here what starts when a required check fails on the draft (another run of the agent with the
+  failure as input, or nothing), and hand the round limit to "When an agent cannot converge".
