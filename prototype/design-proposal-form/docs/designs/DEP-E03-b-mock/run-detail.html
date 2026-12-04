@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE mock of DEP-E03 / Run detail. Written with ds- tags and their inputs only;
+     plain HTML for text structure. Stories: DEP-E03-S04. Operation: getRun. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Run LE01 2026-P04 (mock)</title>
+<meta name="mock-states" content="exceptions acknowledged four-eyes outdated confirm-release releasing released refused return">
+<link rel="stylesheet" href="../../../ds-mock/ds-mock.css">
+</head>
+<body>
+<ds-page-layout>
+  <div class="ds-head">
+    <div class="ds-title" data-breadcrumbs="‹ Back   Runs › LE01 2026-P04" data-page-title="Run LE01 2026-P04"></div>
+    <div slot="actions">
+      <ds-button variant="secondary" data-when="exceptions acknowledged four-eyes outdated refused">Return to accountant</ds-button>
+      <ds-button variant="danger" disabled data-when="exceptions" data-tooltip="Acknowledge the 3 exceptions first">Release run</ds-button>
+      <ds-button variant="danger" data-when="acknowledged refused">Release run</ds-button>
+      <ds-button variant="danger" disabled data-when="four-eyes" data-tooltip="You submitted this version. Another supervisor must release it.">Release run</ds-button>
+      <ds-button variant="danger" disabled data-when="outdated" data-tooltip="The run must be recalculated first">Release run</ds-button>
+    </div>
+  </div>
+
+  <div slot="message">
+    <span class="ds-message" data-kind="warning" data-when="outdated">An asset changed after this version was calculated (FA-00068831, cost adjustment of 2026-04-22). The accountant must recalculate before release.</span>
+    <span class="ds-message" data-kind="success" data-when="released">Run released. Posting to the general ledger has started.</span>
+    <span class="ds-message" data-kind="error" data-when="refused">Release refused: period 2026-P04 was closed on 29 Apr 2026 at 09:12.</span>
+  </div>
+
+  <div slot="content">
+    <section>
+      <h2>Summary</h2>
+      <dl class="ds-pairs">
+        <dt>State</dt>
+        <dd>
+          <ds-status-badge kind="in-progress" label="Submitted" data-when="exceptions acknowledged four-eyes outdated confirm-release releasing refused return"></ds-status-badge>
+          <ds-status-badge kind="in-progress" label="Released, posting" data-when="released"></ds-status-badge>
+        </dd>
+        <dt>Version</dt><dd>2</dd>
+        <dt>Prepared by</dt><dd>A. Rossi</dd>
+        <dt>Submitted</dt><dd>28 Apr 2026, 16:05 by A. Rossi</dd>
+        <dt>Profiles</dt><dd>1,284</dd>
+        <dt>Released</dt><dd><span data-when="released">30 Apr 2026, 10:41 by M. Bianchi</span><span data-when="exceptions acknowledged four-eyes outdated confirm-release releasing refused return">–</span></dd>
+        <dt>Current</dt><dd>41,902.18 EUR</dd>
+        <dt>Catch-up</dt><dd>312.40 EUR</dd>
+      </dl>
+    </section>
+
+    <section>
+      <h2>Exceptions (3)
+        <ds-button variant="secondary" data-when="exceptions">Acknowledge 3 exceptions</ds-button>
+      </h2>
+      <ds-table caption="Exceptions of version 2">
+        <table>
+          <thead><tr><th>Asset</th><th>Reason</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td><a href="#">FA-00071202</a></td><td>Cost centre 4410 not accepted by the general ledger</td>
+              <td><ds-status-badge kind="warning" label="Not acknowledged" data-when="exceptions four-eyes outdated"></ds-status-badge><ds-status-badge kind="neutral" label="Acknowledged by you" data-when="acknowledged confirm-release releasing released refused return"></ds-status-badge></td></tr>
+            <tr><td><a href="#">FA-00069914</a></td><td>No account mapping for category VEHL</td>
+              <td><ds-status-badge kind="warning" label="Not acknowledged" data-when="exceptions four-eyes outdated"></ds-status-badge><ds-status-badge kind="neutral" label="Acknowledged by you" data-when="acknowledged confirm-release releasing released refused return"></ds-status-badge></td></tr>
+            <tr><td><a href="#">FA-00070555</a></td><td>Remaining depreciable amount below zero</td>
+              <td><ds-status-badge kind="warning" label="Not acknowledged" data-when="exceptions four-eyes outdated"></ds-status-badge><ds-status-badge kind="neutral" label="Acknowledged by you" data-when="acknowledged confirm-release releasing released refused return"></ds-status-badge></td></tr>
+          </tbody>
+        </table>
+      </ds-table>
+    </section>
+
+    <section>
+      <h2>Totals by category</h2>
+      <ds-table caption="Totals by category, version 2, compared with 2026-P03">
+        <table>
+          <thead><tr><th>Category</th><th data-type="amount">2026-P04 EUR</th><th data-type="amount">2026-P03 EUR</th><th data-type="amount">Difference</th></tr></thead>
+          <tbody>
+            <tr><td>BLDG Buildings</td><td data-type="amount">18,240.00</td><td data-type="amount">18,240.00</td><td data-type="amount">0.00</td></tr>
+            <tr><td>OFFC Office equipment</td><td data-type="amount">9,118.52</td><td data-type="amount">8,961.06</td><td data-type="amount">157.46</td></tr>
+            <tr><td>VEHL Vehicles</td><td data-type="amount">14,856.06</td><td data-type="amount">15,102.90</td><td data-type="amount">−246.84</td></tr>
+            <tr><th>Total</th><th data-type="amount">42,214.58</th><th data-type="amount">42,303.96</th><th data-type="amount">−89.38</th></tr>
+          </tbody>
+        </table>
+      </ds-table>
+    </section>
+  </div>
+</ds-page-layout>
+
+<ds-dialog kind="confirmation" data-when="confirm-release releasing">
+  <div class="ds-dialog-box" data-title="Release run">
+    Release version 2 of the run of LE01 for 2026-P04: 1,284 profiles, total 42,214.58 EUR, to
+    the general ledger? Posting starts at once and cannot be undone here.
+    <div class="ds-dialog-actions">
+      <ds-button variant="secondary" data-focus data-when="confirm-release">Cancel</ds-button>
+      <ds-button variant="secondary" disabled data-when="releasing">Cancel</ds-button>
+      <ds-button variant="danger" data-when="confirm-release">Release run</ds-button>
+      <ds-button variant="danger" loading data-when="releasing">Release run</ds-button>
+    </div>
+  </div>
+</ds-dialog>
+
+<ds-dialog kind="form" data-when="return">
+  <div class="ds-dialog-box" data-title="Return run to the accountant">
+    <ds-form-field label="Comment for the accountant" type="textarea" required hint="Say what to check or correct. At most 1,000 characters.">
+      <span class="ds-control">&nbsp;</span>
+    </ds-form-field>
+    <div class="ds-dialog-actions">
+      <ds-button variant="secondary">Cancel</ds-button>
+      <ds-button variant="primary">Return run</ds-button>
+    </div>
+  </div>
+</ds-dialog>
+
+<script src="../../../ds-mock/ds-mock.js"></script>
+</body>
+</html>

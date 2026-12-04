@@ -1,0 +1,100 @@
+/* PROTOTYPE: static kit of the design system 2.3. Styles the ds- tags by their inputs so that
+   a mock written like an Angular template renders without Angular. Tokens copied from
+   synthetic-inputs/design-system/README.md, light theme. */
+:root {
+  --ds-color-background: #F4F6F8; --ds-color-surface: #FFFFFF; --ds-color-surface-subtle: #F9FAFB;
+  --ds-color-text-primary: #1B1F24; --ds-color-text-secondary: #4A525C; --ds-color-text-disabled: #8A929B;
+  --ds-color-border: #D5DAE0; --ds-color-border-strong: #6B737D;
+  --ds-color-action-primary: #1F5FAD; --ds-color-on-action-primary: #FFFFFF; --ds-color-action-danger: #B3261E;
+  --ds-color-focus-ring: #0B57D0; --ds-color-feedback-error: #B3261E; --ds-color-feedback-success: #1E6B34;
+  --ds-neutral-bg: #E8EBEF; --ds-neutral-text: #343A41; --ds-in-progress-bg: #E3EEFB; --ds-in-progress-text: #174A87;
+  --ds-success-bg: #E4F3E8; --ds-success-text: #1E6B34; --ds-warning-bg: #FDF1DC; --ds-warning-text: #7A4A00;
+  --ds-error-bg: #FBE7E6; --ds-error-text: #9C1F17;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 16px; line-height: 1.5;
+  color: var(--ds-color-text-primary);
+}
+body { margin: 0; background: var(--ds-color-background); }
+
+/* ds-page-layout: header, title, actions slot, message slot, content */
+ds-page-layout { display: block; min-height: 100vh; }
+ds-page-layout::before { content: "Fixed Assets · Depreciation"; display: block; background: var(--ds-color-surface);
+  border-bottom: 1px solid var(--ds-color-border); padding: var(--s3) var(--s7); font-weight: 500; }
+ds-page-layout > .ds-head { display: flex; align-items: flex-end; gap: var(--s4); padding: var(--s5) var(--s7) var(--s4); }
+ds-page-layout > .ds-head > .ds-title { flex: 1; }
+ds-page-layout > .ds-head > .ds-title::before { content: attr(data-breadcrumbs); display: block; font-size: 14px; color: var(--ds-color-action-primary); }
+ds-page-layout > .ds-head > .ds-title::after { content: attr(data-page-title); display: block; font-size: 32px; font-weight: 700; line-height: 1.25; }
+[slot="actions"] { display: flex; gap: var(--s2); }
+[slot="message"] { display: block; margin: 0 var(--s7); }
+[slot="content"] { display: block; padding: 0 var(--s7) var(--s7); }
+[slot="content"] > section { background: var(--ds-color-surface); border-radius: 8px; box-shadow: 0 1px 2px rgba(0,0,0,.08);
+  padding: var(--s5); margin-top: var(--s6); }
+[slot="content"] > section:first-child { margin-top: var(--s4); }
+section > h2 { margin: 0 0 var(--s4); font-size: 20px; line-height: 1.25; display: flex; align-items: center; gap: var(--s4); }
+section > h2 > ds-button { margin-left: auto; font-size: 16px; }
+dl.ds-pairs { display: grid; grid-template-columns: 160px 1fr 160px 1fr; gap: var(--s2) var(--s4); margin: 0; }
+dl.ds-pairs dt { color: var(--ds-color-text-secondary); font-weight: 500; }
+dl.ds-pairs dd { margin: 0; font-variant-numeric: tabular-nums; }
+
+/* page message (inside the message slot) */
+.ds-message { display: block; padding: var(--s3) var(--s4); border-radius: 4px; margin-top: var(--s2); border-left: 4px solid; background: var(--ds-color-surface); }
+.ds-message[data-kind="success"] { border-color: var(--ds-color-feedback-success); color: var(--ds-color-feedback-success); }
+.ds-message[data-kind="error"] { border-color: var(--ds-color-feedback-error); color: var(--ds-color-feedback-error); }
+.ds-message[data-kind="warning"] { border-color: var(--ds-warning-text); color: var(--ds-warning-text); }
+
+/* ds-button */
+ds-button { display: inline-flex; align-items: center; height: 36px; padding: 0 var(--s4); border-radius: 4px; font-weight: 500;
+  border: 1px solid var(--ds-color-border-strong); background: var(--ds-color-surface); color: var(--ds-color-action-primary); cursor: pointer; white-space: nowrap; }
+ds-button[variant="primary"] { background: var(--ds-color-action-primary); border-color: var(--ds-color-action-primary); color: var(--ds-color-on-action-primary); }
+ds-button[variant="danger"] { background: var(--ds-color-action-danger); border-color: var(--ds-color-action-danger); color: var(--ds-color-on-action-primary); }
+ds-button[disabled] { background: var(--ds-neutral-bg); border-color: var(--ds-color-border); color: var(--ds-color-text-disabled); cursor: not-allowed; }
+ds-button[loading]::before { content: "◌ "; margin-right: var(--s1); }
+ds-button[data-focus] { outline: 3px solid var(--ds-color-focus-ring); outline-offset: 2px; }
+ds-button[data-tooltip] { position: relative; }
+ds-button[data-tooltip]::after { content: attr(data-tooltip); position: absolute; top: 44px; right: 0; width: 260px; white-space: normal;
+  background: var(--ds-color-text-primary); color: #fff; font-size: 14px; font-weight: 400; padding: var(--s2) var(--s3); border-radius: 4px; z-index: 2; }
+
+/* ds-status-badge */
+ds-status-badge { display: inline-flex; align-items: center; gap: var(--s1); padding: 0 var(--s2); border-radius: 2px; font-size: 12px; font-weight: 500;
+  background: var(--ds-neutral-bg); color: var(--ds-neutral-text); line-height: 22px; }
+ds-status-badge::after { content: attr(label); }
+ds-status-badge[kind="in-progress"] { background: var(--ds-in-progress-bg); color: var(--ds-in-progress-text); }
+ds-status-badge[kind="in-progress"]::before { content: "◔"; }
+ds-status-badge[kind="success"] { background: var(--ds-success-bg); color: var(--ds-success-text); }
+ds-status-badge[kind="warning"] { background: var(--ds-warning-bg); color: var(--ds-warning-text); }
+ds-status-badge[kind="warning"]::before { content: "▲"; }
+ds-status-badge[kind="error"] { background: var(--ds-error-bg); color: var(--ds-error-text); }
+ds-status-badge[kind="error"]::before { content: "✕"; }
+
+/* ds-table: the mock writes rows as a plain table inside the tag */
+ds-table { display: block; }
+ds-table::before { content: attr(caption); display: block; font-size: 14px; color: var(--ds-color-text-secondary); margin-bottom: var(--s2); }
+ds-table table { width: 100%; border-collapse: collapse; font-size: 14px; }
+ds-table th { text-align: left; background: var(--ds-color-surface-subtle); font-weight: 500; padding: var(--s2) var(--s3); border-bottom: 1px solid var(--ds-color-border); }
+ds-table td { padding: var(--s2) var(--s3); border-bottom: 1px solid var(--ds-color-border); }
+ds-table td[data-type="amount"], ds-table th[data-type="amount"] { text-align: right; font-variant-numeric: tabular-nums; }
+ds-table a { color: var(--ds-color-action-primary); }
+
+/* ds-form-field */
+ds-form-field { display: block; margin-bottom: var(--s4); }
+ds-form-field::before { content: attr(label); display: block; font-weight: 500; margin-bottom: var(--s1); }
+ds-form-field[required]::before { content: attr(label) " (required)"; }
+ds-form-field > .ds-control { display: block; border: 1px solid var(--ds-color-border-strong); border-radius: 4px; min-height: 36px; padding: var(--s2) var(--s3); background: #fff; }
+ds-form-field[type="textarea"] > .ds-control { min-height: 96px; }
+ds-form-field::after { content: attr(hint); display: block; font-size: 14px; color: var(--ds-color-text-secondary); margin-top: var(--s1); }
+
+/* ds-dialog: rendered open, over a scrim */
+ds-dialog { position: fixed; inset: 0; background: rgba(27,31,36,.45); display: flex; align-items: center; justify-content: center; z-index: 5; }
+ds-dialog > .ds-dialog-box { background: var(--ds-color-surface); border-radius: 8px; box-shadow: 0 16px 32px rgba(0,0,0,.25); width: 520px; padding: var(--s5); }
+ds-dialog > .ds-dialog-box::before { content: attr(data-title); display: block; font-size: 24px; font-weight: 700; margin-bottom: var(--s3); }
+ds-dialog .ds-dialog-actions { display: flex; justify-content: flex-end; gap: var(--s2); margin-top: var(--s5); }
+
+/* mock-only: state bar and state visibility (see ds-mock.js) */
+[data-when] { display: none !important; }
+[data-when].mock-on { display: revert !important; }
+ds-button[data-when].mock-on, ds-status-badge[data-when].mock-on { display: inline-flex !important; }
+ds-dialog[data-when].mock-on { display: flex !important; }
+.mock-bar { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); background: #111; color: #fff; font: 13px system-ui;
+  border-radius: 999px; padding: 6px 14px; display: flex; gap: 10px; z-index: 10; box-shadow: 0 4px 16px rgba(0,0,0,.4); }
+.mock-bar a { color: #9cf; text-decoration: none; } .mock-bar a.on { color: #fff; font-weight: 700; text-decoration: underline; }
+html.mock-render .mock-bar { display: none; }
