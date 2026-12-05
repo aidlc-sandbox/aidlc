@@ -55,6 +55,8 @@ They are not a sandbox.
     pull request exists. It holds the product SHA, the model, duration, turns and tokens,
     the permission denials, every input with its origin, and a link to the transcript. The
     pull request remains the audit record of who approved what (ADR-0001).
+  - On the `gh-aw` adapter the Agent record holds only what is known before the run plus a
+    link to the run; the rest is read with `gh aw audit` (ADR-0013, amended on 2026-12-05).
 - **Retention.** Actions retention is 90 days for every repository and the organization,
   because check runs and commit statuses follow it: a shorter value erases the checks of a
   slow Gate.

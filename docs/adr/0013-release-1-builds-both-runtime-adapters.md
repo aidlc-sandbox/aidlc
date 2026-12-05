@@ -1,0 +1,93 @@
+# Release 1 builds both runtime adapters; the gh-aw one is generated and committed
+
+The product is first used in the corporate environment on GitHub Copilot, and the move there
+should change settings, not code. Release 1 therefore builds a second runtime adapter next to
+the Claude Code one: a generator that turns each agent definition into a GitHub Agentic
+Workflows (`gh-aw`) workflow. The engine and the pinned `gh-aw` version come from the
+environment file. This supersedes the part of ADR-0006 that built only the Claude Code adapter
+and kept the Copilot side as a mapping table. The rest of ADR-0006 stands: agents are defined
+once, and the Copilot cloud agent is not designed for.
+
+The two spikes showed the gate loop running on `gh-aw` with workflow files that differ from the
+corporate ones only in `engine:`, across repositories included. Since `guard`, `advance` and
+"next work" are plain Actions jobs (ADR-0011), only the agent job changes per runtime.
+
+## Decision
+
+- **One `gh-aw` workflow per agent definition**, compiled with `inlined-imports: true`. The
+  agent job of the reusable workflow chooses it by an `if:`.
+- **The prompt carries everything.** The body of the agent definition and `product/AGENTS.md`
+  are inlined imports of the prompt. No `.github/agents/*.agent.md` is generated and no
+  `AGENTS.md` is placed in the checkout:
+  - `.agent.md` files work only on `engine: copilot`, so `engine: claude` could not prove
+    them;
+  - they load from the checkout, which outside the home repository is the caller's;
+  - importing them is incompatible with `inlined-imports: true`.
+- **The compiled output is committed.** A `workflow_call` callee must exist in
+  `.github/workflows/` of the home repository, and the agent App has no Workflows permission.
+  So the developer runs a generation script that writes the `gh-aw` sources and runs
+  `gh aw compile`, then commits both. A CI check fails when the committed files differ from a
+  fresh generation. This is the one exception to ADR-0010.
+- **Both adapters live on `main`.** The `runtime` key of the environment file picks the agent
+  job, and the sandbox skips the `gh-aw` jobs. After the move the Claude Code adapter stays as
+  the sandbox's test bench; its hand-written publishing remains sandbox-only (ADR-0007).
+- **Models.** Agent definitions accept only `opus` and `sonnet`, the aliases `gh-aw` documents
+  and resolves against the Copilot catalog. `haiku` waits until it is verified.
+- **Threat detection** stays on, at `gh-aw`'s default. An environment file key can turn it off,
+  and it is `null` in `corporate.yaml` until the corporate environment decides its cost.
+- **Agent record.** On `gh-aw` it holds only what is known before the run: product SHA, agent,
+  model alias and inputs with their origin, plus a link to the run. Duration, turns, tokens
+  and denials are read with `gh aw audit`. This is an accepted difference from ADR-0012.
+- **`product/runtime-mapping.md`.** One row per field or behaviour of an agent definition:
+  its Claude Code form, its `gh-aw` form and its state:
+  - proven on the CLI;
+  - proven on `gh-aw` with `engine: claude`;
+  - compiled only;
+  - unverified on Copilot;
+  - accepted difference.
+
+  A change that adds a field also adds its row.
+
+## Proof in the sandbox
+
+- **Every change.** On every change to `product/`, CI runs generation and `gh aw compile`.
+- **One end-to-end run.** At the end of the release 1 build, one real agent goes once through
+  a whole gate loop (start, one "Request changes", merge) with `runtime: gh-aw` and
+  `engine: claude`. The run costs about 1 USD of API credit already bought. `ANTHROPIC_API_KEY`
+  is removed from the environments until then and recreated for that run.
+- **The vertical slice.** It and the measurement of the success criteria run only on the Claude
+  Code adapter, on the subscription.
+- **Not run in the sandbox.** Copilot itself, in any form. The `copilot -p` fallback stays a row
+  of the mapping table.
+
+## The move, as a checklist
+
+Only the runtime part of the move is listed here; the rest of the move is a later effort.
+
+1. `corporate.yaml`: `runtime: gh-aw`, `engine: copilot`, a pinned `gh-aw` version. Decide
+   the remaining `null` values, threat detection and its model included.
+2. Put the Copilot token (`COPILOT_GITHUB_TOKEN`) in the `agent` environment. It gives model
+   access only, and pull requests stay the App's.
+3. Run the generation script with `engine: copilot` and commit. The drift check passes.
+4. Run one acceptance pass: the same gate loop as the sandbox proof, then the slice with its
+   five planted cases.
+5. Turn every "unverified on Copilot" row of the mapping table into "proven", or fix it: model
+   aliases, `max_turns`, denials, transcript.
+6. Change none of these: agent definitions, skills, `product/AGENTS.md`, `guard`, `advance`,
+   "next work", the revision flow and the reviewers' gestures.
+
+Step 6 is the acceptance criterion of this decision. A move that has to touch those files
+means the design failed.
+
+## Considered options
+
+- **Keep the mapping table only (ADR-0006 as written).** This is the fastest option, but the
+  move would start by writing an adapter that has never run.
+- **A `copilot -p` adapter, proven with a Copilot Free token.** It is the only way to run
+  Copilot at no cost, but it proves the fallback, not the target. It is limited to automatic
+  model selection, so it says nothing about the model mapping. Cut.
+- **Running the whole slice on `gh-aw`.** `gh-aw` takes only a billed API key, and a run
+  costs about 2.5 times as much and 5.5 times as long as the CLI. The sandbox must cost
+  nothing.
+- **A job after `safe-outputs` that completes the Agent record in the pull request body.**
+  This is hand-written publishing again, exactly what the generator is meant to avoid.

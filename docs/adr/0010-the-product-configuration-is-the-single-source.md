@@ -17,7 +17,9 @@ runtime or GitHub needs is derived from it when it is needed and is never commit
   the three-role gate would exist twice, once in CODEOWNERS and once in the ruleset, and the
   sandbox team names would sit in the product. Rejected for the drift between the two copies.
 - **Generated runtime files committed with a drift check.** This makes them visible in review,
-  but costs a generator, a check and a `.claude/` folder next to the product. Rejected.
+  but costs a generator, a check and a `.claude/` folder next to the product. Rejected. The
+  `gh-aw` workflows are the one exception (ADR-0013). A `workflow_call` callee must be a
+  committed file, so they are generated, committed and checked for drift.
 
 ## Consequences
 
@@ -33,6 +35,8 @@ runtime or GitHub needs is derived from it when it is needed and is never commit
 - Agent definitions also carry `writes`, `timeout` and `max_turns`, and `product.yaml` the
   protected paths, the repositories' baseline settings for public repositories and the Actions
   retention (ADR-0012, amended on 2026-12-05).
-- Generation runs only in the home repository's provisioning and agent jobs. A broken
+- Generation runs only in the home repository's provisioning and agent jobs, except for the
+  `gh-aw` workflows, which the developer generates and commits (ADR-0013, amended on
+  2026-12-05). A broken
   configuration is caught by a schema check on every push to the home repository, not by a
   failed run.

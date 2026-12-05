@@ -26,7 +26,9 @@ cuts made in the sandbox only (declared deviations of the synthetic Devkit) are 
 | Cut | Decided in | To take it up again |
 | --- | --- | --- |
 | Subagents: one job runs one agent | [Agent runtime portability](issues/07-agent-runtime-portability.md) | Allow the portable `Task` tool in the agent definition and add its row to the mapping table. |
-| The Copilot adapter and `gh-aw` workflows | [Agent runtime portability](issues/07-agent-runtime-portability.md) | Under review in [Copilot adapter in release 1](issues/22-copilot-adapter-in-release-1.md). A generator from the same agent definitions, following the mapping table. |
+| The `copilot -p` fallback proven with a Copilot Free token | [Copilot adapter in release 1](issues/22-copilot-adapter-in-release-1.md) | A task that gets a Copilot Free token, and a job that runs `copilot -p --no-ask-user` from the same agent definition. |
+| The vertical slice run on the `gh-aw` adapter | [Copilot adapter in release 1](issues/22-copilot-adapter-in-release-1.md) | Set `runtime: gh-aw` in the sandbox environment file, with an API key and credit for about 0.25 USD per agent run. |
+| A complete Agent record on the `gh-aw` adapter (duration, turns, tokens, denials) | [Copilot adapter in release 1](issues/22-copilot-adapter-in-release-1.md) | A job after `safe-outputs` that reads `gh aw audit` and edits the pull request body as the App. |
 | A product tag pinned per run | [Product configuration](issues/12-product-configuration.md) | Stubs call the reusable workflow at a tag instead of `@main`; a script updates the stubs of a run's repositories. |
 | A changed approval matrix reaching repositories that already exist | [Product configuration](issues/12-product-configuration.md) | A provisioning job that regenerates CODEOWNERS and rulesets in every repository of a run. |
 | The optional Actions actor policy of the sandbox (step A5) | [Provision the GitHub sandbox](issues/05-provision-the-github-sandbox.md) | Set the policy in the organization's Actions settings. |

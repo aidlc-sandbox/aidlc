@@ -34,6 +34,8 @@ The walking skeleton ("Gate loop walking skeleton") ran this loop end to end.
   - The loop needs `draft: false`, `checkout: pull-request: false` on the stage workflow, and
     App credentials per safe output.
   - `gh-aw` loads `.claude/`, `CLAUDE.md` and `AGENTS.md` from `main` as agent configuration.
+  - ADR-0013 keeps this rejection for the vertical slice and allows one proof run of the
+    generated `gh-aw` workflows on already-bought API credit.
 
 ## Consequences
 

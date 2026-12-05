@@ -51,8 +51,8 @@ input.
   GitHub Enterprise Cloud, GitHub Copilot, the company's Jira Cloud. No Amazon Bedrock
   (ADR-0004).
 - All pilot inputs are synthetic. No real Northwind Lending material enters the sandbox.
-- The Copilot runtime is not run in the sandbox; compatibility is kept as a format constraint.
-  The developer reopened this on 2026-11-30: see "Copilot adapter in release 1".
+- The Copilot runtime is not run in the sandbox. Release 1 builds the `gh-aw` adapter anyway,
+  proven once on `engine: claude` ("Copilot adapter in release 1", ADR-0013).
 - The vertical slice exercises all five stages (ADR-0005) on two targets: one microservice and
   one frontend application, with a design proposal approved by UI/UX. The developer chose this
   on 2026-11-29 to avoid a separate later effort for the frontend.
@@ -80,7 +80,9 @@ input.
   `https://api.atlassian.com/ex/jira/{cloudId}`.
 - The `agent` environment admits `main` and `refs/pull/*/merge`, so reviews and merges start
   agents natively. Every delivery and target repository gets the same environment. Agents run through the pinned Claude Code CLI (`claude -p`), not
-  `claude-code-action`, and the adapter follows `gh-aw`'s shape (ADR-0007).
+  `claude-code-action`, and the adapter follows `gh-aw`'s shape (ADR-0007). A second adapter
+  generates committed `gh-aw` workflows, chosen per job by the environment file's `runtime`
+  (ADR-0013).
 - A stub calls the home repository's reusable workflow at `@main` with `secrets: inherit`;
   without it the callee gets the caller's `agent` environment with empty secrets. Both Apps are
   installed on all repositories of `aidlc-sandbox` (ADR-0008).
@@ -122,13 +124,14 @@ input.
 - [A gate result on GitHub without a reviewer account](issues/28-a-gate-result-on-github-without-a-reviewer-account.md): an App review never satisfies code owners or `required_reviewers`; at no cost, either a required check bound to a dedicated gate App (Jira-owned paths get no code owner, and the required approval count drops to 0 everywhere) or a machine account as proxy reviewer; the check is a lock, not a record; the sandbox retention of 3 days also erases checks.
 - [Carrying a Jira transition to GitHub](issues/27-carrying-a-jira-transition-to-github.md): one Jira Automation rule (work item transitioned, then "Send web request" to `workflow_dispatch` with a hidden fine-grained token holding only Actions write), the workflow reading the transition back from the changelog; on Free about 75 transitions a month, then silently dropped until the reset; the developer is the actor of the started run; anyone who can edit the rule can redirect the token; all unverified.
 - [Guardrails and audit](issues/16-guardrails-and-audit.md): guardrails limit what an agent can reach (no secret, read-only inputs, a check of the changed paths, the Gate), not what it can run; `dontAsk` with `tools` and `commands` as flags and a fixed denial of web, MCP and subagents; new `writes`, `timeout` and `max_turns` in agent definitions, and protected paths that include agent configuration; transcript as a 30-day artifact, the **Agent record** in the pull request; Actions retention 90 days because checks follow it; nothing for client banks (ADR-0012).
+- [Copilot adapter in release 1](issues/22-copilot-adapter-in-release-1.md): yes, as a generator of one committed `gh-aw` workflow per agent definition, with the prompt carrying the definition and `product/AGENTS.md`, no `.agent.md`, a drift check in CI, and only `opus` and `sonnet`; proven by compilation always and one gate loop on `engine: claude`, while the slice runs on the CLI adapter only; the move is a checklist of settings that touches no agent definition or skill (ADR-0013).
 
 ## Not yet specified
 
 - **Reviewer experience.** What each role sees when a pull request arrives: summary, what to
   check, how to ask for changes so that the agent understands. It drives the first-pass
   approval rate, but it cannot be shaped before the artifact layout exists. Likely a
-  prototype. Known: the reviewer uses only ordinary GitHub reviews (ADR-0007). Every agent lists its marked assumptions under "Open questions" in the pull request body, and the reviewer answers them with review comments ("Methodology source for stage skills"). For UI/UX, "Design proposal form" puts rendered screens inline in `design.md`. Change requests are line comments on a state's row or image. Every pull request body and revision reply carries the Agent record (ADR-0012). A red draft is revised by a "Request changes" review on the draft, and each revision's reply comment carries the product SHA it ran on ("Stage orchestration").
+  prototype. Known: the reviewer uses only ordinary GitHub reviews (ADR-0007). Every agent lists its marked assumptions under "Open questions" in the pull request body, and the reviewer answers them with review comments ("Methodology source for stage skills"). For UI/UX, "Design proposal form" puts rendered screens inline in `design.md`. Change requests are line comments on a state's row or image. Every pull request body and revision reply carries the Agent record (ADR-0012). On the `gh-aw` adapter the Agent record is shorter and links the run (ADR-0013). A red draft is revised by a "Request changes" review on the draft, and each revision's reply comment carries the product SHA it ran on ("Stage orchestration").
   Since the redraw of 2026-12-05 some reviewers work in Jira. Their half is the ticket
   "Review issue in Jira"; this patch keeps the GitHub half, and what a GitHub reviewer sees
   of an approval given in Jira.
@@ -141,7 +144,7 @@ input.
 - **Model and effort per stage, and the usage budget.** Which model each agent uses and how
   many runs a full pass of the vertical slice costs against the subscription allowance. Lands
   in the `model` field of each agent definition ("Product configuration"), `sonnet` for all
-  until decided. The same definitions now carry `timeout` and `max_turns`, with generous
+  until decided, and only `opus` or `sonnet` (ADR-0013). The same definitions now carry `timeout` and `max_turns`, with generous
   starting values to tune here (ADR-0012). Floor measured by
   the walking skeleton: a dummy Sonnet run is about 30 seconds and 120k to 170k mostly cached
   tokens; the limit was not reached in about 18 runs in two hours. On the slice at most three
@@ -175,7 +178,8 @@ input.
 - **Moving to the corporate environment**: a later effort. This map only records portability
   notes.
 - **Running the Copilot runtime in the sandbox**: validated only in the corporate environment.
-  Under review in [Copilot adapter in release 1](issues/22-copilot-adapter-in-release-1.md).
+  [Copilot adapter in release 1](issues/22-copilot-adapter-in-release-1.md) kept it out and
+  proves the `gh-aw` adapter on `engine: claude` instead.
 - **Amazon Bedrock**: dropped by ADR-0004.
 - **The whole fixed asset management domain**: release 1 proves one vertical slice; covering
   the domain is use of the product.

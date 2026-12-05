@@ -2,7 +2,7 @@
 
 Map: [Release 1 map](../map.md)
 Type: grilling
-Status: open
+Status: resolved
 Blocked by: 12, 21, 23, 25
 
 ## Question
@@ -110,3 +110,108 @@ The Copilot cloud agent stays out of the design for the reasons in ADR-0006.
   `gh-aw`'s allowed files and branch patterns. The check before the agent refuses a checkout
   holding `.claude/**`, `CLAUDE.md` or `AGENTS.md`. A `gh-aw` callee loads the caller's
   `CLAUDE.md`, so the two must agree.
+
+## Answer
+
+Yes. Release 1 builds the `gh-aw` adapter as a generator next to the Claude Code adapter.
+Recorded as
+[ADR-0013](../../../docs/adr/0013-release-1-builds-both-runtime-adapters.md), which supersedes
+the "only the Claude Code adapter" part of ADR-0006 and amends ADR-0006, ADR-0007, ADR-0010 and
+ADR-0012.
+
+Decided with the developer on 2026-12-05. Nothing here was run.
+
+**What release 1 generates**
+
+- One `gh-aw` workflow per agent definition, compiled with `inlined-imports: true`. The agent
+  job picks it with an `if:` on the `runtime` key of the environment file. `engine:` and the
+  pinned `gh-aw` version also come from the environment file.
+- The prompt inlines the agent definition's body and `product/AGENTS.md`.
+- No `.github/agents/*.agent.md`. Read in the `gh-aw` documentation, not run:
+  - `engine.agent` works only on `engine: copilot`, so `engine: claude` could not prove it;
+  - it reads the file from the checkout, which outside the home repository is the caller's;
+  - `imports:` of an agent file cannot be combined with `inlined-imports: true`.
+- No `AGENTS.md` is placed in the checkout. Copilot CLI would read it, and also `CLAUDE.md`,
+  with no flag to turn either off. The check before the agent already refuses a checkout
+  holding agent configuration (ADR-0012).
+- Sources and `.lock.yml` are committed on `main` of the home repository, because a
+  `workflow_call` callee must be a committed file and the agent App has no Workflows
+  permission:
+  - the developer runs a generation script that also runs `gh aw compile`;
+  - a CI check fails on drift between the committed files and a fresh generation.
+
+  This is the one exception to ADR-0010.
+- Threat detection stays on, at `gh-aw`'s default. An environment file key can turn it off;
+  it is `null` in `corporate.yaml`.
+- Agent definitions accept only `opus` and `sonnet`. `gh-aw` resolves aliases against the
+  live Copilot catalog and documents no `haiku`, and an alias that matches nothing fails the
+  run with `model_unavailable`.
+
+**How it is proven**
+
+- CI runs generation and `gh aw compile` on every change to `product/`.
+- At the end of the release 1 build, one real agent goes once through a whole gate loop
+  (start, one "Request changes", merge) on `runtime: gh-aw` with `engine: claude`:
+  - it costs about 1 USD of the 4.97 USD of API credit already bought, so there is no new
+    spend;
+  - the current key expires on 2026-12-14, so a new one is created for the run.
+- The vertical slice and the measurement of the success criteria run only on the Claude Code
+  adapter, on the subscription.
+- `copilot -p` with a Copilot Free token is cut (register of cuts).
+
+**Do both adapters run the same gate loop?**
+
+Yes, the same: `guard`, `advance`, "next work" and the reviewers' gestures are shared, and
+only the agent job differs. The Claude Code adapter runs it all the time. The `gh-aw` adapter
+runs it once in the sandbox and is otherwise kept compiling.
+
+After the move the Claude Code adapter stays as the sandbox's test bench. Its hand-written
+publishing remains sandbox-only (ADR-0007).
+
+**Mapping table**
+
+`product/runtime-mapping.md` is created with the adapters. It has one row per field or
+behaviour, with its Claude Code form, its `gh-aw` form and its state. The states are:
+
+- proven on the CLI;
+- proven on `gh-aw` with `engine: claude`;
+- compiled only;
+- unverified on Copilot;
+- accepted difference.
+
+Known rows: `model`, `tools`, `commands`, `dontAsk`, the denial of MCP, `Task` and web,
+`timeout`, `max_turns`, `writes`, protected paths, the transcript, the prompt and threat
+detection. The Agent record is one accepted difference. On `gh-aw` it holds the product SHA,
+the agent, the model alias and the inputs with their origin, plus a link to the run.
+Duration, turns, tokens and denials are read with `gh aw audit`.
+
+**"Painless", as a checklist**
+
+It is in ADR-0013. In short:
+
+1. Set `runtime`, `engine: copilot` and the pinned `gh-aw` in `corporate.yaml`.
+2. Put the Copilot token in the `agent` environment.
+3. Regenerate and commit.
+4. Run the proof loop, then the slice with its planted cases.
+5. Turn the "unverified on Copilot" rows into proven ones.
+6. Change no agent definition, skill, `product/AGENTS.md`, `guard`, `advance`, "next work",
+   revision flow or reviewer gesture.
+
+Step 6 is the acceptance criterion.
+
+**Housekeeping decided here**
+
+- Remove `ANTHROPIC_API_KEY` from the home repository's `agent` and `provisioning`
+  environments until the proof run. The session's attempt was refused by its permission
+  mode, so the developer does it.
+
+**Cuts** (register updated)
+
+- The `copilot -p` fallback, proven with a Copilot Free token.
+- The vertical slice run on `gh-aw`.
+- A complete Agent record on `gh-aw`.
+
+**Portability:** this is the portability decision itself. On the move, only `corporate.yaml`,
+one secret and the regenerated workflows change, as in the checklist. Cost decisions for the
+corporate environment (threat detection and its model, the `gh-aw` AI credit guardrails) are
+left to it and are not shaped by the sandbox.
