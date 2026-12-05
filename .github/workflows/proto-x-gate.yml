@@ -157,9 +157,15 @@ jobs:
       N: ${{ needs.route.outputs.n }}
       FOLDER: ${{ needs.route.outputs.folder }}
       DELIVERY: ${{ needs.route.outputs.delivery }}
-      PRODUCT_REPO: ${{ job.workflow_repository }}
-      PRODUCT_SHA: ${{ job.workflow_sha }}
     steps:
+      - name: Resolve the product's own commit
+        # The job context is not available in a job's env block, only in steps.
+        env:
+          JOB_WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}
+          JOB_WORKFLOW_SHA: ${{ job.workflow_sha }}
+        run: |
+          { echo "PRODUCT_REPO=$JOB_WORKFLOW_REPOSITORY"; echo "PRODUCT_SHA=$JOB_WORKFLOW_SHA"; } >> "$GITHUB_ENV"
+
       - name: Show which environment this is
         env:
           HAS_OAUTH: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
