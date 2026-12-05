@@ -140,6 +140,7 @@ input.
 - [When an agent cannot converge](issues/26-when-an-agent-cannot-converge.md): a Work item is stopped when its last job failed or its pull request had five Revisions (`revision_limit` in `product.yaml`, counted from the App's replies); it then gets a "Work item stopped" comment of the App with cause and ways on, and nobody else is told; a red draft waits for a review with no deadline; `timeout` and `max_turns` start at 30/100 for document agents and 60/200 for code agents.
 - [Add a reviewer without a GitHub account to the Jira site](issues/29-add-a-reviewer-without-a-github-account-to-the-jira-site.md): "Functional Expert (sandbox)" is a plain Jira user on a plus alias of the developer's mailbox, with no GitHub account; it can browse, comment, edit and transition every `AIDLC` issue but cannot administer, delete or see Automation; the site stays on Free with 2 users; users, product roles and groups are still editable without a trial, while project roles and the permission scheme stay frozen, so the sandbox cannot restrict a transition to a reviewer role.
 - [Gate with Jira approvals](issues/30-gate-with-jira-approvals.md): the Gate stays a pull request review; a holder with no GitHub account decides in Jira and a Proxy reviewer, a machine account in the Role's team, records it as an ordinary review, with "Request changes" and a required comment for a rejection; Functional Expert is a seventh Role that owns the epics with the Product Manager, so Planning is the Gate passed from Jira; a person on GitHub merges; the issue in Jira is self-contained (ADR-0014).
+- [Measuring the success criteria](issues/17-measuring-the-success-criteria.md): a `report` workflow in the home repository, dispatched by hand or once when the run is over, recomputes every criterion from git and pull requests into a job summary and an artifact, with counts and no targets; lead time from the delivery repository's first commit to the last code merge, split into agent time and Gate wait; **First-pass approval** per six work item types; whole-module line coverage from a build of each target's `main`; catalog reuse over reused and rejected, plus realised reuse in code; per-rule chain completeness on the slice epic; planted cases and agent usage as extra sections; Jira is still not a source.
 
 ## Not yet specified
 
@@ -163,7 +164,8 @@ input.
   in the `model` field of each agent definition ("Product configuration"), `sonnet` for all
   until decided, and only `opus` or `sonnet` (ADR-0013). The same definitions now carry `timeout` and `max_turns`, starting at 30 minutes
   and 100 turns for document agents and 60 and 200 for code agents, to tune here (ADR-0012,
-  "When an agent cannot converge"). Floor measured by
+  "When an agent cannot converge"). The run report sums the Agent records per Stage
+  ("Measuring the success criteria"). Floor measured by
   the walking skeleton: a dummy Sonnet run is about 30 seconds and 120k to 170k mostly cached
   tokens; the limit was not reached in about 18 runs in two hours. On the slice at most three
   agents run at once, plus revisions, and nothing limits them globally ("Stage
@@ -185,7 +187,9 @@ input.
   Cases 1 and 2 can be read by a script from the catalog consultation, and case 4 from the
   `covers` of the stories. Case 4 also fails the rule and example test check on the code pull request when
   `EX-14` has no test ("Code stage quality bar"). "Next work" is a function of a snapshot of
-  the repositories, so it can be tested without GitHub (ADR-0011).
+  the repositories, so it can be tested without GitHub (ADR-0011). The run report already
+  shows cases 1, 2 and 4 by script and lists the others for a check by hand ("Measuring the
+  success criteria").
 
 ## Out of scope
 

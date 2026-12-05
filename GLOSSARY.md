@@ -148,6 +148,11 @@ A new version of a **Work item**, made by its **Agent** in answer to a review th
 changes.
 _Avoid_: fix, rework, iteration
 
+**First-pass approval**:
+A **Work item** merged as its **Agent** first proposed it: no **Revision**, no change by
+anyone but its Agent, and no second proposal. A Work item that was stopped never has it.
+_Avoid_: first-time right, clean approval
+
 **Product configuration**:
 The versioned settings that say which model, tools and skills each **Agent** uses and which
 **Roles** own which **Artifact**. It has one part common to every environment and one part per

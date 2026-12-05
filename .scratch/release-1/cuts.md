@@ -92,3 +92,9 @@ cuts made in the sandbox only (declared deviations of the synthetic Devkit) are 
 | A merge started from Jira | [Gate with Jira approvals](issues/30-gate-with-jira-approvals.md) | The Proxy reviewer merges when its approval makes the pull request mergeable, and the actor guard admits its push. See also "Auto-merge". |
 | Line comments from Jira | [Gate with Jira approvals](issues/30-gate-with-jira-approvals.md) | A review issue that addresses single epics or lines, and a review with line comments submitted by the Proxy reviewer. |
 | A second Role deciding from Jira in the sandbox (**sandbox**) | [Gate with Jira approvals](issues/30-gate-with-jira-approvals.md) | One machine account per Role. The Terms allow one free account per person, so it returns with the corporate seats. |
+
+## Success criteria
+
+| Cut | Decided in | To take it up again |
+| --- | --- | --- |
+| Target values for the five criteria (only the build's 80 % coverage is a threshold) | [Measuring the success criteria](issues/17-measuring-the-success-criteria.md) | A `targets` block in `product.yaml` that the `report` script compares against. |
