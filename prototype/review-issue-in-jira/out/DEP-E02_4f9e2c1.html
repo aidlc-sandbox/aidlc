@@ -1,0 +1,9 @@
+<!doctype html><meta charset=utf-8><style>body{font:14px/1.5 -apple-system,Helvetica,sans-serif;margin:2cm}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px;text-align:left}code{background:#f3f3f3;padding:0 3px}footer{color:#777;font-size:11px;margin-top:2em}</style><h1>DEP-E02 Fiscal periods and the periodic run</h1>
+<h2>Goal</h2>
+<p>Once per fiscal period and legal entity, an accountant prepares a run, reviews its report, resolves exceptions, recalculates if needed and submits it, and a supervisor releases it.</p>
+<h2>In scope</h2>
+<ul><li>Fiscal periods and the replacement of the legacy period table (section 8).</li><li>The run, its states and its version number (DEP-BR-042 to DEP-BR-044).</li><li>Preparation and calculation, catch-up of earlier periods (section 9.3).</li><li>The run report (section 9.4).</li><li>Review, release with four eyes, and recalculation without restore (section 9.5).</li></ul>
+<h2>Out of scope</h2>
+<ul><li>The ledger postings a released run produces: DEP-E03.</li></ul>
+<h2>Acceptance outline</h2>
+<ul><li>At most one run per legal entity and period that is not discarded.</li><li>A supervisor cannot release a run they submitted.</li><li>A recalculation raises the version and keeps the earlier report readable.</li></ul><footer>docs/epics/DEP-E02.md at commit 4f9e2c1</footer>

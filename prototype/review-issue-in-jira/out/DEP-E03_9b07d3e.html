@@ -1,0 +1,9 @@
+<!doctype html><meta charset=utf-8><style>body{font:14px/1.5 -apple-system,Helvetica,sans-serif;margin:2cm}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px;text-align:left}code{background:#f3f3f3;padding:0 3px}footer{color:#777;font-size:11px;margin-top:2em}</style><h1>DEP-E03 Postings to the general ledger</h1>
+<h2>Goal</h2>
+<p>A released run produces balanced posting batches for the general ledger, one per legal entity and period, using the account mapping of each asset category.</p>
+<h2>In scope</h2>
+<ul><li>The category account mapping (section 10.1).</li><li>Lines and batches, and the worked example of section 10.3.</li><li>Handing the batch to the ledger through the catalog microservice <code>ledger-postings</code>.</li></ul>
+<h2>Out of scope</h2>
+<ul><li>The general ledger itself, which belongs to General Accounting.</li></ul>
+<h2>Acceptance outline</h2>
+<ul><li>Every batch balances, and the example of section 10.3 is reproduced line by line.</li><li>A batch is handed over once, even when the hand-over is retried.</li></ul><footer>docs/epics/DEP-E03.md at commit 9b07d3e</footer>

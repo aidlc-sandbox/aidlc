@@ -1,0 +1,9 @@
+<!doctype html><meta charset=utf-8><style>body{font:14px/1.5 -apple-system,Helvetica,sans-serif;margin:2cm}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px;text-align:left}code{background:#f3f3f3;padding:0 3px}footer{color:#777;font-size:11px;margin-top:2em}</style><h1>DEP-E01 Depreciation profiles and methods</h1>
+<h2>Goal</h2>
+<p>An accountant can give an asset a depreciation profile, choose its method and see the amounts the profile plans for every fiscal period until the planned end period.</p>
+<h2>In scope</h2>
+<ul><li>The profile, its amounts and its states (sections 4.1 to 4.3).</li><li>Straight-line and declining balance with switch to straight-line, segments, rounding and allocation to periods (section 5).</li><li>Start of depreciation and the first-year convention (section 6).</li><li>Category parameters of legal entity LE01, residual value and depreciable base (section 7).</li></ul>
+<h2>Out of scope</h2>
+<ul><li>Calculating and posting a period: DEP-E02 and DEP-E03.</li><li>Changing a profile after entry into service: DEP-E04.</li></ul>
+<h2>Acceptance outline</h2>
+<ul><li>Every worked example of section 5.7 (EX-01 to EX-09) is reproduced to the cent.</li><li>The departure from the legacy rounding (section 5.6) is applied, not the legacy rule.</li><li>A profile cannot leave <code>PENDING</code> without a category that has parameters for its legal entity.</li></ul><footer>docs/epics/DEP-E01.md at commit 4f9e2c1</footer>
