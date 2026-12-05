@@ -78,6 +78,9 @@ input.
 - The sandbox Jira site is `aidlc-sandbox.atlassian.net`, on Free. Its roles and permissions
   are frozen since the downgrade from the trial; scripts call it through
   `https://api.atlassian.com/ex/jira/{cloudId}`.
+- The site has a second person, "Functional Expert (sandbox)" (`712020:76c95afb-a9e6-43db-855e-3b27bcea318b`),
+  a plain Jira user with no GitHub account. Every Jira user there can transition every `AIDLC`
+  issue; only the developer can administer the project or edit Automation rules.
 - The `agent` environment admits `main` and `refs/pull/*/merge`, so reviews and merges start
   agents natively. Every delivery and target repository gets the same environment. Agents run through the pinned Claude Code CLI (`claude -p`), not
   `claude-code-action`, and the adapter follows `gh-aw`'s shape (ADR-0007). A second adapter
@@ -127,6 +130,7 @@ input.
 - [Copilot adapter in release 1](issues/22-copilot-adapter-in-release-1.md): yes, as a generator of one committed `gh-aw` workflow per agent definition, with the prompt carrying the definition and `product/AGENTS.md`, no `.agent.md`, a drift check in CI, and only `opus` and `sonnet`; proven by compilation always and one gate loop on `engine: claude`, while the slice runs on the CLI adapter only; the move is a checklist of settings that touches no agent definition or skill (ADR-0013).
 
 - [When an agent cannot converge](issues/26-when-an-agent-cannot-converge.md): a Work item is stopped when its last job failed or its pull request had five Revisions (`revision_limit` in `product.yaml`, counted from the App's replies); it then gets a "Work item stopped" comment of the App with cause and ways on, and nobody else is told; a red draft waits for a review with no deadline; `timeout` and `max_turns` start at 30/100 for document agents and 60/200 for code agents.
+- [Add a reviewer without a GitHub account to the Jira site](issues/29-add-a-reviewer-without-a-github-account-to-the-jira-site.md): "Functional Expert (sandbox)" is a plain Jira user on a plus alias of the developer's mailbox, with no GitHub account; it can browse, comment, edit and transition every `AIDLC` issue but cannot administer, delete or see Automation; the site stays on Free with 2 users; users, product roles and groups are still editable without a trial, while project roles and the permission scheme stay frozen, so the sandbox cannot restrict a transition to a reviewer role.
 
 ## Not yet specified
 
