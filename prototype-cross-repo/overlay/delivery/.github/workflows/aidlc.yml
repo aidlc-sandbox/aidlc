@@ -17,6 +17,8 @@ permissions: {}
 jobs:
   gate:
     uses: aidlc-sandbox/aidlc/.github/workflows/proto-x-gate.yml@main
+    # Without it the callee's agent environment resolves but its secrets are empty.
+    secrets: inherit
     with:
       role: delivery
     permissions:

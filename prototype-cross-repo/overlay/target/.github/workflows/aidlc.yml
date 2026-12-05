@@ -15,6 +15,8 @@ jobs:
   gate:
     if: ${{ !startsWith(github.event.pull_request.title, '[proto-x-aw] ') }}
     uses: aidlc-sandbox/aidlc/.github/workflows/proto-x-gate.yml@main
+    # Without it the callee's agent environment resolves but its secrets are empty.
+    secrets: inherit
     with:
       role: target
       delivery: __DELIVERY__
@@ -27,6 +29,7 @@ jobs:
       github.event_name == 'pull_request_review' &&
       startsWith(github.event.pull_request.title, '[proto-x-aw] ')
     uses: aidlc-sandbox/aidlc/.github/workflows/proto-x-aw-revise.lock.yml@main
+    secrets: inherit
     permissions:
       # The union of what the compiled gh-aw jobs request; a caller caps a callee's token.
       actions: read
