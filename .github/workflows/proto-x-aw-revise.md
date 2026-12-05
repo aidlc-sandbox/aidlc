@@ -6,6 +6,8 @@ on:
 if: >-
   github.event.review.state == 'changes_requested' &&
   startsWith(github.event.pull_request.title, '[proto-x-aw] ')
+# Embed the prompt in the lock file: a cross-repository callee skips the .github checkout.
+inlined-imports: true
 environment: agent
 permissions:
   contents: read
