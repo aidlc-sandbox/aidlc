@@ -72,3 +72,14 @@ when the ticket closes: the answer keeps the findings and a pointer to an archiv
 - [AIDLC-11](https://aidlc-sandbox.atlassian.net/browse/AIDLC-11) is the example issue, left
   in Merged. The script on the branch `prototype/review-issue-in-jira` creates a fresh one
   and plays the product's writes (Revision, comment, merge, close).
+
+**2026-12-05, from "Create the Proxy reviewer account".**
+
+- The Proxy reviewer is `aidlc-proxy-reviewer`, the only member of `functional-expert`. The
+  team has access to no repository: grant it write on the scratch repository, since code
+  owners need explicit write access.
+- Its fine-grained token (all repositories of `aidlc-sandbox`, Pull requests read and write,
+  expires 2027-06-29) is in the developer's password manager. Put it where the test needs it,
+  say where, and remove it afterwards.
+- The actor guard has to admit the login `aidlc-proxy-reviewer` for its "Request changes" to
+  start a Revision.

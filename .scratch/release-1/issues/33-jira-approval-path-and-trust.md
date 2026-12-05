@@ -107,3 +107,14 @@ to a Role when people sign in through the company's identity provider.
   environment gets it from that file or from a checklist is yours.
 - Seen, not tried: Free offers the workflow post function `system:trigger-webhook`. Whether it
   can reach GitHub, which needs a bearer token, is unknown.
+
+**2026-12-05, from "Create the Proxy reviewer account".**
+
+- The Proxy reviewer's credential exists: a fine-grained token of `aidlc-proxy-reviewer` with
+  Pull requests read and write on all repositories of `aidlc-sandbox`, expiring 2027-06-29,
+  kept only in the developer's password manager. Where the workflow reads it from is open here.
+- Rotation is a new token by the machine account plus an owner's approval of the request: the
+  organization requires approval for fine-grained tokens (GitHub's default), and allows at most
+  366 days.
+- Provisioning must grant `functional-expert` write on a delivery repository whose CODEOWNERS
+  names it, or the Proxy reviewer's review counts for nothing.

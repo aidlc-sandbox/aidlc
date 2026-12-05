@@ -106,6 +106,10 @@ input.
 - On Jira Free a workflow condition can limit a transition to a group, and a validator can
   require the comment, even though the permission scheme is frozen. `AIDLC` has the issue type
   `Review` with its own workflow; the other types keep the simplified one.
+- The Proxy reviewer is `aidlc-proxy-reviewer`, the only member of `functional-expert`. Its
+  fine-grained token can review pull requests in every repository of `aidlc-sandbox` but only
+  where the team has write, which a repository must grant explicitly for code owners. Token and
+  account credentials are in the developer's password manager only.
 - `gh-aw` lets the agent name the pull request's branch. `preserve-branch-name: true` drops the
   random suffix and `allowed-branches` refuses names outside a pattern.
 
@@ -145,6 +149,7 @@ input.
 - [Gate with Jira approvals](issues/30-gate-with-jira-approvals.md): the Gate stays a pull request review; a holder with no GitHub account decides in Jira and a Proxy reviewer, a machine account in the Role's team, records it as an ordinary review, with "Request changes" and a required comment for a rejection; Functional Expert is a seventh Role that owns the epics with the Product Manager, so Planning is the Gate passed from Jira; a person on GitHub merges; the issue in Jira is self-contained (ADR-0014).
 - [Measuring the success criteria](issues/17-measuring-the-success-criteria.md): a `report` workflow in the home repository, dispatched by hand or once when the run is over, recomputes every criterion from git and pull requests into a job summary and an artifact, with counts and no targets; lead time from the delivery repository's first commit to the last code merge, split into agent time and Gate wait; **First-pass approval** per six work item types; whole-module line coverage from a build of each target's `main`; catalog reuse over reused and rejected, plus realised reuse in code; per-rule chain completeness on the slice epic; planted cases and agent usage as extra sections; Jira is still not a source.
 - [Review issue in Jira](issues/32-review-issue-in-jira.md): one Jira issue of a new type `Review` per pull request, assigned to the holder, with an info panel (what to decide, for which commit, how), a one-line index, the summary and Open questions, and each Artifact as a PDF named with the commit; Approve, or Request changes with a comment Jira requires, both limited to a Jira group by a workflow condition that works on Free; a Revision replaces the PDFs, posts the Agent's reply and goes back to review; the other owner's reviews, a stopped Work item, the merge and the close become comments and statuses; Jira's own emails tell the holder.
+- [Create the Proxy reviewer account](issues/34-create-the-proxy-reviewer-account.md): `aidlc-proxy-reviewer`, a Free machine account with 2FA, is a `member` of `aidlc-sandbox` and the only member of the closed team `functional-expert`, which has no repository access yet; its fine-grained token (all repositories, Pull requests write, expires 2027-06-29) needed the owner's approval and sits only in the developer's password manager; the code-owner check is left to "Jira approval walking skeleton".
 
 ## Not yet specified
 
