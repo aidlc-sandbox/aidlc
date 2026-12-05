@@ -112,6 +112,12 @@ The automated GitHub account that records on a pull request, as an ordinary revi
 decision a **Role**'s holder took in Jira. It decides nothing itself.
 _Avoid_: bot, machine user, gate App
 
+**Review issue**:
+The Jira issue in which a **Role**'s holder with no GitHub account decides on one pull
+request. It carries the **Artifacts** themselves and shows which commit the decision is for.
+It is not part of the **Jira mirror**.
+_Avoid_: approval ticket, review ticket
+
 **Jira mirror**:
 The copy in Jira of approved epics, stories and **Tasks**, kept by the workflow after each
 **Gate**. It is never a source of approval.

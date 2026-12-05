@@ -92,6 +92,11 @@ cuts made in the sandbox only (declared deviations of the synthetic Devkit) are 
 | A merge started from Jira | [Gate with Jira approvals](issues/30-gate-with-jira-approvals.md) | The Proxy reviewer merges when its approval makes the pull request mergeable, and the actor guard admits its push. See also "Auto-merge". |
 | Line comments from Jira | [Gate with Jira approvals](issues/30-gate-with-jira-approvals.md) | A review issue that addresses single epics or lines, and a review with line comments submitted by the Proxy reviewer. |
 | A second Role deciding from Jira in the sandbox (**sandbox**) | [Gate with Jira approvals](issues/30-gate-with-jira-approvals.md) | One machine account per Role. The Terms allow one free account per person, so it returns with the corporate seats. |
+| A comparison between versions of a Review issue | [Review issue in Jira](issues/32-review-issue-in-jira.md) | Keep the earlier PDFs, or attach a PDF of the diff, on each Revision. |
+| Remarks per epic from Jira | [Review issue in Jira](issues/32-review-issue-in-jira.md) | A sub-task or a form field per Artifact, and a Proxy reviewer that collects them. |
+| A change of mind after Approve in Jira | [Review issue in Jira](issues/32-review-issue-in-jira.md) | A transition from Approved to Changes requested for the holder's group. |
+| A status for a stopped Work item in Jira | [Review issue in Jira](issues/32-review-issue-in-jira.md) | A status "Stopped" and the product's transitions into and out of it. |
+| Links from the mirror's Epic issues to the Review issue | [Review issue in Jira](issues/32-review-issue-in-jira.md) | One more remote or issue link in the mirror's reconciliation. |
 
 ## Success criteria
 

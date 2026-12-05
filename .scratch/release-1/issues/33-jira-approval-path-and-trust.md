@@ -85,3 +85,25 @@ to a Role when people sign in through the company's identity provider.
   approval matrix does not change.
 - With one person in the sandbox, the way out of a broken path is the developer joining the
   team `functional-expert` and approving on GitHub.
+
+**2026-12-05, from "Review issue in Jira".**
+
+- The holder decides on a **Review issue** of type `Review`, labelled
+  `aidlc-pr-<repository>-<number>`, in the workflow `AIDLC Review workflow`. Approve and
+  Request changes are limited to the group `aidlc-functional-expert`; Back to review, Merge
+  and Close are limited to the group `aidlc-product`. The Automation rule should fire only on
+  moves into Approved and Changes requested.
+- Verified on Free: a workflow condition restricts a transition to a group, and groups are
+  still editable. This answers part of "the mapping from a Jira account to a Role" (a Jira
+  group per Role), but the receiving job still checks it.
+- Verified: Jira itself requires the comment on Request changes. The comment and the
+  transition's changelog entry share the author and were 28 ms apart.
+- The writes to Jira before approval: on a pull request being opened, on a Revision push, on a
+  holder's review on GitHub, on a "Work item stopped" comment, and on a close. The table is in
+  the answer of "Review issue in Jira". They need the Jira token, so the question of where they
+  run is open here.
+- The Jira configuration was made over REST with Administer Jira
+  (`setup-review-workflow.js` on the branch `prototype/review-issue-in-jira`). Whether a new
+  environment gets it from that file or from a checklist is yours.
+- Seen, not tried: Free offers the workflow post function `system:trigger-webhook`. Whether it
+  can reach GitHub, which needs a bearer token, is unknown.

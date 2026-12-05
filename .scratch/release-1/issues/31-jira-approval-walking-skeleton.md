@@ -63,3 +63,12 @@ when the ticket closes: the answer keeps the findings and a pointer to an archiv
   pushed; that a decision made on a commit that is no longer the head records nothing.
 - A rejection without a comment records nothing and sends the issue back to waiting. The
   developer merges by hand; the Proxy reviewer never merges.
+
+**2026-12-05, from "Review issue in Jira".**
+
+- The sandbox already has the issue type `Review` and its workflow, with Approve and Request
+  changes for the group `aidlc-functional-expert`, which holds the second account. Use them
+  for the loop's issue instead of making approve and reject transitions.
+- [AIDLC-11](https://aidlc-sandbox.atlassian.net/browse/AIDLC-11) is the example issue, left
+  in Merged. The script on the branch `prototype/review-issue-in-jira` creates a fresh one
+  and plays the product's writes (Revision, comment, merge, close).

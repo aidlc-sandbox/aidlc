@@ -103,6 +103,9 @@ input.
   sandbox its team holds only the Proxy reviewer, so the Planning pull request waits for the
   decision from Jira; the developer joins the team to approve on GitHub if that path breaks
   (ADR-0014).
+- On Jira Free a workflow condition can limit a transition to a group, and a validator can
+  require the comment, even though the permission scheme is frozen. `AIDLC` has the issue type
+  `Review` with its own workflow; the other types keep the simplified one.
 - `gh-aw` lets the agent name the pull request's branch. `preserve-branch-name: true` drops the
   random suffix and `allowed-branches` refuses names outside a pattern.
 
@@ -141,6 +144,7 @@ input.
 - [Add a reviewer without a GitHub account to the Jira site](issues/29-add-a-reviewer-without-a-github-account-to-the-jira-site.md): "Functional Expert (sandbox)" is a plain Jira user on a plus alias of the developer's mailbox, with no GitHub account; it can browse, comment, edit and transition every `AIDLC` issue but cannot administer, delete or see Automation; the site stays on Free with 2 users; users, product roles and groups are still editable without a trial, while project roles and the permission scheme stay frozen, so the sandbox cannot restrict a transition to a reviewer role.
 - [Gate with Jira approvals](issues/30-gate-with-jira-approvals.md): the Gate stays a pull request review; a holder with no GitHub account decides in Jira and a Proxy reviewer, a machine account in the Role's team, records it as an ordinary review, with "Request changes" and a required comment for a rejection; Functional Expert is a seventh Role that owns the epics with the Product Manager, so Planning is the Gate passed from Jira; a person on GitHub merges; the issue in Jira is self-contained (ADR-0014).
 - [Measuring the success criteria](issues/17-measuring-the-success-criteria.md): a `report` workflow in the home repository, dispatched by hand or once when the run is over, recomputes every criterion from git and pull requests into a job summary and an artifact, with counts and no targets; lead time from the delivery repository's first commit to the last code merge, split into agent time and Gate wait; **First-pass approval** per six work item types; whole-module line coverage from a build of each target's `main`; catalog reuse over reused and rejected, plus realised reuse in code; per-rule chain completeness on the slice epic; planted cases and agent usage as extra sections; Jira is still not a source.
+- [Review issue in Jira](issues/32-review-issue-in-jira.md): one Jira issue of a new type `Review` per pull request, assigned to the holder, with an info panel (what to decide, for which commit, how), a one-line index, the summary and Open questions, and each Artifact as a PDF named with the commit; Approve, or Request changes with a comment Jira requires, both limited to a Jira group by a workflow condition that works on Free; a Revision replaces the PDFs, posts the Agent's reply and goes back to review; the other owner's reviews, a stopped Work item, the merge and the close become comments and statuses; Jira's own emails tell the holder.
 
 ## Not yet specified
 
@@ -148,7 +152,7 @@ input.
   check, how to ask for changes so that the agent understands. It drives the first-pass
   approval rate, but it cannot be shaped before the artifact layout exists. Likely a
   prototype. Known: the reviewer uses only ordinary GitHub reviews (ADR-0007). Every agent lists its marked assumptions under "Open questions" in the pull request body, and the reviewer answers them with review comments ("Methodology source for stage skills"). For UI/UX, "Design proposal form" puts rendered screens inline in `design.md`. Change requests are line comments on a state's row or image. Every pull request body and revision reply carries the Agent record (ADR-0012). A stopped Work item gets a "Work item stopped" comment of the App with its cause and the ways on ("When an agent cannot converge"). On the `gh-aw` adapter the Agent record is shorter and links the run (ADR-0013). A red draft is revised by a "Request changes" review on the draft, and each revision's reply comment carries the product SHA it ran on ("Stage orchestration").
-  Since the redraw of 2026-12-05 some reviewers work in Jira. Their half is the ticket
+  Since the redraw of 2026-12-05 some reviewers work in Jira. Their half is settled by
   "Review issue in Jira"; this patch keeps the GitHub half. A GitHub reviewer sees a decision
   given in Jira as the Proxy reviewer's review, whose body names who decided, on which issue
   and for which commit ("Gate with Jira approvals").
