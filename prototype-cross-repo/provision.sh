@@ -42,7 +42,7 @@ api() { # token method path [json] -> HTTP status on stdout, body in $TMP/body.j
 
 msg() { jq -r '.message // empty' "$TMP/body.json" 2>/dev/null | head -c 160 | tr '|\n' '/ '; }
 
-row() { echo "| $KIND \`$NAME\` | $1 | \`$2\` | $3 | $4 |" >> "$REPORT"; }
+row() { echo "| $KIND \`$NAME\` | $1 | \`$2\` | $3 | $4 |" | tee -a "$REPORT" >&2; }
 
 PROV_JWT=$(app_jwt "$PROV_CLIENT_ID" "$PROV_PRIVATE_KEY")
 [ "$(api "$PROV_JWT" GET "/orgs/$ORG/installation")" = 200 ] || { cat "$TMP/body.json"; exit 1; }
