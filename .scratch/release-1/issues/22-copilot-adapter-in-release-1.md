@@ -86,3 +86,17 @@ The Copilot cloud agent stays out of the design for the reasons in ADR-0006.
   included. A run cost 5.6 minutes and about 13.7 AIC, in line with "gh-aw spike".
 - `ANTHROPIC_API_KEY` is now also a secret of the home repository's `provisioning` environment,
   which writes it to every new repository's `agent` environment.
+
+**2026-12-05, from "Stage orchestration".**
+
+- `guard` and `advance` are plain Actions jobs and belong to no runtime adapter. Only the
+  agent job changes per runtime (ADR-0011).
+- Under `gh-aw` each agent definition is its own compiled workflow, chosen by an `if:` per job,
+  because `uses:` cannot be computed from the matrix.
+- The branch is the work item's identity. `gh-aw` lets the agent name it, so the prompt
+  dictates the name, with `preserve-branch-name: true` and `allowed-branches` on the pattern
+  (read in the documentation and source of v1.2.2, not run).
+- `advance` creates the branch as a claim before the agent runs. Whether `create-pull-request`
+  accepts a branch that already exists, or needs `recreate-ref`, is not known.
+- `push-to-pull-request-branch` pushes to the head branch of the triggering pull request
+  unchanged, which is what a revision needs.

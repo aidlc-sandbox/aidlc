@@ -1,0 +1,81 @@
+# Release 1: register of cuts
+
+Everything cut from release 1 for speed, in one place. Each line says what was cut, where the
+decision is and what would have to be added to take it up again. The ticket holds the detail;
+this file only gists it.
+
+A session that cuts something adds a line here in the same change as its answer.
+
+Work ruled beyond the destination is in the map's [Out of scope](map.md#out-of-scope). The
+cuts made in the sandbox only (declared deviations of the synthetic Devkit) are marked
+**sandbox**: they return by themselves in the corporate environment.
+
+## Scope of the vertical slice
+
+| Cut | Decided in | To take it up again |
+| --- | --- | --- |
+| Only one epic goes beyond Planning | [Synthetic pilot inputs and the vertical slice](issues/04-synthetic-pilot-inputs-and-the-vertical-slice.md) | Set `epics: all`, or add identifiers, in `docs/run.yaml`. No change to the product. |
+| An epic without a user interface, which skips Design, is not carried to code | [Synthetic pilot inputs and the vertical slice](issues/04-synthetic-pilot-inputs-and-the-vertical-slice.md) | Add such an epic to the run scope. "Next work" already skips Design for it. |
+| A specification larger than a context window | [Synthetic pilot inputs and the vertical slice](issues/04-synthetic-pilot-inputs-and-the-vertical-slice.md) | Make Planning and Architecture read by section through the specification index, as later stages already do. |
+| A real Maven archetype and a real scaffolder | [Synthetic pilot inputs and the vertical slice](issues/04-synthetic-pilot-inputs-and-the-vertical-slice.md) | Replace the template and rename script of the devkit. The manifest already names a scaffolder per target. |
+| Extending an existing target repository | [Artifact layout, ownership and traceability](issues/09-artifact-layout-ownership-and-traceability.md) | A manifest entry that points at an existing repository, and provisioning that installs the stub and overlay without creating. |
+| The evaluation stage (judge, root-cause attribution, improvement loop) | [Release 1 map](map.md#out-of-scope) | A separate effort on top of the run metrics. |
+
+## Agents and runtime
+
+| Cut | Decided in | To take it up again |
+| --- | --- | --- |
+| Subagents: one job runs one agent | [Agent runtime portability](issues/07-agent-runtime-portability.md) | Allow the portable `Task` tool in the agent definition and add its row to the mapping table. |
+| The Copilot adapter and `gh-aw` workflows | [Agent runtime portability](issues/07-agent-runtime-portability.md) | Under review in [Copilot adapter in release 1](issues/22-copilot-adapter-in-release-1.md). A generator from the same agent definitions, following the mapping table. |
+| A product tag pinned per run | [Product configuration](issues/12-product-configuration.md) | Stubs call the reusable workflow at a tag instead of `@main`; a script updates the stubs of a run's repositories. |
+| A changed approval matrix reaching repositories that already exist | [Product configuration](issues/12-product-configuration.md) | A provisioning job that regenerates CODEOWNERS and rulesets in every repository of a run. |
+| The optional Actions actor policy of the sandbox (step A5) | [Provision the GitHub sandbox](issues/05-provision-the-github-sandbox.md) | Set the policy in the organization's Actions settings. |
+
+## Specification and reference material
+
+| Cut | Decided in | To take it up again |
+| --- | --- | --- |
+| An agent that normalises a specification to the format contract | [Spec ingestion and catalog consultation](issues/10-spec-ingestion-and-catalog-consultation.md) | A step before the start-run dispatch. The format check already says what does not conform. |
+| A reading list computed by the workflow (the one hop is a skill instruction) | [Spec ingestion and catalog consultation](issues/10-spec-ingestion-and-catalog-consultation.md) | A script over the specification index that writes the list into the agent's inputs. First remedy if planted case 4 fails. |
+| A consultation record for the devkit, as for the catalog | [Spec ingestion and catalog consultation](issues/10-spec-ingestion-and-catalog-consultation.md) | A second consultation decision with an outcome per devkit entry, and its check. |
+
+## Artifacts and review
+
+| Cut | Decided in | To take it up again |
+| --- | --- | --- |
+| Per-role sections in architecture decisions | [Artifact layout, ownership and traceability](issues/09-artifact-layout-ownership-and-traceability.md) | Add the sections to the template of the skill. Returns through "Reviewer experience" if needed. |
+| Dark and high-contrast themes, a second width, Figma | [Design proposal form](issues/19-design-proposal-form.md) | More themes and widths in the static kit and in the render step. Figma needs its own decision. |
+| A preview deployment of the mocks | [Design proposal form](issues/19-design-proposal-form.md) | A workflow step that publishes the mocks per pull request (GitHub Pages). |
+
+## Code and checks
+
+| Cut | Decided in | To take it up again |
+| --- | --- | --- |
+| Static analysis gate (`DEL-008`, `COD-013`), **sandbox** | [Code stage quality bar](issues/14-code-stage-quality-bar.md) | Enable the check in the Devkit template with the company's analysis service. |
+| Dependency and image vulnerability scanning (`SEC-012`), **sandbox** | [Code stage quality bar](issues/14-code-stage-quality-bar.md) | Enable the check in the Devkit template. |
+| Building the container image (`DEL-009`), **sandbox** | [Code stage quality bar](issues/14-code-stage-quality-bar.md) | Enable the build in the Devkit template. |
+| Coverage of new and changed code only (`DEL-007`), **sandbox**: 80 % of the whole module instead | [Code stage quality bar](issues/14-code-stage-quality-bar.md) | A coverage tool that reads the diff, in the Devkit template. |
+| End-to-end tests between the frontend and the microservice | [Code stage quality bar](issues/14-code-stage-quality-bar.md) | A work item after both code pull requests of a story are merged; needs both targets running together. |
+| AsyncAPI conformance checked by a script | [Code stage quality bar](issues/14-code-stage-quality-bar.md) | A check in the product's CI overlay, next to the OpenAPI match. |
+
+## Orchestration
+
+| Cut | Decided in | To take it up again |
+| --- | --- | --- |
+| An event when provisioning finishes | [Stage orchestration](issues/11-stage-orchestration.md) | A dispatch at the end of provisioning and a guard exception for the provisioning App. "Next work" does not change. |
+| Automatic correction of a red draft | [Stage orchestration](issues/11-stage-orchestration.md) | A `workflow_run` trigger on the target's CI that calls `revise` with `checks.md`. It needs the round limit first. |
+| A global limit on agents at once | [Stage orchestration](issues/11-stage-orchestration.md) | A lock outside GitHub. There is no native form across repositories. |
+| Auto-merge | [Stage orchestration](issues/11-stage-orchestration.md) | A guard that accepts a merge made by the App and checks the approval instead of the actor. |
+| Migration of stubs | [Stage orchestration](issues/11-stage-orchestration.md) | A script that pushes them to `main` and updates the branches of open pull requests. |
+| Epics ordered by declared dependencies in Code | [Stage orchestration](issues/11-stage-orchestration.md) | A change inside "next work". |
+
+## Jira mirror
+
+| Cut | Decided in | To take it up again |
+| --- | --- | --- |
+| The artifact's body copied into the issue | [Jira mirror](issues/15-jira-mirror.md) | A Markdown to ADF conversion in the reconciliation. |
+| Links for the Plan and the contracts | [Jira mirror](issues/15-jira-mirror.md) | More remote links in the reconciliation. |
+| Moving issues to In Progress | [Jira mirror](issues/15-jira-mirror.md) | A dispatch to the mirror when a pull request opens. |
+| A notification when the mirror fails | [Jira mirror](issues/15-jira-mirror.md) | A step on failure that tells a named person or channel. |
+| GitHub for Atlassian (live development status on issues) | [Jira mirror](issues/15-jira-mirror.md) | Install the app and put the Jira key in code pull request titles. |
+| Approvals from Jira status changes | [Release 1 map](map.md#out-of-scope) | Out of scope: it would redraw the Gate of ADR-0001. |

@@ -79,3 +79,17 @@ per client bank needs anything in release 1 or is only a portability note.
   pull-requests write to the caller's `GITHUB_TOKEN`, because a caller caps its callee's token.
 - Provisioning mints a token per call with only the permissions that call needs. The
   provisioning App needs no Secrets permission.
+
+**2026-12-05, from "Stage orchestration".**
+
+- The workflow has three jobs with different powers (ADR-0011). `guard` holds no secrets.
+  `advance` mints the App token to create claim branches and runs no agent. `agent` mints its
+  token only after the agent has finished.
+- Agents are now also started by a `push` to `main`, with the person who pushed as actor. The
+  guard skips pushes made by an App.
+- An evaluation in one repository can start a work item in another repository of the run, so
+  each repository's `agent` environment mints tokens for the others.
+- The agent's inputs, the reference material and the product are read-only folders under
+  `$RUNNER_TEMP`, outside the working tree.
+- The start-run workflow runs the Planning agent in the home repository's `agent` environment,
+  with the delivery repository as working tree.

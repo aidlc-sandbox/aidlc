@@ -6,7 +6,9 @@ adapter is built so that moving to it changes the adapter, not the flow:
 - Agents are started only by native GitHub events:
   - a dispatch starts a stage;
   - an ordinary "Request changes" review (`pull_request_review`) starts a revision;
-  - merging an approved pull request (`pull_request: closed`) starts the next stage.
+  - merging an approved pull request starts the next work items, through the `push` to `main`
+    that the merge makes. The walking skeleton used `pull_request: closed`; ADR-0011 replaced
+    it.
 - The agent only writes files in the working tree. A separate step, holding the App token,
   commits and opens the pull request or pushes the revision, as `gh-aw` `safe-outputs` do.
 - The adapter installs a pinned Claude Code CLI and runs `claude -p`, as the fallback runs
@@ -43,7 +45,9 @@ The walking skeleton ("Gate loop walking skeleton") ran this loop end to end.
 - The adapter reads prompts and agent configuration from `main`, never from the pull request
   branch. A pull request's merge ref keeps the workflow it was opened with until its branch is
   updated.
-- No GitHub token reaches the agent; the App token is minted after the agent has finished.
+- No GitHub token reaches the agent: the job that runs an agent mints the App token only
+  after the agent has finished. The token that claims a work item's branch is minted in a
+  separate job that runs no agent (ADR-0011).
 - The adapter does by hand what `gh-aw` provides:
   - collecting the reviewer's comments;
   - refusing changes outside the stage's folder;

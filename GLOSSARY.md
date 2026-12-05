@@ -122,6 +122,23 @@ functional specification to approved code. It lasts as long as its **Gates** tak
 execution of an automation job is not a Run.
 _Avoid_: execution, pipeline, job
 
+**Run scope**:
+The epics that a **Run** takes beyond Architecture, chosen by a person: all of the **Plan**'s
+epics or a named few.
+_Avoid_: selection, slice (the **Vertical slice** is what release 1 carries)
+
+**Work item**:
+What one pull request carries: the **Artifacts** of one **Stage** for one subject, which is
+the **Run**, an epic, or a story on one **Target**. An **Agent** proposes it once and revises
+it as often as its **Gate** asks; it is done when the pull request is merged.
+_Avoid_: task (a **Task** is part of a story), ticket, job, proposal (a design proposal is an
+**Artifact**)
+
+**Revision**:
+A new version of a **Work item**, made by its **Agent** in answer to a review that requests
+changes.
+_Avoid_: fix, rework, iteration
+
 **Product configuration**:
 The versioned settings that say which model, tools and skills each **Agent** uses and which
 **Roles** own which **Artifact**. It has one part common to every environment and one part per

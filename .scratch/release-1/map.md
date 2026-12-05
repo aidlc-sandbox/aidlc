@@ -30,7 +30,9 @@ input.
 
 - The developer decides alone; no other Northwind Lending person is consulted.
 - Speed matters most. Prefer the simplest option that still exercises the mechanic, and say so
-  when an option is being cut for speed.
+  when an option is being cut for speed. Every cut must be easy to take up again later: the
+  answer says what would have to be added to bring it back, and the same change adds a line to
+  the [register of cuts](cuts.md).
 - Every answer ends with a **Portability** line: what changes when the product moves from the
   sandbox to the corporate environment.
 - All repository content is in English.
@@ -76,6 +78,12 @@ input.
 - A stub calls the home repository's reusable workflow at `@main` with `secrets: inherit`;
   without it the callee gets the caller's `agent` environment with empty secrets. Both Apps are
   installed on all repositories of `aidlc-sandbox` (ADR-0008).
+- The workflow keeps no state (ADR-0011). A `push` to `main` or a manual dispatch evaluates
+  the whole run and starts every work item that can start. The branch `aidlc/<stage>/<id>` is
+  a work item's identity and its claim, and `docs/run.yaml` holds the run scope.
+- Concurrency groups do not span repositories.
+- `gh-aw` lets the agent name the pull request's branch. `preserve-branch-name: true` drops the
+  random suffix and `allowed-branches` refuses names outside a pattern.
 
 ## Decisions so far
 
@@ -102,22 +110,22 @@ input.
 - [Jira mirror](issues/15-jira-mirror.md): a full-state reconciliation in the home repository's `jira` environment, started only by dispatches on a push to `main` of the delivery repository and on a merged code pull request; epics, stories and tasks become Epic, Story and Sub-task, found by the label `aidlc-<id>`; remote links to artifacts, gate and code pull requests; only moves to Done, never deletes; no notification on failure in release 1; no GitHub for Atlassian.
 - [Design proposal form](issues/19-design-proposal-form.md): `design.md` per epic (screens with component tree, states, interactions by contract operation) plus one static HTML mock per screen in `ds-` tags, drawn by a static kit shipped with the design system; the adapter renders every state to PNG with headless Chrome after the agent, so UI/UX reviews images inline and sees image diffs on revisions; `code-app` reads the Markdown and the mocks; no preview deployment, one theme and one width.
 - [Cross-repository gate loop](issues/25-cross-repository-gate-loop.md): the ADR-0008 loop works across repositories on the CLI adapter and on `gh-aw`, provisioning included; stubs must pass `secrets: inherit` (otherwise the `agent` environment resolves with empty secrets), a `gh-aw` callee needs `inlined-imports: true` and loads the caller's `CLAUDE.md`, the provisioning App needs Contents too and no Secrets, and only "All repositories" lets the agent App reach new repositories (ADR-0008 amended).
+- [Stage orchestration](issues/11-stage-orchestration.md): the workflow keeps no state; a push to `main` or a manual dispatch evaluates the whole run with one "next work" function over approved artifacts, the run scope in `docs/run.yaml` and branches named `aidlc/<stage>/<id>`, which are both identity and claim; a "Request changes" review starts a revision; recovery is a re-run, a dispatch, or deleting the branch; no global limit on agents; six cuts in the register (ADR-0011).
 
 ## Not yet specified
 
 - **Reviewer experience.** What each role sees when a pull request arrives: summary, what to
   check, how to ask for changes so that the agent understands. It drives the first-pass
   approval rate, but it cannot be shaped before the artifact layout exists. Likely a
-  prototype. Known: the reviewer uses only ordinary GitHub reviews (ADR-0007). Every agent lists its marked assumptions under "Open questions" in the pull request body, and the reviewer answers them with review comments ("Methodology source for stage skills"). For UI/UX, "Design proposal form" puts rendered screens inline in `design.md`. Change requests are line comments on a state's row or image.
+  prototype. Known: the reviewer uses only ordinary GitHub reviews (ADR-0007). Every agent lists its marked assumptions under "Open questions" in the pull request body, and the reviewer answers them with review comments ("Methodology source for stage skills"). For UI/UX, "Design proposal form" puts rendered screens inline in `design.md`. Change requests are line comments on a state's row or image. A red draft is revised by a "Request changes" review on the draft, and each revision's reply comment carries the product SHA it ran on ("Stage orchestration").
 - **Model and effort per stage, and the usage budget.** Which model each agent uses and how
   many runs a full pass of the vertical slice costs against the subscription allowance. Lands
   in the `model` field of each agent definition ("Product configuration"), `sonnet` for all
   until decided. Floor measured by
   the walking skeleton: a dummy Sonnet run is about 30 seconds and 120k to 170k mostly cached
-  tokens; the limit was not reached in about 18 runs in two hours.
-- **When an agent cannot converge.** How many revision rounds before the workflow stops and
-  who is told. May fall out of stage orchestration or need its own ticket. Also covers a code pull request whose required checks stay red while it is a draft
-  ("Code stage quality bar").
+  tokens; the limit was not reached in about 18 runs in two hours. On the slice at most three
+  agents run at once, plus revisions, and nothing limits them globally ("Stage
+  orchestration").
 - **Consistency across artifacts.** What happens when a later artifact contradicts an approved
   earlier one, or when the functional spec changes after artifacts exist. Settled so far: a
   stage that finds a gap upstream reports it and never fixes it in place. Open: who is told,
@@ -126,12 +134,16 @@ input.
   specification index records the specification's version and hash, and a check fails when
   the specification changes without it. Two kinds of gap report now exist: a gap in the
   specification, and a Code stage that needs a catalog entry outside the approved `reuses`.
+  "Next work" has no rule for a second work item on the same subject, which passing a gate
+  again needs, and a target added after its stories exist needs the event after provisioning
+  that "Stage orchestration" cut.
 - **How the product itself is tested.** What "tested" means for workflows, skills and prompts,
   as opposed to the generated microservice. A first handle exists: the five planted cases of
   the synthetic inputs, each with a known right outcome (key in "Write the synthetic inputs").
   Cases 1 and 2 can be read by a script from the catalog consultation, and case 4 from the
   `covers` of the stories. Case 4 also fails the rule and example test check on the code pull request when
-  `EX-14` has no test ("Code stage quality bar").
+  `EX-14` has no test ("Code stage quality bar"). "Next work" is a function of a snapshot of
+  the repositories, so it can be tested without GitHub (ADR-0011).
 
 ## Out of scope
 

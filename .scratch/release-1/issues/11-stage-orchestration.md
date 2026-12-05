@@ -2,7 +2,7 @@
 
 Map: [Release 1 map](../map.md)
 Type: grilling
-Status: open
+Status: resolved
 Blocked by: 03, 08, 25
 
 ## Question
@@ -134,3 +134,208 @@ from exhausting the subscription allowance.
   the target already existed.
 - The callee reads prompts at `job.workflow_sha`; a pull request opened before a product change
   runs the new product.
+
+## Answer
+
+The workflow keeps no state of its own. An event only wakes it, and one function, "next
+work", reads the run's repositories and returns every work item that can start and has not
+started. Recorded as
+[ADR-0011](../../../docs/adr/0011-the-workflow-derives-what-to-start-from-repository-state.md),
+with two points of ADR-0007 amended. The glossary gains **Work item**, **Revision** and
+**Run scope**.
+
+Decided with the developer on 2026-12-05. Nothing here was run: the mechanics marked
+"unverified" below are for the build to confirm.
+
+**Events**
+
+| Event | Where | Starts |
+| --- | --- | --- |
+| Start-run dispatch | home repository | creates the delivery repository, then runs Planning as its last job |
+| `push` to `main` | delivery repository, target repository | an evaluation of "next work" |
+| Manual dispatch of the stub, no inputs | delivery repository, target repository | the same evaluation |
+| "Request changes" review | the pull request's repository | a revision of that work item |
+
+- A merge is a `push` with the person who merged as actor. It replaces `pull_request: closed`
+  of the walking skeleton. The push runs the stub on `main`, not the one frozen in the pull
+  request's merge ref.
+- Comments and approvals start nothing.
+- A person merges by hand. There is no auto-merge.
+- The same push still sends the dispatches already decided: the manifest to provisioning and
+  the Jira mirror.
+
+**State**
+
+- Approved artifacts on `main` of the delivery repository.
+- The run scope in `docs/run.yaml` of the delivery repository.
+- Work in flight: branches `aidlc/<stage>/<id>` and their pull requests, in the delivery
+  repository and in every target repository of the manifest.
+- No status label, no state file, no marker in the pull request body.
+
+**The run file**
+
+- `docs/run.yaml` is written by the start-run dispatch. It holds the bounded context code and
+  `epics`, which is `all` or a list of epic identifiers.
+- In release 1 the list starts empty. After the Planning gate the developer adds the chosen
+  epic with a commit to `main`, directly or through a pull request.
+- The run scope only starts work. Removing an epic whose Stories pull request is open closes
+  nothing.
+
+**Identity and claim**
+
+| Work item | Branch | Repository |
+| --- | --- | --- |
+| Planning | `aidlc/planning/DEP` | delivery |
+| Architecture | `aidlc/architecture/DEP` | delivery |
+| Stories of an epic | `aidlc/stories/DEP-E01` | delivery |
+| Design of an epic | `aidlc/design/DEP-E01` | delivery |
+| Code of a story on a target | `aidlc/code/DEP-E01-S03` | that target |
+
+- The branch name tells the stage and the subject from any pull request event, without an
+  API call.
+- Creating the branch is the claim. Whoever creates it first has the work item; an evaluation
+  that finds the branch does nothing.
+- A work item has started when its branch exists or its artifact is on `main`.
+
+**Next work**
+
+A work item can start when its row holds and it has not started.
+
+| Work item | Can start when |
+| --- | --- |
+| Planning | run by the start-run workflow, never by an evaluation |
+| Architecture | the Plan is on `main` |
+| Stories of an epic | the epic is in the run scope; the manifest and the architecture decisions are on `main` |
+| Design of an epic | its stories are on `main` and at least one task names a target of kind `app` |
+| Code of a story on a target | the target repository exists; no `aidlc/code/*` branch is open there; it is the next story in order with tasks on that target; for an `app`, the epic's Design is on `main` |
+
+- **Order.** Epics in the Plan's order, then stories by number.
+- **Code is done** on a target when a pull request with the story's branch is merged there.
+- **The agent** for Code follows the target's kind in the manifest: `service` runs
+  `code-service`, `app` runs `code-app`.
+- **A frontend target waits.** Its queue stops at the first story whose epic has no approved
+  Design. It does not skip to a later epic.
+- **Epics are strictly ordered in Code.** Code for a later epic starts on a target only when
+  the earlier epic's stories on that target are merged, whatever the Plan says about
+  dependencies.
+- **Every evaluation covers the whole run**, from whichever repository the push was in.
+- **The run is over** when nothing can start and nothing is open. The job summary says so.
+  Nothing else starts.
+
+**Fan-out and join**
+
+- Fan-out is the list that "next work" returns: one agent job per work item, as a matrix.
+- Nothing waits on a join. A story is done when its code pull requests in every target are
+  merged. That is read from the state by the Jira mirror and the metrics and starts nothing.
+
+**The workflow**
+
+One stub per repository, with three triggers (`push` to `main`, `pull_request_review`,
+`workflow_dispatch`), calls one reusable workflow of the home repository.
+
+1. `guard` holds no secrets. It checks the actor and reads the event.
+2. `advance`, on a push or a dispatch, computes "next work", creates the claims and returns a
+   matrix. It mints the App token and runs no agent.
+3. `agent` runs once per work item: the agent, then publication.
+4. `revise`, on a review, is the same agent job with the revision's inputs.
+
+- The start-run workflow calls the same agent job for Planning. The actor is the developer,
+  the environment is the home repository's `agent`, and the pull request opens in the delivery
+  repository.
+- The stub holds triggers, `uses: ...@main`, `secrets: inherit` and, in a target, the delivery
+  repository's name. It holds no logic: routing reads `github.event` in the callee.
+
+**Revisions**
+
+- Only a "Request changes" review starts one.
+- Revisions queue per pull request (`cancel-in-progress: false`). GitHub keeps one pending
+  run per group, so reviews that arrive close together merge into one revision.
+- A revision that finds no review newer than the agent's last commit ends without running the
+  agent.
+- A code pull request that stays red as a draft gets nothing automatic.
+  - The adapter runs the product's checks in the job before it opens the pull request, so a
+    red draft is rare.
+  - A "Request changes" review on the draft starts an ordinary revision, which also receives
+    the output of the failed checks.
+  - The last job of the target's CI marks the pull request ready when every check is green.
+
+**Parallelism and limits**
+
+- Release 1 turns on everything ADR-0005 allows.
+- The limits are structural: one open code pull request per target, one Stories and one
+  Design pull request per epic. On the slice that is at most three agents at once (Design,
+  `code-service`, `code-app`) plus revisions.
+- Evaluations queue per repository (`cancel-in-progress: false`). A pending evaluation that
+  GitHub drops is harmless, because the last one sees all the state.
+- Concurrency groups do not span repositories. Between repositories the branch claim is the
+  only guard.
+- A job that hits the usage limit fails and is re-run after the reset.
+
+**Recovery**
+
+| Gesture | Use |
+| --- | --- |
+| "Re-run failed jobs" on the failed run | The agent publishes only at the end, so a failed job leaves nothing half done. The re-run finds its claim and uses it. Publication can be repeated: push, then the pull request if none exists, then the comment. |
+| Dispatch the stub by hand | Starts whatever is missing. Its summary lists the claimed branches that have no pull request. |
+| Close the pull request, delete the branch, dispatch | Starts the work item again from nothing. |
+
+Only GitHub's own notification tells the person who caused the event. Nothing else is sent.
+
+**Workflow changes and pull requests in flight**
+
+- A callee change reaches every pull request at once, because `@main` is resolved on every
+  run.
+- Only the stub can go stale, and only for revisions. If a stub must change, a script pushes
+  it to `main` of every repository and "Update branch" is pressed on the open pull requests.
+
+**Inputs and the product SHA**
+
+- The agent's inputs sit outside the working tree, in `$RUNNER_TEMP/agent-input/`:
+  `work.json` (stage, epic or story, target, product SHA), `review.md` and `checks.md`.
+- Reference material is at `$RUNNER_TEMP/reference` and the product at `$RUNNER_TEMP/product`.
+  All three are read-only.
+- The first step reads `job.workflow_sha` and passes it on as an output. It goes into the
+  footer of the pull request body, the reply comment of every revision and the metrics. A
+  revision can run on a later SHA than its proposal.
+
+**Unverified**
+
+- An agent job started by `push` to `main`. "Cross-repository gate loop" ran a push-triggered
+  job in the `agent` environment, but only to send a dispatch.
+- The start-run workflow running Planning in the home repository against a delivery
+  repository it has just created.
+- Two evaluations in different repositories racing for the same branch.
+- `head.ref` in the payload of a review event (reported from knowledge, not read in GitHub's
+  documentation).
+
+**Cut for speed** (also in the [register of cuts](../cuts.md))
+
+| Cut | To take it up again |
+| --- | --- |
+| An event when provisioning finishes | A dispatch at the end of provisioning and a guard exception for the provisioning App. "Next work" does not change. |
+| Automatic correction of a red draft | A `workflow_run` trigger on the target's CI that calls `revise` with `checks.md`. It needs the round limit first. |
+| A global limit on agents at once | A lock outside GitHub. There is no native form across repositories. |
+| Auto-merge | A guard that accepts a merge made by the App and checks the approval instead of the actor. |
+| Migration of stubs | A script that pushes them to `main` and updates the branches of open pull requests. |
+| Epics ordered by declared dependencies in Code | A change inside "next work". |
+
+**Left to other tickets**
+
+- The round limit, who is told beyond GitHub's notification and the timeout of an agent job:
+  [When an agent cannot converge](26-when-an-agent-cannot-converge.md).
+- Passing the Architecture gate again after a contract change: "Consistency across artifacts"
+  on the map. "Next work" has no rule for a second work item on the same subject.
+- What the guard and the tokens allow: "Guardrails and audit".
+
+**Portability:**
+
+- The guard checks membership of the role teams instead of one login, and the person who
+  merges is whoever the repository lets merge.
+- With several people in a gate, auto-merge and the event after provisioning are likely
+  wanted; both are in the table of cuts.
+- `guard` and `advance` are plain Actions jobs and move unchanged. Under `gh-aw` each agent
+  definition is its own compiled workflow, chosen by an `if:` per job, because `uses:` cannot
+  be computed.
+- `gh-aw` lets the agent name the branch. The prompt dictates the name, with
+  `preserve-branch-name: true` and `allowed-branches` on the pattern, so a wrong name is
+  refused rather than misrouted.

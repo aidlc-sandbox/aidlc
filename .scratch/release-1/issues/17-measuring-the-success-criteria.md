@@ -80,3 +80,17 @@ no improvement loop: the evaluation stage is out of scope.
 
 - Jira is not a source for any criterion. It is a one-way copy of approved work, written
   after each gate; every measure is read from GitHub.
+
+**2026-12-05, from "Stage orchestration".**
+
+- The workflow stores no state (ADR-0011), so every measure is read from git and pull
+  requests. A work item is one pull request on a branch `aidlc/<stage>/<id>`; its revisions
+  are the "Request changes" reviews answered by the agent.
+- First-pass approval of a work item is a merged pull request with no revision.
+- A red draft is revised through a "Request changes" review too, so decide whether that
+  revision counts against first-pass approval.
+- Lead time starts at the start-run dispatch. A run is over when nothing can start and nothing
+  is open, and the evaluation's job summary says so; nothing else is started at that moment, so
+  a final report needs its own trigger or is computed on demand.
+- The product SHA is in the footer of every pull request body and in the reply comment of
+  every revision.
