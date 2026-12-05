@@ -39,3 +39,10 @@ told beyond GitHub's own notification to the person who caused the event.
   no GitHub account and gets no GitHub notification at all. What such a reviewer sees is for
   "Review issue in Jira"; decide here only what a stopped Work item is, so that it can be
   shown there.
+
+**2026-12-05, from "Guardrails and audit".**
+
+- The mechanism for an agent job's timeout is decided: each agent definition carries `timeout`
+  (the job's `timeout-minutes`) and `max_turns`. A limit that is hit fails the job and publishes
+  nothing (ADR-0012). This ticket keeps the values, what a stopped work item looks like and who
+  is told.

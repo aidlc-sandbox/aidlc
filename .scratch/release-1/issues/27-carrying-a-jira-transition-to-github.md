@@ -2,7 +2,7 @@
 
 Map: [Release 1 map](../map.md)
 Type: research
-Status: open
+Status: resolved
 
 ## Question
 
@@ -71,3 +71,90 @@ created and no rule is built here ("Jira approval walking skeleton" runs it).
   approvals" and "Jira approval path and trust" wait on this ticket.
 - The product never polls. A transport that scans Jira on a schedule is not an answer.
 - The sandbox must cost nothing: free plans only, and nothing that starts a paid trial.
+
+## Answer
+
+It works at no cost, with one Jira Automation rule and no app. On Free it stops silently after
+about 75 approvals or rejections a month. Nothing was run: every finding is **unverified** in
+this ticket's sense, read in Atlassian and GitHub documentation, and some are **inferred**
+where no source states them.
+
+Full findings and sources are on the branch `research/carrying-a-jira-transition-to-github`,
+commit `58d7974`, never merged:
+
+    git show research/carrying-a-jira-transition-to-github:docs/research/2026-12-05-carrying-a-jira-transition-to-github.md
+
+**The cheapest transport**
+
+- A rule on the `AIDLC` project: trigger "Work item transitioned", limited to the approve and
+  reject statuses.
+- Its action "Send web request" calls GitHub's `workflow_dispatch` for one workflow of the home
+  repository.
+- The credential is a hidden `Authorization: Bearer` header holding a fine-grained token for
+  that one repository with only **Actions: write**. `repository_dispatch` would need Contents
+  write.
+- The workflow trusts nothing the rule sends. It reads the transition back from
+  `/rest/api/3/issue/{key}/changelog` with the existing `read:jira-work` token:
+  - the author's `accountId`, which cannot change;
+  - the time;
+  - the status `from` and `to`.
+
+  `expand=changelog` returns only recent entries.
+
+**Limits on Free**
+
+- **Allowance:** 150 automation steps a month. Atlassian's pages conflict on whether the
+  allowance is per subscription or per user. A trigger, a condition and an action cost 3 steps.
+  A run that stops before an action costs none since 2026-11-05. So one approval or rejection
+  costs about 2 steps.
+- **At the limit,** rules stop until the monthly reset. Transitions made meanwhile are never
+  replayed, and only organization and billing admins are told.
+- **Failed calls:** no retry of a failed call to GitHub is documented. Atlassian retries only
+  its own temporary errors.
+- **The hidden token** cannot be read back, but anyone who can edit the rule (the project
+  admins of `AIDLC`) can change the URL it is sent to. Restricting where "Send web request" may
+  call is Enterprise only.
+- **Actor:** the token is the developer's, so `github.actor` of the started run is the
+  developer, who also gets its notifications. That differs from the mirror's dispatches, which
+  the App makes.
+- **Permissions:** rules on one project need Administer spaces, which the developer still has.
+  Global rules and rule import and export need Administer Jira, which "Provision the Jira Cloud
+  Free site" did not record.
+
+**Other findings**
+
+- **The comment of a transition.**
+  - A transition screen can be shown and validated, but no validator that requires the comment
+    is documented.
+  - A required custom field on the transition screen works with documented parts. That it
+    lands in the same changelog entry is inferred.
+  - Over REST a comment has no link to its transition. It can be matched only by author and
+    time (inferred).
+  - The docs contradict each other on whether the rule's body can carry the comment. A
+    separate "commented" rule costs 2 more steps.
+- **Who may transition.**
+  - The workflow rule "Restrict who can move a work item" limits a transition to groups.
+    Unverified on Free, where project roles are frozen.
+  - Anyone who can edit the workflow can remove it, so the GitHub workflow must still check
+    the changelog author against the Approval matrix.
+- **Other transports.**
+  - Jira webhooks carry no custom header, so they cannot call GitHub's API.
+  - A Forge app costs nothing within its allowance, but it is an app to build.
+  - No Marketplace app turns a transition into an approval or a check.
+  - GitHub for Atlassian only links GitHub to Jira.
+  - A Jira rule cannot sign a GitHub App's JWT (inferred).
+- **A native "Approve pull request" action** exists among Automation's GitHub Cloud actions.
+  Every approval it gives carries the developer's GitHub identity, whoever moved the issue. The
+  docs show it on Jira Service Management; it is unverified on a Free software project.
+- **Rules as configuration.** The Automation rule management REST API is generally available,
+  with JSON import and export for global admins. A hidden value is lost on export, so the token
+  is typed in by hand after every import. Whether the existing scoped token can call that API
+  is unverified.
+- **To check, read-only:** that the automation steps meter of the sandbox site cannot bill,
+  since Atlassian started billing for automation on 2026-12-03 (inferred). The site has no
+  payment method.
+
+**Portability:** the corporate Jira gives 400 steps per user a month on Standard, 750 on Premium
+and 1,000 on Enterprise, pooled. Only Enterprise can restrict where "Send web request" calls.
+The fine-grained token lasts at most 366 days, and the organization can require approval of
+such tokens; tokens of organization owners are approved automatically.

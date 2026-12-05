@@ -88,6 +88,8 @@ input.
   the whole run and starts every work item that can start. The branch `aidlc/<stage>/<id>` is
   a work item's identity and its claim, and `docs/run.yaml` holds the run scope.
 - Concurrency groups do not span repositories.
+- Check runs and commit statuses follow the Actions retention since 2026-10-01, so it stays at
+  90 days, the maximum for public repositories (ADR-0012).
 - `gh-aw` lets the agent name the pull request's branch. `preserve-branch-name: true` drops the
   random suffix and `allowed-branches` refuses names outside a pattern.
 
@@ -117,13 +119,16 @@ input.
 - [Design proposal form](issues/19-design-proposal-form.md): `design.md` per epic (screens with component tree, states, interactions by contract operation) plus one static HTML mock per screen in `ds-` tags, drawn by a static kit shipped with the design system; the adapter renders every state to PNG with headless Chrome after the agent, so UI/UX reviews images inline and sees image diffs on revisions; `code-app` reads the Markdown and the mocks; no preview deployment, one theme and one width.
 - [Cross-repository gate loop](issues/25-cross-repository-gate-loop.md): the ADR-0008 loop works across repositories on the CLI adapter and on `gh-aw`, provisioning included; stubs must pass `secrets: inherit` (otherwise the `agent` environment resolves with empty secrets), a `gh-aw` callee needs `inlined-imports: true` and loads the caller's `CLAUDE.md`, the provisioning App needs Contents too and no Secrets, and only "All repositories" lets the agent App reach new repositories (ADR-0008 amended).
 - [Stage orchestration](issues/11-stage-orchestration.md): the workflow keeps no state; a push to `main` or a manual dispatch evaluates the whole run with one "next work" function over approved artifacts, the run scope in `docs/run.yaml` and branches named `aidlc/<stage>/<id>`, which are both identity and claim; a "Request changes" review starts a revision; recovery is a re-run, a dispatch, or deleting the branch; no global limit on agents; six cuts in the register (ADR-0011).
+- [A gate result on GitHub without a reviewer account](issues/28-a-gate-result-on-github-without-a-reviewer-account.md): an App review never satisfies code owners or `required_reviewers`; at no cost, either a required check bound to a dedicated gate App (Jira-owned paths get no code owner, and the required approval count drops to 0 everywhere) or a machine account as proxy reviewer; the check is a lock, not a record; the sandbox retention of 3 days also erases checks.
+- [Carrying a Jira transition to GitHub](issues/27-carrying-a-jira-transition-to-github.md): one Jira Automation rule (work item transitioned, then "Send web request" to `workflow_dispatch` with a hidden fine-grained token holding only Actions write), the workflow reading the transition back from the changelog; on Free about 75 transitions a month, then silently dropped until the reset; the developer is the actor of the started run; anyone who can edit the rule can redirect the token; all unverified.
+- [Guardrails and audit](issues/16-guardrails-and-audit.md): guardrails limit what an agent can reach (no secret, read-only inputs, a check of the changed paths, the Gate), not what it can run; `dontAsk` with `tools` and `commands` as flags and a fixed denial of web, MCP and subagents; new `writes`, `timeout` and `max_turns` in agent definitions, and protected paths that include agent configuration; transcript as a 30-day artifact, the **Agent record** in the pull request; Actions retention 90 days because checks follow it; nothing for client banks (ADR-0012).
 
 ## Not yet specified
 
 - **Reviewer experience.** What each role sees when a pull request arrives: summary, what to
   check, how to ask for changes so that the agent understands. It drives the first-pass
   approval rate, but it cannot be shaped before the artifact layout exists. Likely a
-  prototype. Known: the reviewer uses only ordinary GitHub reviews (ADR-0007). Every agent lists its marked assumptions under "Open questions" in the pull request body, and the reviewer answers them with review comments ("Methodology source for stage skills"). For UI/UX, "Design proposal form" puts rendered screens inline in `design.md`. Change requests are line comments on a state's row or image. A red draft is revised by a "Request changes" review on the draft, and each revision's reply comment carries the product SHA it ran on ("Stage orchestration").
+  prototype. Known: the reviewer uses only ordinary GitHub reviews (ADR-0007). Every agent lists its marked assumptions under "Open questions" in the pull request body, and the reviewer answers them with review comments ("Methodology source for stage skills"). For UI/UX, "Design proposal form" puts rendered screens inline in `design.md`. Change requests are line comments on a state's row or image. Every pull request body and revision reply carries the Agent record (ADR-0012). A red draft is revised by a "Request changes" review on the draft, and each revision's reply comment carries the product SHA it ran on ("Stage orchestration").
   Since the redraw of 2026-12-05 some reviewers work in Jira. Their half is the ticket
   "Review issue in Jira"; this patch keeps the GitHub half, and what a GitHub reviewer sees
   of an approval given in Jira.
@@ -136,7 +141,8 @@ input.
 - **Model and effort per stage, and the usage budget.** Which model each agent uses and how
   many runs a full pass of the vertical slice costs against the subscription allowance. Lands
   in the `model` field of each agent definition ("Product configuration"), `sonnet` for all
-  until decided. Floor measured by
+  until decided. The same definitions now carry `timeout` and `max_turns`, with generous
+  starting values to tune here (ADR-0012). Floor measured by
   the walking skeleton: a dummy Sonnet run is about 30 seconds and 120k to 170k mostly cached
   tokens; the limit was not reached in about 18 runs in two hours. On the slice at most three
   agents run at once, plus revisions, and nothing limits them globally ("Stage

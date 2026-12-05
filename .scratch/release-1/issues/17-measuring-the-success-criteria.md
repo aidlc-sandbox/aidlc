@@ -103,3 +103,12 @@ no improvement loop: the evaluation stage is out of scope.
   depends on where "Gate with Jira approvals" puts the evidence of a Gate, and on whether a
   rejection from Jira reaches the pull request as a "Request changes" review. This ticket
   waits on it.
+
+**2026-12-05, from "Guardrails and audit".**
+
+- Every pull request body (proposal) and revision reply comment carries an **Agent record**:
+  product SHA, model, duration, turns and tokens, permission denials, inputs with their origin,
+  and a link to the transcript. It lasts as long as the pull request and is the place to read
+  per-execution measures (ADR-0012).
+- Transcripts are Actions artifacts kept 30 days, so a measure that needs them must be taken
+  within that window.

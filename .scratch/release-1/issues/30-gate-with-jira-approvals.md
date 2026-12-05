@@ -60,3 +60,12 @@ transition travels and what is verified on the way ("Jira approval path and trus
 - In the sandbox one person holds every Role, so a Role is a request and not an enforced
   separation ("Gate loop walking skeleton"). "Add a reviewer without a GitHub account to the
   Jira site" adds a second person on the Jira side only.
+
+**2026-12-05, from "Guardrails and audit".**
+
+- Actions retention is now 90 days in the baseline and the organization (it was 3), because
+  check runs follow it. A required check from a gate App survives a Gate that stays open up to
+  90 days (ADR-0012).
+- The required approval count and the CODEOWNERS lines belong to the baseline and the approval
+  matrix in `product.yaml`, which "A gate result on GitHub without a reviewer account" would
+  change.

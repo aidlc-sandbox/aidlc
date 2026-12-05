@@ -100,3 +100,13 @@ The Copilot cloud agent stays out of the design for the reasons in ADR-0006.
   accepts a branch that already exists, or needs `recreate-ref`, is not known.
 - `push-to-pull-request-branch` pushes to the head branch of the triggering pull request
   unchanged, which is what a revision needs.
+
+**2026-12-05, from "Guardrails and audit".**
+
+- The mapping table gains rows for: `dontAsk` mode; `tools` to `--tools`; `commands` to
+  `Bash(<prefix> *)`; the product-wide denial of MCP, `Task`, WebFetch and WebSearch; `timeout`
+  and `max_turns`; the transcript (`stream-json` against `gh aw audit`) (ADR-0012).
+- `writes` and the protected paths, which include agent configuration at any depth, must map to
+  `gh-aw`'s allowed files and branch patterns. The check before the agent refuses a checkout
+  holding `.claude/**`, `CLAUDE.md` or `AGENTS.md`. A `gh-aw` callee loads the caller's
+  `CLAUDE.md`, so the two must agree.

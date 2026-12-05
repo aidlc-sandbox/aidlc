@@ -204,3 +204,10 @@ _Avoid_: prompt, playbook, methodology
 The part of the **Product** that makes **Agent definitions** run on one **Runtime**, opens
 their pull requests and records their work.
 _Avoid_: wrapper, integration
+
+**Agent record**:
+What is kept of one execution of an **Agent** on a **Work item**, a proposal or a **Revision**:
+which version of the **Product** ran, with which model, at what cost, what the Agent was
+refused, which inputs it was given and where each came from. It is kept with the pull request;
+the full transcript is kept only for a short time.
+_Avoid_: run record (a **Run** is the whole pass of a **Bounded context**), audit log, execution log

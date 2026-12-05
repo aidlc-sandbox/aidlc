@@ -30,6 +30,8 @@ cuts made in the sandbox only (declared deviations of the synthetic Devkit) are 
 | A product tag pinned per run | [Product configuration](issues/12-product-configuration.md) | Stubs call the reusable workflow at a tag instead of `@main`; a script updates the stubs of a run's repositories. |
 | A changed approval matrix reaching repositories that already exist | [Product configuration](issues/12-product-configuration.md) | A provisioning job that regenerates CODEOWNERS and rulesets in every repository of a run. |
 | The optional Actions actor policy of the sandbox (step A5) | [Provision the GitHub sandbox](issues/05-provision-the-github-sandbox.md) | Set the policy in the organization's Actions settings. |
+| A network allow-list for the agent's Bash | [Guardrails and audit](issues/16-guardrails-and-audit.md) | `sandbox.enabled` with `enableWeakerNestedSandbox` and the allowed domains (Maven, npm, registry), after verifying Docker for Dev Services under it. |
+| A drift check of the public-repository settings | [Guardrails and audit](issues/16-guardrails-and-audit.md) | A manually dispatched workflow comparing every repository of the organization with the baseline in `product.yaml`. |
 
 ## Specification and reference material
 

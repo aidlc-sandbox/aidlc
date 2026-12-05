@@ -58,3 +58,13 @@ to a Role when people sign in through the company's identity provider.
   whatever must be remembered about an approval has to be readable from GitHub or from Jira.
 - "Guardrails and audit" owns the limits on agents and the record of their work. The new way
   in from Jira is decided here and noted there.
+
+**2026-12-05, from "Guardrails and audit".**
+
+- An agent's limits never depend on who started it. The Agent record in the pull request lists
+  every input that reached the prompt with its origin (GitHub login or Jira account, and the
+  event), so a check on a Jira account's comment can be added here without changing ADR-0012.
+- Protected paths and the diff check bound what a prompt injected through a rejection comment
+  can change; no secret is in the agent's process.
+- "Carrying a Jira transition to GitHub" found that the run started by a Jira rule has the
+  developer as actor, so the actor guard alone says nothing about who decided in Jira.

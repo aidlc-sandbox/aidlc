@@ -2,7 +2,7 @@
 
 Map: [Release 1 map](../map.md)
 Type: grilling
-Status: open
+Status: resolved
 Blocked by: 02, 07, 11, 25
 
 ## Question
@@ -101,3 +101,143 @@ per client bank needs anything in release 1 or is only a portability note.
   a rejection can reach an Agent's prompt. A GitHub credential also has to live in Jira.
   "Jira approval path and trust" decides the checks on that path; this ticket does not wait
   on it, and should say only how its own answer leaves room for them.
+
+## Answer
+
+Guardrails limit what an agent can **reach**, not what it can **run**. A Code agent runs `mvn`
+and `npm`, which run code the agent writes, so no command allowlist contains it. The boundary
+has four parts: no secret in the agent's process, read-only inputs outside the working tree, a
+check of the changed paths before anything is published, and the Gate. The agent definition's
+`tools` and `commands` keep the agent on its task and make it portable; they are not a sandbox.
+Recorded as
+[ADR-0012](../../../docs/adr/0012-guardrails-limit-what-an-agent-can-reach-not-what-it-can-run.md),
+with a line added to
+[ADR-0010](../../../docs/adr/0010-the-product-configuration-is-the-single-source.md) for the new
+fields. The glossary gains **Agent record**.
+
+Facts used, read in the Claude Code and GitHub documentation on 2026-12-05 (not run):
+
+- `claude -p` denies, without stopping, every call that is neither allowed nor denied, and
+  `dontAsk` is the documented mode for locked-down CI.
+- Deny rules match command text, so `sh -c 'curl …'` passes them.
+- Hooks in a `.claude/settings.json` and servers in a `.mcp.json` of the working tree run even
+  in an untrusted folder.
+- `stream-json --verbose` emits every tool call, result and permission denial; the session file
+  format is internal.
+- Actions logs and artifacts of a public repository are readable by any signed-in user, and
+  kept 1 to 90 days.
+
+**Tool limits**
+
+- The only sources of limits are the agent definition's `tools` and `commands`. There is no
+  override per stage or per environment.
+- The Claude Code adapter runs `--permission-mode dontAsk`:
+  - `tools` become `--tools`: `read` to Read, `search` to Glob and Grep, `edit` to Edit and
+    Write, `execute` to Bash;
+  - each prefix in `commands` becomes `--allowedTools "Bash(<prefix> *)"`;
+  - Claude Code's built-in read-only commands (`cat`, `ls`, `grep`) stay allowed, because they
+    read only what the view holds.
+- A product-wide denial that no definition can lift: `--disallowedTools "mcp__*" WebFetch
+  WebSearch Task`. It goes into the mapping table, so a Copilot adapter reproduces it.
+- Everything is passed as flags; no settings file is written into the working tree.
+- Each agent definition gains `timeout` (minutes, which becomes the job's `timeout-minutes`
+  and is portable) and `max_turns` (`--max-turns` where the runtime has it).
+  - `--max-budget-usd` is not used: on a subscription it is only an estimate.
+  - A limit that is hit fails the job and publishes nothing. A re-run recovers (ADR-0011).
+  - Starting values are generous. "Model and effort per stage" tunes them, and "When an agent
+    cannot converge" decides what follows a stop.
+
+**What an agent may read and write**
+
+- **Reading** is settled by what the workflow materialises (ADR-0009, ADR-0011). No Read deny
+  rules: Bash reads past them.
+- **Writing:** each agent definition gains `writes`, path globs with placeholders resolved
+  from the work item's identity, such as `docs/stories/{epic}-*.md`, or `src/**` for
+  `code-service`. It is not derived from the approval matrix, which says who approves, not who
+  writes.
+- **Protected paths** in `product.yaml` are never writable, whatever `writes` says:
+  - `.github/**`;
+  - contract copies (`src/main/contracts/**`, `contracts/**`);
+  - the CI overlay files;
+  - `docs/specification.md`;
+  - `docs/run.yaml`;
+  - agent configuration at any depth: `.claude/**`, `.mcp.json`, `CLAUDE.md`, `AGENTS.md`,
+    `.github/copilot-instructions.md`.
+- **Before the agent,** the adapter fails if the checkout holds any agent configuration, so no
+  commit, even an approved one, can give an agent configuration the product did not write.
+- **After the agent,** the adapter compares the diff with `writes` minus the protected paths.
+  If one file falls outside, the job fails, publishes nothing and lists the files in the job
+  summary. Nothing is dropped silently. This replaces the walking skeleton's "refuse changes
+  outside the stage's folder".
+
+**What is kept, where and for how long**
+
+- **Transcript:** the adapter runs `--output-format stream-json --verbose
+  --no-session-persistence` and uploads the stream as an Actions artifact of the job,
+  `transcript-<work item>-<attempt>`, with `retention-days: 30`.
+  - Not committed: it would stay public for ever and swell the repositories.
+  - No archive repository: a private repository on Free has neither environments nor
+    rulesets.
+  - No encryption in the sandbox: the content is synthetic and the scrub keeps secrets out.
+- **Agent record:** written into the pull request body at the proposal and into the reply
+  comment of each revision. It records:
+  - the product SHA, already there ("Stage orchestration");
+  - the model;
+  - duration, turns and tokens;
+  - the count and list of permission denials;
+  - every input that reached the prompt, with its origin (the GitHub login or Jira account and
+    the event);
+  - the link to the transcript.
+
+  It lasts as long as the pull request, and "Measuring the success criteria" reads it there.
+- The pull request stays the audit record of who approved what (ADR-0001). The transcript is
+  short-lived on purpose.
+- **Retention:** 90 days, the maximum for public repositories, for logs, artifacts and checks,
+  in the baseline of every kind of repository and in the organization. Since 2026-10-01 check
+  runs and commit statuses follow the Actions retention ("A gate result on GitHub without a
+  reviewer account"). The sandbox organization's current 3 days, chosen by the safe-triggering
+  checklist, would erase the checks of any Gate open longer than that. Logs and artifacts share
+  one setting; an artifact can only go shorter.
+
+**Public-repository protections as product behavior**
+
+- **Per repository:** collaborator-only pull requests and issues, the ruleset, the `agent`
+  environment and the retention. They are part of the baseline per kind of repository in
+  `product.yaml`, applied by start-run and provisioning.
+- **Per workflow:** the actor guard and actions pinned to SHAs are product code. A CI check in
+  the home repository refuses any `uses:` not pinned to a SHA.
+- **Per organization:** the interaction limit, renewed every six months; the Actions policy;
+  the retention, now 90 days. They go in a setup checklist versioned next to
+  `config/environments/sandbox.yaml`. They are not product behavior.
+- A drift check of these settings is cut (register of cuts).
+
+**Room for approvals from Jira**
+
+- An agent's limits never depend on who started it.
+- The origin of every input is in the Agent record, so "Jira approval path and trust" can add
+  checks on a Jira account's comment without changing this model.
+
+**Separating data per client bank:** nothing in release 1. The product handles no client bank's
+data: the specifications describe Northwind Lending's own product, and the sandbox is
+synthetic.
+
+**Cut for speed** (lines added to the [register of cuts](../cuts.md))
+
+| Cut | To take it up again |
+| --- | --- |
+| A network allow-list for the agent's Bash | `sandbox.enabled` with `enableWeakerNestedSandbox` and the allowed domains (Maven, npm, registry), after verifying Docker for Dev Services under it. |
+| A drift check of the public-repository settings | A manually dispatched workflow comparing every repository of the organization with the baseline in `product.yaml`. |
+
+**Portability:**
+
+- **Repositories:** the corporate ones are private, so the public-log concern, the interaction
+  limit and the collaborator-only settings fall away. Retention can reach 400 days and follows
+  company policy.
+- **Client banks:** if a specification ever belongs to one, separation follows the delivery
+  repository's boundary: private, with team access.
+- **`gh-aw`:**
+  - it has its own tool allowlist and `safe-outputs`;
+  - `writes` and the protected paths map to its allowed files and branch patterns;
+  - the transcript comes from `gh aw audit`;
+  - its threat detection adds a check that the sandbox does not have.
+- **Audit log:** GitHub Enterprise Cloud adds the audit log API and streaming.

@@ -30,6 +30,9 @@ runtime or GitHub needs is derived from it when it is needed and is never commit
   organizations, sites and pinned versions.
 - The agent sees `product/` through a sparse checkout that lists what to include. A new
   folder of dev tooling therefore stays out of its view without any change.
+- Agent definitions also carry `writes`, `timeout` and `max_turns`, and `product.yaml` the
+  protected paths, the repositories' baseline settings for public repositories and the Actions
+  retention (ADR-0012, amended on 2026-12-05).
 - Generation runs only in the home repository's provisioning and agent jobs. A broken
   configuration is caught by a schema check on every push to the home repository, not by a
   failed run.
