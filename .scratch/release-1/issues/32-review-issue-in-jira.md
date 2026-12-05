@@ -63,3 +63,21 @@ How a transition travels back and what is verified is for "Jira approval path an
   to `revision_limit`. A failed proposal is a claimed branch with no pull request.
 - Every way on is a GitHub gesture, so a Jira reviewer only needs to see that the Work item
   stopped and why, not to act on it.
+
+**2026-12-05, from "Gate with Jira approvals".**
+
+- The reviewer is the Role **Functional Expert**, who owns the epics together with the Product
+  Manager. The example is a **Planning** pull request: the Plan and every epic of the bounded
+  context in one Work item. The Functional Expert approves the epics; the Plan is context.
+- **The issue must be self-contained.** It carries the Artifact's content itself, as
+  attachments or in the issue, and never depends on a link to a repository. The developer set
+  this as a requirement, so the "Links" bullet above is not an option for content, in the
+  sandbox either.
+- The issue shows which head commit it describes: a decision counts only for that commit, and
+  after a Revision the issue goes back to waiting because the approval lapsed on GitHub.
+- A rejection needs a comment; without one nothing is recorded and the issue goes back to
+  waiting with the reason. Jira gives one text for the whole Work item, with no line comments,
+  so the form has to let the reviewer say which epic a remark is about.
+- The other owner works on GitHub. Decide what the issue shows of the Product Manager's
+  review, and that a Revision asked by the Product Manager asks the Functional Expert again.
+- Only this Role and this Gate get a review issue in release 1.

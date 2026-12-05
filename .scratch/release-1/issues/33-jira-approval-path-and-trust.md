@@ -68,3 +68,20 @@ to a Role when people sign in through the company's identity provider.
   can change; no secret is in the agent's process.
 - "Carrying a Jira transition to GitHub" found that the run started by a Jira rule has the
   developer as actor, so the actor guard alone says nothing about who decided in Jira.
+
+**2026-12-05, from "Gate with Jira approvals".**
+
+- The Gate result is an ordinary review submitted by the **Proxy reviewer**, a machine account
+  in the team `functional-expert` (ADR-0014). Its token is a second credential on this path,
+  next to the one held in Jira: it can approve as a Role. Decide its kind, permissions,
+  environment, expiry and rotation with the rest.
+- The review's body is the record: Jira display name and `accountId`, Role, issue and link,
+  time of the transition, commit, and the comment for a rejection. No email address.
+- Decided there and verified here: a decision counts only for the head commit the issue
+  showed; a rejection without a comment records nothing; both send the issue back to waiting.
+- The Proxy reviewer's "Request changes" review must start a Revision, so the actor guard
+  admits its login. It never merges, so no push of its own reaches the guard.
+- Deciding in Jira is a fact about a person. The environment maps Jira accounts to Roles; the
+  approval matrix does not change.
+- With one person in the sandbox, the way out of a broken path is the developer joining the
+  team `functional-expert` and approving on GitHub.

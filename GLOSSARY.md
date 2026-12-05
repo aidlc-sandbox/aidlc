@@ -97,13 +97,20 @@ _Avoid_: bot, assistant
 
 **Role**:
 A Northwind Lending responsibility that approves **Artifacts**: Architect, Security, DevOps, Product
-Manager, UI/UX or Tech Lead. One person may hold several roles.
+Manager, Functional Expert, UI/UX or Tech Lead. One person may hold several roles, and several
+people may hold one.
 _Avoid_: persona, user, approver
 
 **Gate**:
-The approval of an **Artifact** by the **Roles** that own it, given only as a pull request
-review.
+The approval of an **Artifact** by the **Roles** that own it. It is always recorded as a pull
+request review: a Role's holder reviews the pull request, or decides in Jira and the **Proxy
+reviewer** records the decision.
 _Avoid_: checkpoint, sign-off, approval step
+
+**Proxy reviewer**:
+The automated GitHub account that records on a pull request, as an ordinary review, the
+decision a **Role**'s holder took in Jira. It decides nothing itself.
+_Avoid_: bot, machine user, gate App
 
 **Jira mirror**:
 The copy in Jira of approved epics, stories and **Tasks**, kept by the workflow after each

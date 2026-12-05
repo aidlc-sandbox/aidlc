@@ -1,0 +1,42 @@
+# Create the Proxy reviewer account
+
+Map: [Release 1 map](../map.md)
+Type: task
+Status: open
+Blocked by: 30
+
+## Question
+
+Give the sandbox the Proxy reviewer of "Gate with Jira approvals" (ADR-0014): a machine
+account on GitHub that records, as ordinary reviews, what the Functional Expert decides in
+Jira. Human-in-the-loop: the developer creates the account, guided by a checklist; `wizard`
+can write it.
+
+1. Create a second GitHub account for automation, on an email address that no GitHub account
+   uses. The Terms allow one free machine account per person, and the developer has none.
+   Turn on two-factor authentication.
+2. Check that the sign-up started no paid plan or trial and asked for no payment method.
+3. Invite it to the organization `aidlc-sandbox` as a member, never as an owner.
+4. Create the team `functional-expert` with the Proxy reviewer as its only member. The
+   developer stays out of it, so that a merge really waits for the decision from Jira.
+5. Create the token the workflow will use to submit reviews, with the least permission that
+   allows it, and record its kind, permissions, repositories and expiry. Store it nowhere in
+   the repository; where it finally lives is for "Jira approval path and trust".
+6. Check on a scratch pull request that a review by the account counts as a code-owner
+   review of `functional-expert`, or leave that check to "Jira approval walking skeleton" and
+   say so.
+
+The answer records the account's login, the team, what the token can do and where the
+credentials are kept. No email address and no credential goes into the repository, which is
+public.
+
+## Comments
+
+**2026-12-05, from "Gate with Jira approvals".**
+
+- The account sits in exactly one Role's team: one approval satisfies every team its author
+  is in ("Gate loop walking skeleton").
+- If the path from Jira breaks, the developer adds themselves to `functional-expert` and
+  approves on GitHub. That is the way out, not the normal setup.
+- The role-to-team mapping of the sandbox environment file gains `functional-expert`
+  ("Product configuration").

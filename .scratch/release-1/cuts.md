@@ -83,3 +83,12 @@ cuts made in the sandbox only (declared deviations of the synthetic Devkit) are 
 | Moving issues to In Progress | [Jira mirror](issues/15-jira-mirror.md) | A dispatch to the mirror when a pull request opens. |
 | A notification when the mirror fails | [Jira mirror](issues/15-jira-mirror.md) | A step on failure that tells a named person or channel. |
 | GitHub for Atlassian (live development status on issues) | [Jira mirror](issues/15-jira-mirror.md) | Install the app and put the Jira key in code pull request titles. |
+
+## Approvals from Jira
+
+| Cut | Decided in | To take it up again |
+| --- | --- | --- |
+| Only the Functional Expert decides from Jira, and only at Planning | [Gate with Jira approvals](issues/30-gate-with-jira-approvals.md) | A form of the review issue for that kind of Artifact, and a Proxy reviewer in that Role's team. The Gate itself does not change. |
+| A merge started from Jira | [Gate with Jira approvals](issues/30-gate-with-jira-approvals.md) | The Proxy reviewer merges when its approval makes the pull request mergeable, and the actor guard admits its push. See also "Auto-merge". |
+| Line comments from Jira | [Gate with Jira approvals](issues/30-gate-with-jira-approvals.md) | A review issue that addresses single epics or lines, and a review with line comments submitted by the Proxy reviewer. |
+| A second Role deciding from Jira in the sandbox (**sandbox**) | [Gate with Jira approvals](issues/30-gate-with-jira-approvals.md) | One machine account per Role. The Terms allow one free account per person, so it returns with the corporate seats. |

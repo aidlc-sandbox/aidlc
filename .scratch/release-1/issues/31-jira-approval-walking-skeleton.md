@@ -3,7 +3,7 @@
 Map: [Release 1 map](../map.md)
 Type: prototype
 Status: open
-Blocked by: 29, 30
+Blocked by: 29, 30, 34
 
 ## Question
 
@@ -48,3 +48,18 @@ when the ticket closes: the answer keeps the findings and a pointer to an archiv
 - The scoped token cannot read or change configuration, which needs
   `manage:jira-configuration` ("Provision the Jira Cloud Free site"). Workflow statuses and
   the Automation rule are set up in the browser.
+
+**2026-12-05, from "Gate with Jira approvals".**
+
+- What stands for the approval is an ordinary review by the Proxy reviewer, a machine account
+  that is the only member of the team `functional-expert` (ADR-0014). "Create the Proxy
+  reviewer account" makes it; no gate App and no required check are involved.
+- Give the dummy pull request two owners, as the Planning pull request will have: a path that
+  needs both `product-manager`, approved by the developer on GitHub, and `functional-expert`,
+  approved from Jira.
+- Verify on GitHub: that the Proxy reviewer's approval satisfies the `functional-expert` rule
+  and the developer's approval alone does not; that its "Request changes" review starts a
+  Revision once the actor guard admits its login; that its approval lapses when a commit is
+  pushed; that a decision made on a commit that is no longer the head records nothing.
+- A rejection without a comment records nothing and sends the issue back to waiting. The
+  developer merges by hand; the Proxy reviewer never merges.

@@ -31,6 +31,8 @@ input.
 **Standing preferences**
 
 - The developer decides alone; no other Northwind Lending person is consulted.
+- The developer is one person and plays every Role in the sandbox. Nothing may need a second
+  person to finish release 1.
 - Speed matters most. Prefer the simplest option that still exercises the mechanic, and say so
   when an option is being cut for speed. Every cut must be easy to take up again later: the
   answer says what would have to be added to bring it back, and the same change adds a line to
@@ -60,8 +62,10 @@ input.
   stack comes from the synthetic frontend standards and devkit.
 - Approvals from Jira are in release 1. The developer redrew the scope on 2026-12-05, after
   "Jira mirror" had ruled them out: a non-technical reviewer, such as the functional expert,
-  approves or rejects from Jira with no GitHub account. ADR-0001 and the glossary's Gate and
-  Jira mirror stand as written until "Gate with Jira approvals" changes them.
+  approves or rejects from Jira with no GitHub account. The Gate stays a pull request review,
+  which a Proxy reviewer records for them (ADR-0014).
+- What a reviewer decides on in Jira is self-contained: it carries the Artifact's content and
+  never depends on a link to a repository (ADR-0014).
 
 **Facts every session should know**
 
@@ -95,6 +99,10 @@ input.
 - Concurrency groups do not span repositories.
 - Check runs and commit statuses follow the Actions retention since 2026-10-01, so it stays at
   90 days, the maximum for public repositories (ADR-0012).
+- Functional Expert is a seventh Role and owns the epics with the Product Manager. In the
+  sandbox its team holds only the Proxy reviewer, so the Planning pull request waits for the
+  decision from Jira; the developer joins the team to approve on GitHub if that path breaks
+  (ADR-0014).
 - `gh-aw` lets the agent name the pull request's branch. `preserve-branch-name: true` drops the
   random suffix and `allowed-branches` refuses names outside a pattern.
 
@@ -131,6 +139,7 @@ input.
 
 - [When an agent cannot converge](issues/26-when-an-agent-cannot-converge.md): a Work item is stopped when its last job failed or its pull request had five Revisions (`revision_limit` in `product.yaml`, counted from the App's replies); it then gets a "Work item stopped" comment of the App with cause and ways on, and nobody else is told; a red draft waits for a review with no deadline; `timeout` and `max_turns` start at 30/100 for document agents and 60/200 for code agents.
 - [Add a reviewer without a GitHub account to the Jira site](issues/29-add-a-reviewer-without-a-github-account-to-the-jira-site.md): "Functional Expert (sandbox)" is a plain Jira user on a plus alias of the developer's mailbox, with no GitHub account; it can browse, comment, edit and transition every `AIDLC` issue but cannot administer, delete or see Automation; the site stays on Free with 2 users; users, product roles and groups are still editable without a trial, while project roles and the permission scheme stay frozen, so the sandbox cannot restrict a transition to a reviewer role.
+- [Gate with Jira approvals](issues/30-gate-with-jira-approvals.md): the Gate stays a pull request review; a holder with no GitHub account decides in Jira and a Proxy reviewer, a machine account in the Role's team, records it as an ordinary review, with "Request changes" and a required comment for a rejection; Functional Expert is a seventh Role that owns the epics with the Product Manager, so Planning is the Gate passed from Jira; a person on GitHub merges; the issue in Jira is self-contained (ADR-0014).
 
 ## Not yet specified
 
@@ -139,14 +148,16 @@ input.
   approval rate, but it cannot be shaped before the artifact layout exists. Likely a
   prototype. Known: the reviewer uses only ordinary GitHub reviews (ADR-0007). Every agent lists its marked assumptions under "Open questions" in the pull request body, and the reviewer answers them with review comments ("Methodology source for stage skills"). For UI/UX, "Design proposal form" puts rendered screens inline in `design.md`. Change requests are line comments on a state's row or image. Every pull request body and revision reply carries the Agent record (ADR-0012). A stopped Work item gets a "Work item stopped" comment of the App with its cause and the ways on ("When an agent cannot converge"). On the `gh-aw` adapter the Agent record is shorter and links the run (ADR-0013). A red draft is revised by a "Request changes" review on the draft, and each revision's reply comment carries the product SHA it ran on ("Stage orchestration").
   Since the redraw of 2026-12-05 some reviewers work in Jira. Their half is the ticket
-  "Review issue in Jira"; this patch keeps the GitHub half, and what a GitHub reviewer sees
-  of an approval given in Jira.
+  "Review issue in Jira"; this patch keeps the GitHub half. A GitHub reviewer sees a decision
+  given in Jira as the Proxy reviewer's review, whose body names who decided, on which issue
+  and for which commit ("Gate with Jira approvals").
 - **The Jira mirror after the redraw.** "Jira mirror" kept Jira to approved work, written
   only after merges and never read back. Review issues for open pull requests break both
-  rules. Open: how the mirror's contract is restated, whether review issues and mirrored
-  issues are one reconciliation or two, and whether Roles beyond the first one (UI/UX with
-  rendered screens, Tech Lead with code) get the same way in. It cannot be shaped before
-  "Gate with Jira approvals" and "Review issue in Jira".
+  rules. Open: how the mirror's contract is restated, and whether review issues and mirrored
+  issues are one reconciliation or two. Known: the glossary's Jira mirror stands, since the
+  mirror itself is still never a source of approval, and only the Functional Expert at
+  Planning gets a review issue in release 1 ("Gate with Jira approvals"). It cannot be shaped
+  before "Review issue in Jira".
 - **Model and effort per stage, and the usage budget.** Which model each agent uses and how
   many runs a full pass of the vertical slice costs against the subscription allowance. Lands
   in the `model` field of each agent definition ("Product configuration"), `sonnet` for all
