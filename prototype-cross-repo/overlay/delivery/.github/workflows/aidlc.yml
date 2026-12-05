@@ -1,0 +1,24 @@
+# PROTOTYPE stub for "Cross-repository gate loop": every stage runs in the home repository's
+# reusable workflow. Pushed by provisioning as part of the first commit.
+name: aidlc
+
+on:
+  workflow_dispatch:
+  pull_request_review:
+    types: [submitted]
+  pull_request:
+    types: [closed]
+  push:
+    branches: [main]
+    paths: [docs/repositories.yaml]
+
+permissions: {}
+
+jobs:
+  gate:
+    uses: aidlc-sandbox/aidlc/.github/workflows/proto-x-gate.yml@main
+    with:
+      role: delivery
+    permissions:
+      contents: read
+      pull-requests: read
