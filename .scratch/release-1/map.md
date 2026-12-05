@@ -126,12 +126,14 @@ input.
 - [Guardrails and audit](issues/16-guardrails-and-audit.md): guardrails limit what an agent can reach (no secret, read-only inputs, a check of the changed paths, the Gate), not what it can run; `dontAsk` with `tools` and `commands` as flags and a fixed denial of web, MCP and subagents; new `writes`, `timeout` and `max_turns` in agent definitions, and protected paths that include agent configuration; transcript as a 30-day artifact, the **Agent record** in the pull request; Actions retention 90 days because checks follow it; nothing for client banks (ADR-0012).
 - [Copilot adapter in release 1](issues/22-copilot-adapter-in-release-1.md): yes, as a generator of one committed `gh-aw` workflow per agent definition, with the prompt carrying the definition and `product/AGENTS.md`, no `.agent.md`, a drift check in CI, and only `opus` and `sonnet`; proven by compilation always and one gate loop on `engine: claude`, while the slice runs on the CLI adapter only; the move is a checklist of settings that touches no agent definition or skill (ADR-0013).
 
+- [When an agent cannot converge](issues/26-when-an-agent-cannot-converge.md): a Work item is stopped when its last job failed or its pull request had five Revisions (`revision_limit` in `product.yaml`, counted from the App's replies); it then gets a "Work item stopped" comment of the App with cause and ways on, and nobody else is told; a red draft waits for a review with no deadline; `timeout` and `max_turns` start at 30/100 for document agents and 60/200 for code agents.
+
 ## Not yet specified
 
 - **Reviewer experience.** What each role sees when a pull request arrives: summary, what to
   check, how to ask for changes so that the agent understands. It drives the first-pass
   approval rate, but it cannot be shaped before the artifact layout exists. Likely a
-  prototype. Known: the reviewer uses only ordinary GitHub reviews (ADR-0007). Every agent lists its marked assumptions under "Open questions" in the pull request body, and the reviewer answers them with review comments ("Methodology source for stage skills"). For UI/UX, "Design proposal form" puts rendered screens inline in `design.md`. Change requests are line comments on a state's row or image. Every pull request body and revision reply carries the Agent record (ADR-0012). On the `gh-aw` adapter the Agent record is shorter and links the run (ADR-0013). A red draft is revised by a "Request changes" review on the draft, and each revision's reply comment carries the product SHA it ran on ("Stage orchestration").
+  prototype. Known: the reviewer uses only ordinary GitHub reviews (ADR-0007). Every agent lists its marked assumptions under "Open questions" in the pull request body, and the reviewer answers them with review comments ("Methodology source for stage skills"). For UI/UX, "Design proposal form" puts rendered screens inline in `design.md`. Change requests are line comments on a state's row or image. Every pull request body and revision reply carries the Agent record (ADR-0012). A stopped Work item gets a "Work item stopped" comment of the App with its cause and the ways on ("When an agent cannot converge"). On the `gh-aw` adapter the Agent record is shorter and links the run (ADR-0013). A red draft is revised by a "Request changes" review on the draft, and each revision's reply comment carries the product SHA it ran on ("Stage orchestration").
   Since the redraw of 2026-12-05 some reviewers work in Jira. Their half is the ticket
   "Review issue in Jira"; this patch keeps the GitHub half, and what a GitHub reviewer sees
   of an approval given in Jira.
@@ -144,8 +146,9 @@ input.
 - **Model and effort per stage, and the usage budget.** Which model each agent uses and how
   many runs a full pass of the vertical slice costs against the subscription allowance. Lands
   in the `model` field of each agent definition ("Product configuration"), `sonnet` for all
-  until decided, and only `opus` or `sonnet` (ADR-0013). The same definitions now carry `timeout` and `max_turns`, with generous
-  starting values to tune here (ADR-0012). Floor measured by
+  until decided, and only `opus` or `sonnet` (ADR-0013). The same definitions now carry `timeout` and `max_turns`, starting at 30 minutes
+  and 100 turns for document agents and 60 and 200 for code agents, to tune here (ADR-0012,
+  "When an agent cannot converge"). Floor measured by
   the walking skeleton: a dummy Sonnet run is about 30 seconds and 120k to 170k mostly cached
   tokens; the limit was not reached in about 18 runs in two hours. On the slice at most three
   agents run at once, plus revisions, and nothing limits them globally ("Stage

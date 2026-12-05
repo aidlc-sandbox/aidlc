@@ -53,3 +53,13 @@ How a transition travels back and what is verified is for "Jira approval path an
   the fog.
 - Free gives 2 GB of file storage and 100 emails a day for the whole site
   (`docs/research/2026-11-29-sandbox-jira-free.md`).
+
+**2026-12-05, from "When an agent cannot converge".**
+
+- A Work item is stopped when its last job failed or its pull request reached the revision
+  limit (five). Waiting for a Role is not stopped.
+- On GitHub a stopped Work item with a pull request carries a "Work item stopped" comment of
+  the App, with the cause and the ways on; the limit reads as the App's revision replies equal
+  to `revision_limit`. A failed proposal is a claimed branch with no pull request.
+- Every way on is a GitHub gesture, so a Jira reviewer only needs to see that the Work item
+  stopped and why, not to act on it.

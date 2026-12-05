@@ -72,6 +72,7 @@ cuts made in the sandbox only (declared deviations of the synthetic Devkit) are 
 | Auto-merge | [Stage orchestration](issues/11-stage-orchestration.md) | A guard that accepts a merge made by the App and checks the approval instead of the actor. |
 | Migration of stubs | [Stage orchestration](issues/11-stage-orchestration.md) | A script that pushes them to `main` and updates the branches of open pull requests. |
 | Epics ordered by declared dependencies in Code | [Stage orchestration](issues/11-stage-orchestration.md) | A change inside "next work". |
+| A notice for a failed proposal beyond GitHub's own notification | [When an agent cannot converge](issues/26-when-an-agent-cannot-converge.md) | The `notify` job opens an issue in the repository when the job has no pull request. |
 
 ## Jira mirror
 

@@ -130,7 +130,9 @@ _Avoid_: selection, slice (the **Vertical slice** is what release 1 carries)
 **Work item**:
 What one pull request carries: the **Artifacts** of one **Stage** for one subject, which is
 the **Run**, an epic, or a story on one **Target**. An **Agent** proposes it once and revises
-it as often as its **Gate** asks; it is done when the pull request is merged.
+it as often as its **Gate** asks; it is done when the pull request is merged. It is stopped
+when its Agent will not be started again until a person acts outside the review: its last job
+failed, or its **Revisions** reached their limit. Waiting for a **Role** is not stopped.
 _Avoid_: task (a **Task** is part of a story), ticket, job, proposal (a design proposal is an
 **Artifact**)
 
