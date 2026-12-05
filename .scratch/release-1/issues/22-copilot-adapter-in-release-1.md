@@ -73,3 +73,16 @@ The Copilot cloud agent stays out of the design for the reasons in ADR-0006.
   (amended ADR-0006).
 - The runtime and its pinned version are keys of the environment file selected by
   `AIDLC_ENVIRONMENT`; `corporate.yaml` exists with unknown values set to `null`.
+
+**2026-12-05, from "Cross-repository gate loop".**
+
+- A `gh-aw` workflow runs as a `workflow_call` callee of a stub in another repository only
+  when compiled with `inlined-imports: true`. By default its activation skips the `.github`
+  checkout across repositories and fails to find the prompt.
+- Its agent then works in the caller's checkout and loads the caller's root `CLAUDE.md`, not
+  the home repository's. With runs in delivery and target repositories that carry no agent
+  files, the dev-tooling conflict with ADR-0006 found by "gh-aw spike" is gone.
+- The stub must pass `secrets: inherit` and grant the compiled jobs' permissions, write
+  included. A run cost 5.6 minutes and about 13.7 AIC, in line with "gh-aw spike".
+- `ANTHROPIC_API_KEY` is now also a secret of the home repository's `provisioning` environment,
+  which writes it to every new repository's `agent` environment.

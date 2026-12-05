@@ -207,7 +207,8 @@ rulesets only there)
   holds the provisioning App's key together with the Claude token and the agent App's key. From
   there they are written to the `agent` environment of each new repository.
 - **The provisioning App** is separate from `aidlc-sandbox-agent` and has "Repository
-  creation", Administration, Environments and Workflows write, and Members read.
+  creation", Administration, Contents, Environments and Workflows write, and Members read.
+  Contents was added by "Cross-repository gate loop": pushing the first commit needs it.
 - **Installations.** Both Apps are installed on all repositories of the organization, which
   exists only for the sandbox. GitHub gives a new repository only to the App that created it,
   and one App cannot add a repository to another App's installation.

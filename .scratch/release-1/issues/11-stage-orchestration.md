@@ -121,3 +121,16 @@ from exhausting the subscription allowance.
 - The product never polls (standing preference added to the map's Notes). No scheduled
   reconciliation: recovery after a failed or limit-stopped run is the next event or a manual
   re-run.
+
+**2026-12-05, from "Cross-repository gate loop".**
+
+- The gate loop runs across repositories: stubs in the delivery and target repositories call
+  reusable workflows of the home repository at `@main` with `secrets: inherit`, and the
+  developer stays `github.actor` on dispatches, reviews and merges.
+- A run in the delivery repository can open a pull request in a target repository, and a merge
+  in a target finds its delivery repository through an input of its stub.
+- A merge that changes the manifest reaches provisioning as a `repository_dispatch` whose actor
+  is the agent App. Nothing yet starts the Code stage when provisioning finishes: in the spike
+  the target already existed.
+- The callee reads prompts at `job.workflow_sha`; a pull request opened before a product change
+  runs the new product.

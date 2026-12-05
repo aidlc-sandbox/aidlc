@@ -69,3 +69,13 @@ per client bank needs anything in release 1 or is only a portability note.
   `main`. No agent job uses it, and it is never copied to delivery or target repositories.
 - The mirror trusts no dispatch payload: it checks that the named repository is a delivery
   repository of the organization and reads everything again from `main`.
+
+**2026-12-05, from "Cross-repository gate loop".**
+
+- The home repository's `provisioning` environment holds every key at once: the provisioning
+  App's, the agent App's, the Claude token and the API key. It admits only `main`, and no agent
+  job uses it.
+- Stubs pass `secrets: inherit`. A `gh-aw` stub must also grant contents, issues and
+  pull-requests write to the caller's `GITHUB_TOKEN`, because a caller caps its callee's token.
+- Provisioning mints a token per call with only the permissions that call needs. The
+  provisioning App needs no Secrets permission.

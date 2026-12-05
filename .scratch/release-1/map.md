@@ -73,6 +73,9 @@ input.
 - The `agent` environment admits `main` and `refs/pull/*/merge`, so reviews and merges start
   agents natively. Every delivery and target repository gets the same environment. Agents run through the pinned Claude Code CLI (`claude -p`), not
   `claude-code-action`, and the adapter follows `gh-aw`'s shape (ADR-0007).
+- A stub calls the home repository's reusable workflow at `@main` with `secrets: inherit`;
+  without it the callee gets the caller's `agent` environment with empty secrets. Both Apps are
+  installed on all repositories of `aidlc-sandbox` (ADR-0008).
 
 ## Decisions so far
 
@@ -98,6 +101,7 @@ input.
 - [Code stage quality bar](issues/14-code-stage-quality-bar.md): the Standards are the bar. Their checks live in the Devkit templates, and the product's CI overlay adds contract match, a test per covered rule and example, no catalog call outside `reuses`, and kustomize/kubeconform validation. The sandbox cuts static analysis, vulnerability scanning, the image build and changed-code coverage (80 % on the whole module instead). The adapter opens code pull requests as drafts and marks them ready when the checks are green. No end-to-end tests are written: the frontend meets the microservice only through the contract.
 - [Jira mirror](issues/15-jira-mirror.md): a full-state reconciliation in the home repository's `jira` environment, started only by dispatches on a push to `main` of the delivery repository and on a merged code pull request; epics, stories and tasks become Epic, Story and Sub-task, found by the label `aidlc-<id>`; remote links to artifacts, gate and code pull requests; only moves to Done, never deletes; no notification on failure in release 1; no GitHub for Atlassian.
 - [Design proposal form](issues/19-design-proposal-form.md): `design.md` per epic (screens with component tree, states, interactions by contract operation) plus one static HTML mock per screen in `ds-` tags, drawn by a static kit shipped with the design system; the adapter renders every state to PNG with headless Chrome after the agent, so UI/UX reviews images inline and sees image diffs on revisions; `code-app` reads the Markdown and the mocks; no preview deployment, one theme and one width.
+- [Cross-repository gate loop](issues/25-cross-repository-gate-loop.md): the ADR-0008 loop works across repositories on the CLI adapter and on `gh-aw`, provisioning included; stubs must pass `secrets: inherit` (otherwise the `agent` environment resolves with empty secrets), a `gh-aw` callee needs `inlined-imports: true` and loads the caller's `CLAUDE.md`, the provisioning App needs Contents too and no Secrets, and only "All repositories" lets the agent App reach new repositories (ADR-0008 amended).
 
 ## Not yet specified
 

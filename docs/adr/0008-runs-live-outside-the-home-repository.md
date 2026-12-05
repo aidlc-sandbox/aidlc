@@ -9,9 +9,11 @@ repositories of its own:
 - a **target repository** per microservice or frontend application holds that target's code.
 
 Every stage is started by a stub workflow in the repository that holds the pull request, which
-calls a reusable workflow of the home repository. Reviews and merges fire events only where the
-pull request is. The stub keeps the human as `github.actor` and the gate loop native, without
-copying the workflow logic into every repository ("Home repository and target repositories").
+calls a reusable workflow of the home repository at `@main` and passes `secrets: inherit`.
+Reviews and merges fire events only where the pull request is. The stub keeps the human as
+`github.actor` and the gate loop native, without copying the workflow logic into every
+repository ("Home repository and target repositories", verified by "Cross-repository gate
+loop").
 
 Target repositories are proposed like any other artifact. In the Architecture pull request a
 repository manifest names each new target, its kind and the devkit scaffolder to create it
@@ -43,8 +45,9 @@ home repository.
   secrets, so every delivery repository would hold the provisioning App's key, the Claude token
   and the agent App's key. Rejected for a workflow that runs only in the home repository.
 - **Whole workflows copied into each repository.** They also keep the human as actor, but every
-  product change must then be pushed to every repository. Kept as the fallback if `gh-aw` does
-  not work as a reusable workflow across repositories.
+  product change must then be pushed to every repository. It was the fallback in case `gh-aw`
+  did not work as a reusable workflow across repositories. It does, compiled with
+  `inlined-imports: true`, so the fallback is not needed.
 
 ## Consequences
 
@@ -68,9 +71,24 @@ home repository.
   the delivery repository's protected `main`, and only creates.
 - Both Apps are installed on all repositories of the organization. GitHub gives a new
   repository only to the App that created it.
-- Three mechanics are inferred from documentation and not yet run: the environment a reusable
-  workflow resolves, installations covering new repositories, and where a `gh-aw` callee loads
-  its prompts. "Cross-repository gate loop" verifies them.
+- The callee runs in the caller's `agent` environment. Its secrets arrive only through
+  `secrets: inherit`: without it the environment resolves with empty secrets. No repository or
+  organization secret exists, so `inherit` passes nothing else.
+- The callee reads its own prompts at `job.workflow_sha`, the home repository's commit it runs
+  from. A pull request opened before a product change runs the new product, because the stub's
+  `@main` is resolved on every run.
+- A `gh-aw` callee must be compiled with `inlined-imports: true`. By default it skips its
+  `.github` checkout across repositories and fails to find its prompt. Its agent works in the
+  caller's checkout and loads the caller's agent files, so delivery and target repositories
+  carry no `CLAUDE.md`, `AGENTS.md`, `.claude/` or `.agents/`. A `gh-aw` stub grants the union
+  of the compiled jobs' permissions, write included, because a caller caps its callee's token.
+- The provisioning App has Repository creation, Administration, Contents, Workflows and
+  Environments write, and Members read. Team access needs Administration and Members together.
+  Creating an environment needs Administration. Environment secrets need Environments, never
+  Secrets.
+- No App can add a repository to another App's installation, so "All repositories" is the only
+  way for the agent App to reach the repositories provisioning creates. Installed that way, it
+  reaches a new repository within seconds.
 - On GitHub Free there are no organization rulesets, so provisioning applies rulesets, team
   access, environments and secrets to every new repository through the API.
 - Traceability spans repositories:
