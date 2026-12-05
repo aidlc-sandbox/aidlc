@@ -1,0 +1,60 @@
+# Jira approval path and trust
+
+Map: [Release 1 map](../map.md)
+Type: grilling
+Status: open
+Blocked by: 31, 32
+
+## Question
+
+How does a transition in Jira become a Gate result on the pull request, and what is trusted
+along the way?
+
+"Gate with Jira approvals" says what stands for the approval, "Review issue in Jira" what the
+reviewer does, and "Jira approval walking skeleton" what really happens in the sandbox. This
+ticket settles the path between the two systems as the product will build it. Decide:
+
+- **Transport.** The rule or rules in Jira, and how they are set up in a new environment: by
+  hand from a checklist, or from a file.
+- **The GitHub credential held in Jira.** Its kind, its permissions, which repository it can
+  reach, when it expires and how it is rotated.
+- **Where the event lands.** Which workflow receives it and in which environment. The Jira
+  token lives only in the home repository's `jira` environment today.
+- **What the receiving job verifies before it records anything.** It trusts no payload, as
+  provisioning and the Jira mirror do, and reads the issue and its changelog again. Decide how
+  it checks:
+  - that the person who made the transition holds the Role, and where the mapping from a
+    Jira account to a Role lives (an environment file, a Jira group);
+  - that the issue belongs to an open pull request of a Run;
+  - that the approval is for the pull request's current head commit.
+- **Order and repetition.** A dispatch delivered twice, two transitions close together, a
+  transition made while the Agent is revising.
+- **The rejection's comment as input to an Agent.** It is text written outside GitHub that
+  reaches a prompt. Today the workflow collects only the comments of collaborators, behind a
+  login guard (ADR-0007).
+- **What the actor guard does with these runs,** whose actor is the owner of the credential
+  held in Jira and not the reviewer.
+- **Failure.** The web request fails, GitHub is unreachable, or the month's Automation
+  allowance is used up. With no polling, which event or manual gesture recovers, and how the
+  reviewer in Jira learns that their transition had no effect.
+- **Writes to Jira before approval.** Whether creating and updating review issues for open
+  pull requests stays in the `jira` environment of the home repository, and which dispatches
+  start it.
+- **What is cut for speed,** with a line in the [register of cuts](../cuts.md).
+
+The **Portability** line covers the company's Jira: a service account, the Automation
+allowance of its plan, any limit on outgoing web requests, and how a Jira account is matched
+to a Role when people sign in through the company's identity provider.
+
+## Comments
+
+**2026-12-05, from the scope redraw.**
+
+- Every repository's `agent` environment admits `main` and `refs/pull/*/merge`; the `jira`
+  and `provisioning` environments of the home repository admit only `main` and run no agent.
+- A run started by `repository_dispatch` has the credential's owner as actor, so GitHub
+  emails nobody about its failure ("Jira mirror").
+- Concurrency groups do not span repositories, and the workflow keeps no state (ADR-0011):
+  whatever must be remembered about an approval has to be readable from GitHub or from Jira.
+- "Guardrails and audit" owns the limits on agents and the record of their work. The new way
+  in from Jira is decided here and noted there.

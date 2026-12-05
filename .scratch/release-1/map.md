@@ -9,7 +9,9 @@ Northwind AI-SDLC release 1. Release 1 is the product running one vertical slice
 end to end in the sandbox: the synthetic functional spec of one bounded context, then the plan
 and epics, architecture decisions and contracts, stories and tasks, a design proposal, and one
 microservice and one frontend application whose code pull requests are approved, with the
-traceability chain complete and the five success criteria measurable.
+traceability chain complete and the five success criteria measurable. At least one gate of the
+slice is passed from Jira: a reviewer with no GitHub account sees the pull request there and
+approves or rejects it with a comment by transitioning the issue.
 
 ## Notes
 
@@ -56,6 +58,10 @@ input.
   on 2026-11-29 to avoid a separate later effort for the frontend.
 - Frontend targets are Angular 19, with Node.js as toolchain only. The rest of the frontend
   stack comes from the synthetic frontend standards and devkit.
+- Approvals from Jira are in release 1. The developer redrew the scope on 2026-12-05, after
+  "Jira mirror" had ruled them out: a non-technical reviewer, such as the functional expert,
+  approves or rejects from Jira with no GitHub account. ADR-0001 and the glossary's Gate and
+  Jira mirror stand as written until "Gate with Jira approvals" changes them.
 
 **Facts every session should know**
 
@@ -118,6 +124,15 @@ input.
   check, how to ask for changes so that the agent understands. It drives the first-pass
   approval rate, but it cannot be shaped before the artifact layout exists. Likely a
   prototype. Known: the reviewer uses only ordinary GitHub reviews (ADR-0007). Every agent lists its marked assumptions under "Open questions" in the pull request body, and the reviewer answers them with review comments ("Methodology source for stage skills"). For UI/UX, "Design proposal form" puts rendered screens inline in `design.md`. Change requests are line comments on a state's row or image. A red draft is revised by a "Request changes" review on the draft, and each revision's reply comment carries the product SHA it ran on ("Stage orchestration").
+  Since the redraw of 2026-12-05 some reviewers work in Jira. Their half is the ticket
+  "Review issue in Jira"; this patch keeps the GitHub half, and what a GitHub reviewer sees
+  of an approval given in Jira.
+- **The Jira mirror after the redraw.** "Jira mirror" kept Jira to approved work, written
+  only after merges and never read back. Review issues for open pull requests break both
+  rules. Open: how the mirror's contract is restated, whether review issues and mirrored
+  issues are one reconciliation or two, and whether Roles beyond the first one (UI/UX with
+  rendered screens, Tech Lead with code) get the same way in. It cannot be shaped before
+  "Gate with Jira approvals" and "Review issue in Jira".
 - **Model and effort per stage, and the usage budget.** Which model each agent uses and how
   many runs a full pass of the vertical slice costs against the subscription allowance. Lands
   in the `model` field of each agent definition ("Product configuration"), `sonnet` for all
@@ -165,9 +180,5 @@ input.
 - **Integration between runs**: another bounded context building against an approved contract,
   and a finished microservice entering the catalog with its capabilities and integration
   specification. Release 1 has one run.
-- **Approvals from Jira status changes**: non-technical roles approving by moving a Jira
-  issue would redraw the Gate of ADR-0001, replacing the code-owner review with a status check.
-  Transport would be Jira Automation to `repository_dispatch`. See
-  [Jira mirror](issues/15-jira-mirror.md).
 - **Extending a catalog microservice owned elsewhere**: an architecture decision may choose it,
   but its code is outside the repository.

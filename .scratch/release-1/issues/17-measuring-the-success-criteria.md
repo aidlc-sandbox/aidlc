@@ -3,7 +3,7 @@
 Map: [Release 1 map](../map.md)
 Type: grilling
 Status: open
-Blocked by: 09, 11, 14
+Blocked by: 09, 11, 14, 30
 
 ## Question
 
@@ -94,3 +94,12 @@ no improvement loop: the evaluation stage is out of scope.
   a final report needs its own trigger or is computed on demand.
 - The product SHA is in the footer of every pull request body and in the reply comment of
   every revision.
+
+**2026-12-05, from the scope redraw.**
+
+- Approvals from Jira are now in release 1, so "Jira is not a source for any criterion" may
+  no longer hold. An approval or a rejection can be given in Jira, and the wait for a Jira
+  reviewer is part of the lead time. Whether every measure can still be read from GitHub
+  depends on where "Gate with Jira approvals" puts the evidence of a Gate, and on whether a
+  rejection from Jira reaches the pull request as a "Request changes" review. This ticket
+  waits on it.

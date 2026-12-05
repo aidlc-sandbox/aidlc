@@ -93,3 +93,11 @@ per client bank needs anything in release 1 or is only a portability note.
   `$RUNNER_TEMP`, outside the working tree.
 - The start-run workflow runs the Planning agent in the home repository's `agent` environment,
   with the delivery repository as working tree.
+
+**2026-12-05, from the scope redraw.**
+
+- Approvals from Jira are now in release 1. They open a way in that does not start from a
+  GitHub collaborator: a transition by a Jira account can release a Gate, and the comment of
+  a rejection can reach an Agent's prompt. A GitHub credential also has to live in Jira.
+  "Jira approval path and trust" decides the checks on that path; this ticket does not wait
+  on it, and should say only how its own answer leaves room for them.

@@ -32,3 +32,10 @@ told beyond GitHub's own notification to the person who caused the event.
 - The number of revisions of a work item can be read from the state: the agent's commits on
   the branch, or its reply comments. No counter needs to be stored (ADR-0011).
 - What a run stopped by the usage limit looks like is still unseen.
+
+**2026-12-05, from the scope redraw.**
+
+- Approvals from Jira are now in release 1, so a Role that owns a stopped Work item may have
+  no GitHub account and gets no GitHub notification at all. What such a reviewer sees is for
+  "Review issue in Jira"; decide here only what a stopped Work item is, so that it can be
+  shown there.

@@ -78,4 +78,3 @@ cuts made in the sandbox only (declared deviations of the synthetic Devkit) are 
 | Moving issues to In Progress | [Jira mirror](issues/15-jira-mirror.md) | A dispatch to the mirror when a pull request opens. |
 | A notification when the mirror fails | [Jira mirror](issues/15-jira-mirror.md) | A step on failure that tells a named person or channel. |
 | GitHub for Atlassian (live development status on issues) | [Jira mirror](issues/15-jira-mirror.md) | Install the app and put the Jira key in code pull request titles. |
-| Approvals from Jira status changes | [Release 1 map](map.md#out-of-scope) | Out of scope: it would redraw the Gate of ADR-0001. |

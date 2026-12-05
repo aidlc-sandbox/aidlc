@@ -180,6 +180,10 @@ No app is known that turns a Jira transition into a pull request approval (unver
 be a research ticket of that later effort). GitHub for Atlassian works only from GitHub to
 Jira.
 
+**Redrawn on 2026-12-05.** The developer brought approvals from Jira into release 1 after this
+answer. The work starts at [Gate with Jira approvals](30-gate-with-jira-approvals.md); until
+it is resolved, the rest of this answer stands.
+
 **Portability**
 
 - **Credentials.** The company's Jira takes a service account's scoped token or OAuth client
