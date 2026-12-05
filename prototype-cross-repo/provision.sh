@@ -92,7 +92,7 @@ created_at=$(date +%s)
 work="$TMP/first-commit"; mkdir -p "$work"
 cp -R "$HERE/overlay/$KIND/." "$work/"
 find "$work" -type f -exec sed -i "s#__DELIVERY__#$DELIVERY#g; s#__REPO__#$ORG/$NAME#g" {} +
-bot_id=$(curl -sS "https://api.github.com/users/${PROV_SLUG}%5Bbot%5D" | jq -r .id)
+bot_id=$(gh api "users/${PROV_SLUG}%5Bbot%5D" --jq .id)
 git -C "$work" init -q -b main
 git -C "$work" add -A
 git -C "$work" -c user.name="${PROV_SLUG}[bot]" -c user.email="${bot_id}+${PROV_SLUG}[bot]@users.noreply.github.com" \

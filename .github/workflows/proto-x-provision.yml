@@ -53,6 +53,8 @@ jobs:
       - name: Provision
         env:
           ORG: ${{ github.repository_owner }}
+          # Unauthenticated API calls from hosted runners hit the shared per-IP limit (403).
+          GH_TOKEN: ${{ github.token }}
           PROV_CLIENT_ID: ${{ secrets.PROVISIONING_CLIENT_ID }}
           PROV_PRIVATE_KEY: ${{ secrets.PROVISIONING_PRIVATE_KEY }}
           AGENT_CLIENT_ID: ${{ secrets.AGENT_CLIENT_ID }}
@@ -73,11 +75,11 @@ jobs:
           fi
           # repository_dispatch: only the name is taken from the payload, and only a throwaway one.
           [[ "$PAYLOAD_DELIVERY" =~ ^$ORG/proto-x-[a-z0-9-]+$ ]] || { echo "::error::bad payload"; exit 1; }
-          manifest=$(curl -sSf "https://api.github.com/repos/$PAYLOAD_DELIVERY/contents/docs/repositories.yaml?ref=main" | jq -r .content | base64 -d)
+          manifest=$(gh api "repos/$PAYLOAD_DELIVERY/contents/docs/repositories.yaml?ref=main" --jq .content | base64 -d)
           echo "$manifest"
           for r in $(yq -r '.targets[].repository' <<<"$manifest"); do
             [[ "$r" =~ ^proto-x-[a-z0-9-]+$ ]] || { echo "::error::refusing $r"; exit 1; }
-            if [ "$(curl -s -o /dev/null -w '%{http_code}' "https://api.github.com/repos/$ORG/$r")" = 200 ]; then
+            if gh api "repos/$ORG/$r" --silent 2>/dev/null; then
               echo "| target \`$r\` | already exists, skipped (prototype only) | | | |" >> "$GITHUB_STEP_SUMMARY"
               continue
             fi
