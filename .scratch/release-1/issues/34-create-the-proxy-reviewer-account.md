@@ -50,6 +50,13 @@ public.
 - Superseded by [Jira approval path and trust](33-jira-approval-path-and-trust.md): the
   workflows read the token from the `gate` environment of the home repository (ADR-0015).
 
+**2026-12-07, from the developer.** The token was regenerated, because its value had not been
+kept. It now expires on 2027-12-07 (23:14 UTC), not on 2027-06-29. Repository access and
+permissions are unchanged, and the owner's approval still holds: a pull request call on
+`aidlc-sandbox/proto-r-delivery`, where `functional-expert` has write, was refused only for
+its content (422), while the same call on `aidlc` got 403, because the team has no write
+there. The value is in `.env`.
+
 ## Answer
 
 Done on 2026-12-05 by the developer, guided by a throwaway wizard; the agent ran the
