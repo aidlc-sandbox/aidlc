@@ -1,0 +1,182 @@
+# PROTOTYPE, throwaway: "Jira approval walking skeleton". Lives only in the scratch repository
+# proto-j-delivery; archived on the branch prototype/jira-approval-walking-skeleton of the home
+# repository. No agent runs: the Revision is a scripted stand-in.
+name: proto-j
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "decision (sent by the Jira rule), open (the App opens the pull request), touch (the App pushes a commit Jira is not told about)"
+        type: choice
+        options: [decision, open, touch]
+        default: decision
+      issue:
+        description: The Jira issue key (decision only)
+        type: string
+        default: ""
+      pr:
+        description: Pull request number (touch only)
+        type: string
+        default: ""
+  pull_request:
+    types: [opened, synchronize, closed]
+  pull_request_review:
+    types: [submitted]
+
+permissions: {}
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Show the contexts and admit known actors only
+        env:
+          EVENT: ${{ github.event_name }}
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          REF: ${{ github.ref }}
+          MODE: ${{ inputs.mode }}
+          ISSUE: ${{ inputs.issue }}
+          REVIEW_STATE: ${{ github.event.review.state }}
+          REVIEWER: ${{ github.event.review.user.login }}
+        run: |
+          {
+            echo "| Field | Value |"; echo "|---|---|"
+            for v in EVENT ACTOR TRIGGERING_ACTOR REF MODE ISSUE REVIEW_STATE REVIEWER; do echo "| $v | \`${!v}\` |"; done
+            echo "| started | \`$(date -u +%FT%T.%3NZ)\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          case "$ACTOR/$TRIGGERING_ACTOR" in
+            fabio-vitali/fabio-vitali|aidlc-proxy-reviewer/aidlc-proxy-reviewer|"aidlc-sandbox-agent[bot]/aidlc-sandbox-agent[bot]") ;;
+            *) echo "::error::actor $ACTOR / $TRIGGERING_ACTOR refused"; exit 1 ;;
+          esac
+
+  # ---- the App's side: open the pull request, push a commit, revise, start the next work ----
+  app:
+    needs: guard
+    if: >-
+      (github.event_name == 'workflow_dispatch' && contains(fromJSON('["open","touch"]'), inputs.mode)) ||
+      (github.event_name == 'pull_request_review' && github.event.review.state == 'changes_requested') ||
+      (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged)
+    runs-on: ubuntu-latest
+    environment: agent
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.ref || 'main' }}
+          persist-credentials: false
+          fetch-depth: 0
+      - id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Act as the App
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          EVENT: ${{ github.event_name }}
+          MODE: ${{ inputs.mode }}
+          TOUCH_PR: ${{ inputs.pr }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          REVIEW_BODY: ${{ github.event.review.body }}
+          REVIEWER: ${{ github.event.review.user.login }}
+        run: |
+          set -euo pipefail
+          git config user.name "aidlc-sandbox-agent[bot]"
+          git config user.email "363097376+aidlc-sandbox-agent[bot]@users.noreply.github.com"
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          f=docs/epics/DEP-E01.md
+          if [ "$EVENT" = pull_request ]; then
+            echo "Merged #$PR. The next work would start here, in the agent environment." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$EVENT" = workflow_dispatch ] && [ "$MODE" = open ]; then
+            b="aidlc/planning/proto-j-$GITHUB_RUN_ID"
+            git switch -c "$b"
+            printf '\n## Acceptance outline addition\n\n- Proposed by the dummy Planning agent in run %s.\n' "$GITHUB_RUN_ID" >> "$f"
+            git commit -am "Propose DEP-E01 for review"
+            git push "$remote" "HEAD:refs/heads/$b"
+            gh pr create --base main --head "$b" --title "Planning: DEP-E01 (prototype)" \
+              --body "PROTOTYPE pull request for \"Jira approval walking skeleton\". Owners of docs/epics/: Product Manager on GitHub, Functional Expert from Jira."
+            exit 0
+          fi
+          if [ "$EVENT" = workflow_dispatch ]; then
+            # touch: a commit pushed while Jira still shows the previous one.
+            ref=$(gh pr view "$TOUCH_PR" --json headRefName -q .headRefName)
+            git fetch origin "$ref" && git switch "$ref"
+            printf '\n<!-- touch %s -->\n' "$GITHUB_RUN_ID" >> "$f"
+            git commit -am "Touch without telling Jira [no-jira]"
+            git push "$remote" "HEAD:refs/heads/$ref"
+            exit 0
+          fi
+          # A "Request changes" review: the scripted stand-in for a Revision.
+          printf '\n## Revision for %s\n\n%s\n' "$REVIEWER" "$REVIEW_BODY" >> "$f"
+          git commit -am "Revision after the review of $REVIEWER" -m "$REVIEW_BODY"
+          git push "$remote" "HEAD:refs/heads/$HEAD_REF"
+          echo "Revision pushed to #$PR with the review body of $REVIEWER" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # ---- the Jira side: every write and the decision run in the jira environment ----
+  jira:
+    needs: guard
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.mode == 'decision') ||
+      (github.event_name == 'pull_request' && github.event.action == 'opened') ||
+      (github.event_name == 'pull_request' && github.event.action == 'synchronize') ||
+      (github.event_name == 'pull_request' && github.event.action == 'closed') ||
+      (github.event_name == 'pull_request_review' && github.event.review.user.login == 'fabio-vitali')
+    runs-on: ubuntu-latest
+    environment: jira
+    timeout-minutes: 5
+    concurrency:
+      group: proto-j-jira-${{ inputs.issue || github.event.pull_request.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: proto-j
+      - name: Run the Jira step
+        env:
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+          JIRA_CLOUD_ID: ${{ secrets.JIRA_CLOUD_ID }}
+          PROXY_REVIEWER_TOKEN: ${{ secrets.PROXY_REVIEWER_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          FE_ACCOUNT_ID: ${{ vars.FE_ACCOUNT_ID }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          EVENT: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
+          ISSUE_KEY: ${{ inputs.issue }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          MERGED: ${{ github.event.pull_request.merged }}
+          REVIEW_STATE: ${{ github.event.review.state }}
+          REVIEW_BODY: ${{ github.event.review.body }}
+          REVIEW_COMMIT: ${{ github.event.review.commit_id }}
+          REVIEWER: ${{ github.event.review.user.login }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          case "$EVENT/$ACTION" in
+            workflow_dispatch/*) cmd=decision ;;
+            pull_request/opened) cmd=open ;;
+            pull_request/synchronize)
+              msg=$(curl -fsS -H "Authorization: Bearer $GITHUB_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA" | jq -r .commit.message)
+              if [[ "$msg" == *"[no-jira]"* ]]; then echo "commit marked [no-jira]: Jira is not told" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+              cmd=sync ;;
+            pull_request/closed) cmd=close ;;
+            pull_request_review/*) cmd=review-comment ;;
+          esac
+          node proto-j/jira.mjs "$cmd"
