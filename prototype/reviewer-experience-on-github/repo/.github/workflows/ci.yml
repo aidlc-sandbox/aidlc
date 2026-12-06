@@ -1,0 +1,36 @@
+# PROTOTYPE, throwaway: stands in for the target's CI. The result is read from
+# service/.proto-ci-result so that a scripted Revision can turn it green.
+name: ci
+on:
+  pull_request:
+    paths: ["service/**"]
+permissions:
+  contents: read
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: mvn verify
+        run: |
+          if [ "$(cat service/.proto-ci-result)" = pass ]; then
+            echo "[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0"
+            echo "[INFO] JaCoCo line coverage 86.4 % (threshold 80 %)"
+            echo "[INFO] BUILD SUCCESS"; exit 0
+          fi
+          cat <<'OUT'
+          [INFO] Running com.northwind.depreciation.run.ReleaseRunTest
+          [ERROR] Tests run: 4, Failures: 2, Errors: 0, Skipped: 0
+          [ERROR] ReleaseRunTest.theSupervisorWhoPreparedTheRunCannotReleaseIt:18 expected: <Problem.FourEyes> but was: <Run[state=RELEASED]>
+          [ERROR] ReleaseRunTest.theSupervisorWhoSubmittedTheRunCannotReleaseIt:21 expected: <Problem.FourEyes> but was: <Run[state=RELEASED]>
+          [INFO] BUILD FAILURE
+          OUT
+          echo "::error file=service/src/main/java/com/northwind/depreciation/run/ReleaseRun.java,line=21::DEP-BR-003: the supervisor who prepared or submitted the run can release it"
+          exit 1
+  contract-match:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo "releaseRun matches depreciation-service.openapi.yaml"

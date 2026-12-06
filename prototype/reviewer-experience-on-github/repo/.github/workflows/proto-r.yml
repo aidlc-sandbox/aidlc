@@ -1,0 +1,125 @@
+# PROTOTYPE, throwaway: "Reviewer experience on GitHub". The App opens the sample pull
+# requests, pushes scripted Revisions and posts comments. No Agent runs; every text is
+# written by hand under proto-r/.
+name: proto-r
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "open (a sample pull request from proto-r/prs/N), revise (push proto-r/revisions/NAME to pull request N and reply), say (post proto-r/comments/NAME on pull request N)"
+        type: choice
+        options: [open, revise, say, body, request]
+      n:
+        description: "open: sample number; revise and say: pull request number"
+        type: string
+      name:
+        description: "revise and say: the revision or comment name"
+        type: string
+        default: ""
+
+permissions: {}
+
+jobs:
+  app:
+    if: github.actor == 'fabio-vitali' && github.triggering_actor == 'fabio-vitali'
+    runs-on: ubuntu-latest
+    environment: agent
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+      - name: Act as the App
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          TOKEN: ${{ steps.app-token.outputs.token }}
+          ACTION: ${{ inputs.action }}
+          N: ${{ inputs.n }}
+          NAME: ${{ inputs.name }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PRODUCT: 0657722a62713704e2774918d80438d62734fb47
+        run: |
+          set -euo pipefail
+          P="$RUNNER_TEMP/proto-r"; cp -R proto-r "$P"
+          git config user.name "aidlc-sandbox-agent[bot]"
+          git config user.email "363097376+aidlc-sandbox-agent[bot]@users.noreply.github.com"
+          git remote set-url origin "https://x-access-token:${TOKEN}@github.com/${REPO}.git"
+          export BASE=$(git rev-parse origin/main)
+
+          case "$ACTION" in
+          open)
+            # shellcheck disable=SC1090
+            . "$P/prs/$N.env"
+            export BRANCH
+            git switch -q -c "$BRANCH" origin/main
+            cp -R "$P/payloads/$PAYLOAD/." .
+            git add -A
+            git commit -q -m "$TITLE" -m "Work-item: $BRANCH" -m "Product: $PRODUCT"
+            git push -q origin "$BRANCH"
+            export HEAD=$(git rev-parse HEAD)
+            last=$(gh api "repos/$REPO/issues?state=all&per_page=1" --jq '.[0].number // 0')
+            export PR=$((last + 1))
+            python3 "$P/render.py" "$P/prs/$N.md" "$P/partials/agent-record-$PAYLOAD.md" > body.md
+            draft=(); [ "$DRAFT" = true ] && draft=(--draft)
+            url=$(gh pr create -R "$REPO" --head "$BRANCH" --base main --title "$TITLE" --body-file body.md "${draft[@]}")
+            if [ "${url##*/}" != "$PR" ]; then
+              export PR=${url##*/}
+              python3 "$P/render.py" "$P/prs/$N.md" "$P/partials/agent-record-$PAYLOAD.md" > body.md
+              gh pr edit "$PR" -R "$REPO" --body-file body.md
+            fi
+            echo "Opened $url" >> "$GITHUB_STEP_SUMMARY"
+            ;;
+          revise)
+            export PR=$N
+            export BRANCH=$(gh pr view "$PR" -R "$REPO" --json headRefName --jq .headRefName)
+            D="$P/revisions/$NAME"
+            git switch -q -c "$BRANCH" "origin/$BRANCH"
+            cp -R "$D/files/." .
+            git add -A
+            git commit -q -m "$(head -1 "$D/commit.txt")" -m "Work-item: $BRANCH" -m "Product: $PRODUCT"
+            git push -q origin "$BRANCH"
+            export HEAD=$(git rev-parse HEAD)
+            python3 "$P/render.py" "$D/reply.md" > reply.md
+            gh pr comment "$PR" -R "$REPO" --body-file reply.md
+            if [ -f "$D/body.md" ]; then
+              python3 "$P/render.py" "$D/body.md" "$D/agent-record.md" > body.md
+              gh pr edit "$PR" -R "$REPO" --body-file body.md
+            fi
+            if [ -f "$D/ready" ]; then gh pr ready "$PR" -R "$REPO"; fi
+            ;;
+          say)
+            export PR=$N
+            export BRANCH=$(gh pr view "$PR" -R "$REPO" --json headRefName --jq .headRefName)
+            export HEAD=$(gh pr view "$PR" -R "$REPO" --json headRefOid --jq .headRefOid)
+            python3 "$P/render.py" "$P/comments/$NAME.md" > comment.md
+            gh pr comment "$PR" -R "$REPO" --body-file comment.md
+            ;;
+          body)
+            # rewrite the body of pull request N from sample NAME
+            export PR=$N
+            export BRANCH=$(gh pr view "$PR" -R "$REPO" --json headRefName --jq .headRefName)
+            export HEAD=$(gh pr view "$PR" -R "$REPO" --json headRefOid --jq .headRefOid)
+            . "$P/prs/$NAME.env"
+            python3 "$P/render.py" "$P/prs/$NAME.md" "$P/partials/agent-record-$PAYLOAD.md" > body.md
+            gh pr edit "$PR" -R "$REPO" --body-file body.md
+            ;;
+          request)
+            # the App asks team NAME to review pull request N (a draft included)
+            gh api -X POST "repos//pulls//requested_reviewers" -f "team_reviewers[]=" --jq '[.requested_teams[].slug]'
+            ;;
+          esac

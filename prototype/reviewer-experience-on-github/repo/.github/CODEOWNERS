@@ -1,0 +1,5 @@
+# PROTOTYPE: what the approval matrix would generate for this scratch repository.
+/docs/plan.md     @aidlc-sandbox/product-manager @aidlc-sandbox/functional-expert
+/docs/epics/      @aidlc-sandbox/product-manager @aidlc-sandbox/functional-expert
+/docs/designs/    @aidlc-sandbox/ui-ux
+/service/         @aidlc-sandbox/tech-lead
