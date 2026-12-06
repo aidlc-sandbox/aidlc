@@ -97,6 +97,13 @@ cuts made in the sandbox only (declared deviations of the synthetic Devkit) are 
 | A change of mind after Approve in Jira | [Review issue in Jira](issues/32-review-issue-in-jira.md) | A transition from Approved to Changes requested for the holder's group. |
 | A status for a stopped Work item in Jira | [Review issue in Jira](issues/32-review-issue-in-jira.md) | A status "Stopped" and the product's transitions into and out of it. |
 | Links from the mirror's Epic issues to the Review issue | [Review issue in Jira](issues/32-review-issue-in-jira.md) | One more remote or issue link in the mirror's reconciliation. |
+| A dedicated repository for the workflow that receives the call from Jira | [Jira approval path and trust](issues/33-jira-approval-path-and-trust.md) | A repository that holds only a stub calling `review`, with the `gate` and `jira` secrets in its own environments, and the rule's token scoped to it. Until then the token can also cancel and delete runs and disable workflows in the home repository. |
+| Reading the Jira group as a second check of who holds a Role | [Jira approval path and trust](issues/33-jira-approval-path-and-trust.md) | A Jira token with `read:group:jira` and `read:user:jira`, and one more check in `record`. The list in the environment file stays. |
+| The Automation rule imported from a file | [Jira approval path and trust](issues/33-jira-approval-path-and-trust.md) | Keep the rule's exported JSON in the product and import it with Administer Jira; the token is still typed in by hand. |
+| Images and attachments of a holder's comments | [Jira approval path and trust](issues/33-jira-approval-path-and-trust.md) | Upload them where the pull request can show them and link them from the review's body. |
+| Comments in Jira that belong to no Jira decision, and other people's comments | [Jira approval path and trust](issues/33-jira-approval-path-and-trust.md) | A second rule on "commented" (2 more steps each) and a pull request comment by the Proxy reviewer. |
+| A notification built by the product when the path from Jira fails, and a count of Automation steps | [Jira approval path and trust](issues/33-jira-approval-path-and-trust.md) | A step on failure that tells a named person or channel, and a read of the usage in the `review` job. |
+| Closing the window between the last check and the Proxy reviewer's review | [Jira approval path and trust](issues/33-jira-approval-path-and-trust.md) | Test whether an approval for a superseded commit counts and whether the Proxy reviewer can dismiss its own review; then let the reconciliation dismiss a review whose commit is not the head. |
 
 ## Success criteria
 

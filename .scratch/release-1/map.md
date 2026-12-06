@@ -113,6 +113,16 @@ input.
 - A Jira Automation rule's "Send web request" fails silently for the reviewer: only its audit
   log shows the error, and it never retries. Each rule run costs 2 steps of the 150 a month on
   Free. The scoped Jira token cannot read group membership.
+- A concurrency group keeps one pending run, which a newer one replaces. Since 2026-05-07
+  `queue: max` keeps up to 100 in order.
+- Actions write on a fine-grained token also cancels and deletes runs, deletes logs and
+  artifacts and disables workflows. A dispatch needs its owner to have write on the
+  repository.
+- Every Jira user can edit every `AIDLC` issue, labels, description and attachments included,
+  so whatever a job reads from an issue is checked against the changelog's authors (ADR-0015).
+- The home repository has three environments that run no agent: `jira`, `provisioning` and
+  `gate`, which holds the Proxy reviewer's token. The workflow `review` writes Review issues
+  and records Jira decisions; the Jira mirror never reads Jira back.
 - `gh-aw` lets the agent name the pull request's branch. `preserve-branch-name: true` drops the
   random suffix and `allowed-branches` refuses names outside a pattern.
 
@@ -155,54 +165,11 @@ input.
 - [Create the Proxy reviewer account](issues/34-create-the-proxy-reviewer-account.md): `aidlc-proxy-reviewer`, a Free machine account with 2FA, is a `member` of `aidlc-sandbox` and the only member of the closed team `functional-expert`, which has no repository access yet; its fine-grained token (all repositories, Pull requests write, expires 2027-06-29) needed the owner's approval and sits only in the developer's password manager; the code-owner check is left to "Jira approval walking skeleton".
 - [Jira approval walking skeleton](issues/31-jira-approval-walking-skeleton.md): an approval and a rejection given in Jira reached the pull request as reviews of the Proxy reviewer in 16 to 20 s, through one Automation rule (2 steps a decision) and a job that rereads the changelog; the approval satisfied `functional-expert` where the developer's alone did not, a rejection started a Revision that carried the comment, both lapsed on push, a decision on a superseded commit recorded nothing, and the merge started the next work; a failed web request shows only in the rule's audit log, and a manual dispatch recovers it; the scoped Jira token cannot read groups.
 
+- [Jira approval path and trust](issues/33-jira-approval-path-and-trust.md): a transition only wakes a workflow `review` in the home repository, one reconciliation per pull request that records a valid Jira decision and then brings the Review issue in line; the rule's token is the machine account's, with Actions write on the home repository only, and the Proxy reviewer's token lives alone in a new `gate` environment; who holds a Role in Jira is a list of account ids in the environment file, checked together with the Jira group; eight checks, among them that the product's account wrote what the holder saw; the holder gets a confirmation comment, and its absence is the only sign of a failed path (ADR-0015).
+
 ## Not yet specified
 
-- **Reviewer experience.** What each role sees when a pull request arrives: summary, what to
-  check, how to ask for changes so that the agent understands. It drives the first-pass
-  approval rate, but it cannot be shaped before the artifact layout exists. Likely a
-  prototype. Known: the reviewer uses only ordinary GitHub reviews (ADR-0007). Every agent lists its marked assumptions under "Open questions" in the pull request body, and the reviewer answers them with review comments ("Methodology source for stage skills"). For UI/UX, "Design proposal form" puts rendered screens inline in `design.md`. Change requests are line comments on a state's row or image. Every pull request body and revision reply carries the Agent record (ADR-0012). A stopped Work item gets a "Work item stopped" comment of the App with its cause and the ways on ("When an agent cannot converge"). On the `gh-aw` adapter the Agent record is shorter and links the run (ADR-0013). A red draft is revised by a "Request changes" review on the draft, and each revision's reply comment carries the product SHA it ran on ("Stage orchestration").
-  Since the redraw of 2026-12-05 some reviewers work in Jira. Their half is settled by
-  "Review issue in Jira"; this patch keeps the GitHub half. A GitHub reviewer sees a decision
-  given in Jira as the Proxy reviewer's review, whose body names who decided, on which issue
-  and for which commit ("Gate with Jira approvals").
-- **The Jira mirror after the redraw.** "Jira mirror" kept Jira to approved work, written
-  only after merges and never read back. Review issues for open pull requests break both
-  rules. Open: how the mirror's contract is restated, and whether review issues and mirrored
-  issues are one reconciliation or two. Known: the glossary's Jira mirror stands, since the
-  mirror itself is still never a source of approval, and only the Functional Expert at
-  Planning gets a review issue in release 1 ("Gate with Jira approvals"). It cannot be shaped
-  before "Review issue in Jira".
-- **Model and effort per stage, and the usage budget.** Which model each agent uses and how
-  many runs a full pass of the vertical slice costs against the subscription allowance. Lands
-  in the `model` field of each agent definition ("Product configuration"), `sonnet` for all
-  until decided, and only `opus` or `sonnet` (ADR-0013). The same definitions now carry `timeout` and `max_turns`, starting at 30 minutes
-  and 100 turns for document agents and 60 and 200 for code agents, to tune here (ADR-0012,
-  "When an agent cannot converge"). The run report sums the Agent records per Stage
-  ("Measuring the success criteria"). Floor measured by
-  the walking skeleton: a dummy Sonnet run is about 30 seconds and 120k to 170k mostly cached
-  tokens; the limit was not reached in about 18 runs in two hours. On the slice at most three
-  agents run at once, plus revisions, and nothing limits them globally ("Stage
-  orchestration").
-- **Consistency across artifacts.** What happens when a later artifact contradicts an approved
-  earlier one, or when the functional spec changes after artifacts exist. Settled so far: a
-  stage that finds a gap upstream reports it and never fixes it in place. Open: who is told,
-  how the earlier gate is passed again and what waits meanwhile. Contracts sharpen this,
-  because they are frozen before stories exist. Possibly beyond release 1. Known: the
-  specification index records the specification's version and hash, and a check fails when
-  the specification changes without it. Two kinds of gap report now exist: a gap in the
-  specification, and a Code stage that needs a catalog entry outside the approved `reuses`.
-  "Next work" has no rule for a second work item on the same subject, which passing a gate
-  again needs, and a target added after its stories exist needs the event after provisioning
-  that "Stage orchestration" cut.
-- **How the product itself is tested.** What "tested" means for workflows, skills and prompts,
-  as opposed to the generated microservice. A first handle exists: the five planted cases of
-  the synthetic inputs, each with a known right outcome (key in "Write the synthetic inputs").
-  Cases 1 and 2 can be read by a script from the catalog consultation, and case 4 from the
-  `covers` of the stories. Case 4 also fails the rule and example test check on the code pull request when
-  `EX-14` has no test ("Code stage quality bar"). "Next work" is a function of a snapshot of
-  the repositories, so it can be tested without GitHub (ADR-0011). The run report already
-  shows cases 1, 2 and 4 by script and lists the others for a check by hand ("Measuring the
-  success criteria").
+Nothing. On 2026-12-06 the last four patches became tickets.
 
 ## Out of scope
 

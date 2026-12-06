@@ -63,5 +63,4 @@ a Gate is recorded and enforced.
 - Every Revision asks every owner again, the holder in Jira included, whoever asked for the
   change.
 - The workflow that receives a decision from Jira holds a credential that can approve as a
-  Role. What it verifies before it uses it is the whole trust of this path ("Jira approval
-  path and trust").
+  Role. What it verifies before it uses it is the whole trust of this path (ADR-0015).

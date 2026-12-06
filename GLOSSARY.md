@@ -103,13 +103,13 @@ _Avoid_: persona, user, approver
 
 **Gate**:
 The approval of an **Artifact** by the **Roles** that own it. It is always recorded as a pull
-request review: a Role's holder reviews the pull request, or decides in Jira and the **Proxy
-reviewer** records the decision.
+request review: a Role's holder reviews the pull request, or gives a **Jira decision** that
+the **Proxy reviewer** records.
 _Avoid_: checkpoint, sign-off, approval step
 
 **Proxy reviewer**:
-The automated GitHub account that records on a pull request, as an ordinary review, the
-decision a **Role**'s holder took in Jira. It decides nothing itself.
+The automated GitHub account that records a **Jira decision** on a pull request, as an
+ordinary review. It decides nothing itself.
 _Avoid_: bot, machine user, gate App
 
 **Review issue**:
@@ -117,6 +117,12 @@ The Jira issue in which a **Role**'s holder with no GitHub account decides on on
 request. It carries the **Artifacts** themselves and shows which commit the decision is for.
 It is not part of the **Jira mirror**.
 _Avoid_: approval ticket, review ticket
+
+**Jira decision**:
+The approval or the request for changes that a **Role**'s holder gives on a **Review issue**.
+It counts only once the **Proxy reviewer** has recorded it on the pull request.
+_Avoid_: decision alone (an architecture decision is an **Artifact**), approval (that is only
+one of its two outcomes), verdict, vote
 
 **Jira mirror**:
 The copy in Jira of approved epics, stories and **Tasks**, kept by the workflow after each

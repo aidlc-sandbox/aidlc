@@ -184,6 +184,11 @@ Jira.
 answer. The work starts at [Gate with Jira approvals](30-gate-with-jira-approvals.md); until
 it is resolved, the rest of this answer stands.
 
+**After the redraw, 2026-12-06.** This answer stands for the mirror. Review issues for open
+pull requests are written, and Jira is read back, by a separate reconciliation per pull
+request, the workflow `review` of [Jira approval path and trust](33-jira-approval-path-and-trust.md).
+The mirror still writes only after merges and never reads Jira.
+
 **Portability**
 
 - **Credentials.** The company's Jira takes a service account's scoped token or OAuth client
