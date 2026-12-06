@@ -198,6 +198,11 @@ _Avoid_: CODEOWNERS (that is one thing derived from it), ownership table
 The rules every **Agent** follows whatever its **Stage**, written once for every **Runtime**.
 _Avoid_: system prompt, CLAUDE.md
 
+**Product documentation**:
+The explanation, written for people and read by no **Agent**, of how the **Product** works as
+built. The **Product configuration** and the decisions stay the sources; it only explains them.
+_Avoid_: manual, docs
+
 ### Environments
 
 **Sandbox**:

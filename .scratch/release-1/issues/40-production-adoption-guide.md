@@ -42,3 +42,8 @@ specification, the Standards and the Catalog. Decide:
   moves the Runtime to `gh-aw` on Copilot.
 - The register of cuts marks the cuts that return by themselves in the corporate environment
   as **sandbox**.
+
+**2026-12-06, from [Human documentation of the product](39-human-documentation-of-the-product.md).**
+The Product documentation lives in `docs/how-it-works/`, with values only in its generated
+`reference.md`; a root `README.md` links the adoption guide next to it. Its page `gate.md`
+points here for each Role's duties at its Gate, so the guide owns those duties.

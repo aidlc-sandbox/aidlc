@@ -128,3 +128,12 @@ cuts made in the sandbox only (declared deviations of the synthetic Devkit) are 
 | A security analyzer of workflows (`zizmor`) | [How the product itself is tested](issues/38-how-the-product-itself-is-tested.md) | One more step in the workflow `test`, with its findings triaged once. |
 | A `replay` runtime that runs the workflows end to end at no usage cost | [How the product itself is tested](issues/38-how-the-product-itself-is-tested.md) | A `runtime: replay` in the environment file, whose adapter copies a prepared output from fixtures instead of calling `claude -p`. First remedy if the usage budget runs out during development. |
 | A regression suite of Agents on fixed inputs | [How the product itself is tested](issues/38-how-the-product-itself-is-tested.md) | A dispatched workflow that runs each Stage's Agent on a frozen input and checks its planted cases and output structure; it needs the usage budget measured first. |
+
+## Documentation
+
+| Cut | Decided in | To take it up again |
+| --- | --- | --- |
+| A documentation site: only GitHub renders the Product documentation | [Human documentation of the product](issues/39-human-documentation-of-the-product.md) | A static site generator over `docs/how-it-works/`, published from the home repository. |
+| A check that a pull request changing `product/` or `.github/` updates its page | [Human documentation of the product](issues/39-human-documentation-of-the-product.md) | A table from paths to pages and a check in the workflow `test` that fails when a mapped path changes without its page. |
+| Screenshots of the GitHub and Jira screens | [Human documentation of the product](issues/39-human-documentation-of-the-product.md) | Capture them during the vertical slice and link them from `gate.md` and `jira.md`. |
+| Generated diagrams: the Stage flowchart can drift from `product.yaml` | [Human documentation of the product](issues/39-human-documentation-of-the-product.md) | Generate it into `reference.md` from the Stages and the Approval matrix. |
