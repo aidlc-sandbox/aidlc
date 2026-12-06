@@ -119,9 +119,9 @@ input.
 - The Proxy reviewer is `aidlc-proxy-reviewer`, the only member of `functional-expert`. Its
   fine-grained token can review pull requests in every repository of `aidlc-sandbox` but only
   where the team has write, which a repository must grant explicitly for code owners. Token and
-  account credentials are in `~/.config/aidlc-sandbox/accounts.env` (mode 600) on the
-  developer's machine, outside the repository; the developer uses no password manager. The
-  workflows read the token from the `gate` environment (ADR-0015).
+  account credentials are in `.env` (mode 600) at the root of the developer's clone of the
+  home repository, which `.gitignore` keeps out of git; the developer uses no password
+  manager. The workflows read the token from the `gate` environment (ADR-0015).
 - A Jira Automation rule's "Send web request" fails silently for the reviewer and never
   retries: its audit log shows the error, and the rule's owner gets Jira's error email if
   "Notify on error" is set (unverified). Each rule run costs 2 steps of the 150 a month on

@@ -39,9 +39,9 @@ repository, which is public.
   to an existing Free site may behave differently; check before confirming anything.
 
 **2026-12-06, from the consistency review.** Corrected: the developer uses no password
-manager. The account's credentials are kept in `~/.config/aidlc-sandbox/accounts.env`
-(mode 600) on the developer's machine, outside the repository, next to the Jira token of
-"Provision the Jira Cloud Free site". Simple rather than safe, chosen for the sandbox.
+manager. The account's credentials are kept in `.env` (mode 600) at the root of the
+developer's clone of the home repository, which `.gitignore` keeps out of git. Simple rather
+than safe, chosen for the sandbox.
 
 **2026-12-06, from the consistency review, on transitions.** Superseded by
 [Review issue in Jira](32-review-issue-in-jira.md): a workflow condition limits a transition

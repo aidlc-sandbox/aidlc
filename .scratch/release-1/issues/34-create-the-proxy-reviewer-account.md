@@ -44,10 +44,9 @@ public.
 **2026-12-06, from the consistency review.**
 
 - Corrected: the developer uses no password manager. Password, recovery codes and token are
-  kept in `~/.config/aidlc-sandbox/accounts.env` (mode 600) on the developer's machine,
-  outside the repository, next to the Jira token of "Provision the Jira Cloud Free site".
-  Simple rather than safe, chosen for the sandbox. The same holds wherever a ticket says
-  "password manager".
+  kept in `.env` (mode 600) at the root of the developer's clone of the home repository,
+  which `.gitignore` keeps out of git. Simple rather than safe, chosen for the sandbox. The
+  same holds wherever a ticket says "password manager".
 - Superseded by [Jira approval path and trust](33-jira-approval-path-and-trust.md): the
   workflows read the token from the `gate` environment of the home repository (ADR-0015).
 
