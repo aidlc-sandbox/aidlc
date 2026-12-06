@@ -1,0 +1,14 @@
+# 62: Code on a service
+
+**What to build:** when a story's Target is a `service` and the Target's queue is free, the `code-service` Agent works test-first on `aidlc/code/<story>` in the Target repository. Before the Agent the adapter builds and installs the Devkit libraries locally and brings the Target's contract copies in line with the approved Contracts; the Agent reads the index and the story's `covers` plus one hop, the Standards and Devkit for its kind, and the `integration.md` of only the entries in the approved `reuses`. It runs build, lint and tests in its own run and self-reviews against the Standards and the story before writing the body. After it the adapter runs the product's checks, commits with Conventional Commits footers `Refs: <story>` and `Implements: <tasks>`, and opens a draft. A red draft names the failed check and the rules it touches, and the App requests the owning team's review; "Request changes" on a red draft starts a Revision that receives the failed checks' output. A Catalog entry needed outside `reuses` is reported as a Gap. See the spec, user stories 16–17, 40, 80–82, 91–92, 95–96; sections "Code stage quality bar", "Links from code", "The Claude Code adapter".
+
+**Blocked by:** 59, 61
+
+**Status:** ready-for-agent
+
+- [ ] `code-service` definition (`sonnet`, `medium`, 60 minutes, 200 turns) and Skills `code-service` and `test-first`
+- [ ] Once the Stories pull request merges, the evaluation starts the service code Work item in the Target repository (the "evaluation at the end of a publishing run starting work in another repository" unverified item is settled here)
+- [ ] Business-rule tests carry the rule's identifier; unit tests without the framework for rules, `@QuarkusTest` for operations, topics and repositories; Catalog services as WireMock stubs and in-memory connectors
+- [ ] The pull request opens as a draft with the footers on its commits
+- [ ] On a red draft the App requests the `tech-lead` team's review (the "App requesting a team's review with Members read" unverified item is settled here); a Revision on it receives `checks.md`
+- [ ] The "Docker under the scrub" unverified item is settled on the first run and recorded here
