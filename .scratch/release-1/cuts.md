@@ -120,3 +120,11 @@ cuts made in the sandbox only (declared deviations of the synthetic Devkit) are 
 | Cut | Decided in | To take it up again |
 | --- | --- | --- |
 | Target values for the five criteria (only the build's 80 % coverage is a threshold) | [Measuring the success criteria](issues/17-measuring-the-success-criteria.md) | A `targets` block in `product.yaml` that the `report` script compares against. |
+
+## Testing the product
+
+| Cut | Decided in | To take it up again |
+| --- | --- | --- |
+| A security analyzer of workflows (`zizmor`) | [How the product itself is tested](issues/38-how-the-product-itself-is-tested.md) | One more step in the workflow `test`, with its findings triaged once. |
+| A `replay` runtime that runs the workflows end to end at no usage cost | [How the product itself is tested](issues/38-how-the-product-itself-is-tested.md) | A `runtime: replay` in the environment file, whose adapter copies a prepared output from fixtures instead of calling `claude -p`. First remedy if the usage budget runs out during development. |
+| A regression suite of Agents on fixed inputs | [How the product itself is tested](issues/38-how-the-product-itself-is-tested.md) | A dispatched workflow that runs each Stage's Agent on a frozen input and checks its planted cases and output structure; it needs the usage budget measured first. |
