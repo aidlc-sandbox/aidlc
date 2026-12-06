@@ -10,6 +10,9 @@ Work ruled beyond the destination is in the map's [Out of scope](map.md#out-of-s
 cuts made in the sandbox only (declared deviations of the synthetic Devkit) are marked
 **sandbox**: they return by themselves in the corporate environment.
 
+The level of relevance of each cut and the order in which cuts are taken up are in the
+[Roadmap](issues/41-enterprise-roadmap-from-the-cuts.md), never here.
+
 ## Scope of the vertical slice
 
 | Cut | Decided in | To take it up again |
@@ -141,3 +144,10 @@ cuts made in the sandbox only (declared deviations of the synthetic Devkit) are 
 | A script that checks the corporate setup: "done when" checks are by hand | [Production adoption guide](issues/40-production-adoption-guide.md) | A dispatched workflow comparing teams, environments, Apps and the Jira workflow with the baseline in `product.yaml`, extending the drift check of public-repository settings. |
 | Screenshots of the GitHub and Jira administration screens | [Production adoption guide](issues/40-production-adoption-guide.md) | Capture them during the first corporate setup and link them from `github.md` and `jira.md`. |
 | A translated or non-technical version of the Adoption guide beyond the per-Role page | [Production adoption guide](issues/40-production-adoption-guide.md) | Translate `roles.md` first, then the rest as readers need it. |
+
+## Roadmap
+
+| Cut | Decided in | To take it up again |
+| --- | --- | --- |
+| Cost estimates per item of the Roadmap | [Enterprise roadmap from the cuts](issues/41-enterprise-roadmap-from-the-cuts.md) | Size each item in days after the first corporate Run. |
+| Dependencies item by item beyond those between waves | [Enterprise roadmap from the cuts](issues/41-enterprise-roadmap-from-the-cuts.md) | A "depends on" column in the wave tables. |

@@ -182,11 +182,13 @@ input.
 - [How the product itself is tested](issues/38-how-the-product-itself-is-tested.md): TypeScript on Node.js 24 with type stripping; every script is a pure core over a snapshot, tested with hand-written fixtures and one case per rule, and a thin executor tested only by the sandbox Run; golden files from the real `product.yaml` for generators; `actionlint` and a script of invariants for workflows; schema checks for Agent definitions and Skills; the planted cases are the only check of Agents, a changed Skill re-runs its Stage by hand; a required workflow `test`, with pull requests for `product/` and `.github/`; three cuts (ADR-0017).
 - [Human documentation of the product](issues/39-human-documentation-of-the-product.md): `docs/how-it-works/` in the home repository, for the people who build and run the product, with one page for Role holders; outside `product/`, so no Agent sees it, plus an invariant that nothing in `product/` links it; hand-written pages with eight required Mermaid diagrams never repeat a value, which only `reference.md` holds, generated from `product/` and checked by `test`; a root `README.md` leads to all three documents; written with the build, corrected after the slice, same-pull-request rule in `CLAUDE.md`; four cuts.
 - [Production adoption guide](issues/40-production-adoption-guide.md): `docs/adoption/` in the home repository, written only in release 1 and only after the vertical slice; three parts (installers, Role holders, input authors); numbered procedures with "done when" checks, every step marked Verified, Unverified or Corporate only, and an acceptance checklist that absorbs ADR-0013 step 4; corporate target state only, sandbox differences in one table; `roles.md` owns each Role's duties at its Gate; inputs as rules plus `synthetic-inputs/` examples; values only in `reference.md`, hidden from Agents; four cuts.
+- [Enterprise roadmap from the cuts](issues/41-enterprise-roadmap-from-the-cuts.md): `docs/roadmap.md`, written after the vertical slice, owns each Cut's level and wave while the register stays the index; three levels (Blocker, Accepted risk signed by a named Role with a mitigation, Improvement) with sandbox as a separate mark and conditional promotion; Wave 0 is eleven Early checks plus 12 Blockers (4 sandbox ones only verified), then Operable, Wider reach, Many runs (integration between Runs, EKS hook) and Learning; six Out of scope items Not planned; two cuts.
 
 ## Not yet specified
 
 Nothing. On 2026-12-06 the last four patches became tickets, and the developer added three
-tickets for the documents of the destination.
+tickets for the documents of the destination. Every ticket is resolved: the map is ready for
+`/to-spec`.
 
 ## Out of scope
 

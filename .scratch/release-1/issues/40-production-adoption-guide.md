@@ -48,6 +48,12 @@ The Product documentation lives in `docs/how-it-works/`, with values only in its
 `reference.md`; a root `README.md` links the adoption guide next to it. Its page `gate.md`
 points here for each Role's duties at its Gate, so the guide owns those duties.
 
+**2026-12-06, from [Enterprise roadmap from the cuts](41-enterprise-roadmap-from-the-cuts.md).**
+The acceptance checklist gains three kinds of line: the Roadmap's eleven Early checks come
+first, before the setup is invested in; each sandbox Blocker is a "verify the company's Devkit
+brings it back" line; and one line reads "Accepted risks of the Roadmap signed". The invariant
+that hides documents from Agents also covers `docs/roadmap.md`.
+
 ## Answer
 
 The Adoption guide is a folder of hand-written Markdown pages, `docs/adoption/`, in the home

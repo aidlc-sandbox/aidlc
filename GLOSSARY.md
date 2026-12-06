@@ -209,6 +209,17 @@ The written instructions, for people and read by no **Agent**, for installing an
 **Role** does at its **Gate**, and how to write the inputs.
 _Avoid_: migration guide, setup manual
 
+**Cut**:
+Something release 1 of the **Product** deliberately left out for speed, recorded with the way
+to take it up again. Unlike work ruled out of scope, it lies on the way to the product the
+company needs.
+_Avoid_: shortcut, gap, technical debt
+
+**Roadmap**:
+The document, for people and read by no **Agent**, that gives each **Cut** a level of relevance
+and orders the Cuts and the planned extensions of the **Product** in waves.
+_Avoid_: backlog, plan (that is an **Artifact**)
+
 ### Environments
 
 **Sandbox**:
