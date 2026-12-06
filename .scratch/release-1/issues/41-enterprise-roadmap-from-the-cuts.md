@@ -32,3 +32,8 @@ Decide:
 
 - The register of cuts already says, for every cut, where it was decided and what would have
   to be added to take it up again.
+
+**2026-12-06, from [Production adoption guide](40-production-adoption-guide.md).** The
+Adoption guide's acceptance checklist links this roadmap's "before production" list, so the
+roadmap needs one. The guide collects every Unverified and Corporate only step; the roadmap
+decides which of them need a check before the first corporate Run.

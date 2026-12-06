@@ -203,6 +203,12 @@ The explanation, written for people and read by no **Agent**, of how the **Produ
 built. The **Product configuration** and the decisions stay the sources; it only explains them.
 _Avoid_: manual, docs
 
+**Adoption guide**:
+The written instructions, for people and read by no **Agent**, for installing and using the
+**Product** in the **Corporate environment**: what to provide, how to configure it, what each
+**Role** does at its **Gate**, and how to write the inputs.
+_Avoid_: migration guide, setup manual
+
 ### Environments
 
 **Sandbox**:
