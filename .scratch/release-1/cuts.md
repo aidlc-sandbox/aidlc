@@ -50,6 +50,8 @@ cuts made in the sandbox only (declared deviations of the synthetic Devkit) are 
 | Per-role sections in architecture decisions | [Artifact layout, ownership and traceability](issues/09-artifact-layout-ownership-and-traceability.md) | Add the sections to the template of the skill. Returns through "Reviewer experience" if needed. |
 | Dark and high-contrast themes, a second width, Figma | [Design proposal form](issues/19-design-proposal-form.md) | More themes and widths in the static kit and in the render step. Figma needs its own decision. |
 | A preview deployment of the mocks | [Design proposal form](issues/19-design-proposal-form.md) | A workflow step that publishes the mocks per pull request (GitHub Pages). |
+| A check that a pull request body follows the template (the skill's self-check is the only guard) | [Reviewer experience on GitHub](issues/35-reviewer-experience-on-github.md) | A script in the adapter after the Agent that checks the sections and the Open questions against the marked assumptions, and fails the job. |
+| A shared review guide linked from every body | [Reviewer experience on GitHub](issues/35-reviewer-experience-on-github.md) | A page in the home repository and a link in the head line; the collapsed instructions stay as they are. |
 
 ## Code and checks
 

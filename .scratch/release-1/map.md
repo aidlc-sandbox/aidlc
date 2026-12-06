@@ -125,6 +125,7 @@ input.
   and records Jira decisions; the Jira mirror never reads Jira back.
 - `gh-aw` lets the agent name the pull request's branch. `preserve-branch-name: true` drops the
   random suffix and `allowed-branches` refuses names outside a pattern.
+- A draft pull request requests no code owner. The agent App's `@team` mention notifies nobody and it cannot request a team's review without Members read. "Request changes" needs text, and a push dismisses approvals but not a request for changes.
 
 ## Decisions so far
 
@@ -166,6 +167,7 @@ input.
 - [Jira approval walking skeleton](issues/31-jira-approval-walking-skeleton.md): an approval and a rejection given in Jira reached the pull request as reviews of the Proxy reviewer in 16 to 20 s, through one Automation rule (2 steps a decision) and a job that rereads the changelog; the approval satisfied `functional-expert` where the developer's alone did not, a rejection started a Revision that carried the comment, both lapsed on push, a decision on a superseded commit recorded nothing, and the merge started the next work; a failed web request shows only in the rule's audit log, and a manual dispatch recovers it; the scoped Jira token cannot read groups.
 
 - [Jira approval path and trust](issues/33-jira-approval-path-and-trust.md): a transition only wakes a workflow `review` in the home repository, one reconciliation per pull request that records a valid Jira decision and then brings the Review issue in line; the rule's token is the machine account's, with Actions write on the home repository only, and the Proxy reviewer's token lives alone in a new `gate` environment; who holds a Role in Jira is a list of account ids in the environment file, checked together with the Jira group; eight checks, among them that the product's account wrote what the holder saw; the holder gets a confirmation comment, and its absence is the only sign of a failed path (ADR-0015).
+- [Reviewer experience on GitHub](issues/35-reviewer-experience-on-github.md): one body template for every Stage, opening with owners and the Open questions (assumed, alternative, link to the line), then each Role's checks, a table of the Artifacts, and the instructions and Agent record collapsed; "Request changes" needs one line of text and reads that review's line comments, "Approve" accepts the assumptions; a Revision replies with "You asked / Done / Where" and rewrites the body; a red draft reaches nobody, so the App requests the owning team, which needs Members read on the agent App.
 
 ## Not yet specified
 
