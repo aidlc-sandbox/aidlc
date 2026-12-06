@@ -113,6 +113,13 @@ no improvement loop: the evaluation stage is out of scope.
 - Transcripts are Actions artifacts kept 30 days, so a measure that needs them must be taken
   within that window.
 
+**2026-12-06, from the consistency review.** Superseded by
+[Consistency across artifacts](37-consistency-across-artifacts.md): the run report gains a
+section that counts Gaps, Amendments and Clarifications per kind of Artifact. Decided in the
+review: First-pass approval keeps its six types and counts proposals only. An Amendment and
+the Code Work item of a changed Contract are outside it and appear only in the new section. A
+Revision that a merged Amendment starts still costs its pull request the First-pass approval.
+
 ## Answer
 
 Every criterion is computed by one script, on demand, from git, pull requests and their

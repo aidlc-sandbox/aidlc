@@ -88,6 +88,29 @@ task, architecture decision and code traceable by a script.
   identifier in their name.
 - Suspended until the research: where the contract lives.
 
+**2026-12-06, from the consistency review.**
+
+- Superseded by [Stage orchestration](11-stage-orchestration.md): the branch of a Code Work
+  item is `aidlc/code/<story>` in the target repository (`aidlc/code/DEP-E01-S03`), not
+  `feat/DEP-E01-S03-<target>`. The branch is the Work item's identity and its claim
+  (ADR-0011). Commit footers and identifiers stand.
+- The name departs from DEL-001 (`<type>/<ticket>-<short-description>`) knowingly. That rule
+  is for the branches people create. A Standard that enforces branch names must admit
+  `aidlc/**`, and the Adoption guide says so to the authors of the Standards.
+
+**2026-12-06, from the consistency review, on later changes.**
+
+- Superseded by [Gate with Jira approvals](30-gate-with-jira-approvals.md) (ADR-0014):
+  `/docs/epics/` is owned by `product-manager` and `functional-expert`, with a
+  `required_reviewers` rule for each.
+- Superseded by [Stage orchestration](11-stage-orchestration.md) (ADR-0011): start-run does not
+  dispatch Planning. It runs Planning as its last job, in the home repository's `agent`
+  environment.
+- Superseded by [Consistency across artifacts](37-consistency-across-artifacts.md) (ADR-0016):
+  a later Contract change does not reach the targets as "a pull request opened by the
+  automation". The adapter brings the copies in line at the start of every Code job, and a
+  Target with no open code pull request gets a Work item of Code.
+
 ## Answer
 
 Runs live outside the home repository, which holds only the product and its dev tooling.

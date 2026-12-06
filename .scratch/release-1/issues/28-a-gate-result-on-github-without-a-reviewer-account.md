@@ -61,6 +61,11 @@ rulesets. Mark what was read but not run as **unverified**.
 - Auto-merge was cut by "Stage orchestration". Bringing it back needs a guard that accepts a
   merge made by the App and checks the approval, not the actor.
 
+**2026-12-06, from the consistency review.** Superseded by
+[Guardrails and audit](16-guardrails-and-audit.md) (ADR-0012): the Actions retention of the
+sandbox is 90 days, in the baseline of every repository and in the organization, so checks are
+no longer erased after 3 days.
+
 ## Answer
 
 Two options work at no cost in public repositories of a free organization and in the same way

@@ -90,6 +90,14 @@ mocks of its contract.
 - `code-service` and `code-app` hold no stack rules. Anything the bar needs about Quarkus,
   JUnit or Angular must come from the Standards or the Devkit, not from a skill.
 
+**2026-12-06, from the consistency review.**
+
+- Superseded by [Stage orchestration](11-stage-orchestration.md): the last job of the target's
+  CI marks a draft ready when every check is green, not the adapter.
+- Superseded by [Reviewer experience on GitHub](35-reviewer-experience-on-github.md): "The
+  Tech Lead only ever sees green pull requests" no longer holds. When a draft stays red the
+  App requests the owning team's review, and a "Request changes" review has the Agent fix it.
+
 ## Answer
 
 The bar is the Standards, minus three checks cut in the sandbox, plus three checks of the

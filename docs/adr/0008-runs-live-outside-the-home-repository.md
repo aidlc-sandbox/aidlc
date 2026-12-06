@@ -10,6 +10,8 @@ repositories of its own:
 
 Every stage is started by a stub workflow in the repository that holds the pull request, which
 calls a reusable workflow of the home repository at `@main` and passes `secrets: inherit`.
+Planning is the exception: the start-run workflow runs it itself, in the home repository's
+`agent` environment (ADR-0011, amended on 2026-12-06).
 Reviews and merges fire events only where the pull request is. The stub keeps the human as
 `github.actor` and the gate loop native, without copying the workflow logic into every
 repository ("Home repository and target repositories", verified by "Cross-repository gate
@@ -58,7 +60,10 @@ home repository.
   copies it to the target's `src/main/contracts/`, the place the integration standard requires,
   and to every target that consumes it. A required CI check in each target verifies that the
   copies match; the three roles do not approve them a second time. A later change passes the
-  Architecture gate again and reaches the targets as a pull request opened by the automation.
+  Architecture gate again, as an Amendment. The adapter brings a target's copies in line at
+  the start of every Code job, and a target with no open code pull request gets a Work item
+  of Code (ADR-0016, amended on 2026-12-06; it used to reach the targets as a pull request
+  opened by the automation).
 - A target's skeleton is never reviewed by the Tech Lead. It follows from the approved manifest
   without any choice in between. This changes the rule "the first code pull request carries the
   skeleton" of "Workflow stages and artifact flow".

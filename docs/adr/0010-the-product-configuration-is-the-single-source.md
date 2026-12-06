@@ -30,8 +30,11 @@ runtime or GitHub needs is derived from it when it is needed and is never commit
 - Sandbox and corporate environment are two files with one schema, selected by the home
   repository's `AIDLC_ENVIRONMENT` variable. Only the environment files name teams,
   organizations, sites and pinned versions.
-- The agent sees `product/` through a sparse checkout that lists what to include. A new
-  folder of dev tooling therefore stays out of its view without any change.
+- The agent sees `product/` through a sparse checkout that lists what to include: `AGENTS.md`,
+  `scripts/` and `schemas/`, plus the Skills its definition names, which the adapter copies
+  in. It never sees `agents/`, the other Skills, `config/`, `skeletons/` or
+  `runtime-mapping.md` (amended on 2026-12-06). A new folder of dev tooling therefore stays
+  out of its view without any change.
 - Agent definitions also carry `writes`, `timeout`, `max_turns` and an optional `effort`
   (`low`, `medium`, `high`; amended on 2026-12-06), and `product.yaml` the
   protected paths, the repositories' baseline settings for public repositories and the Actions

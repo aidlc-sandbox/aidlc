@@ -28,6 +28,28 @@ company's site; and what happens when Jira is unreachable.
   `DEP-E01-S03-T2`) are stable after merge and are the upsert key. Links from Jira must be
   full URLs, as they cross repositories.
 
+**2026-12-06, from the consistency review.**
+
+- Superseded by [Stage orchestration](11-stage-orchestration.md): a story's code pull request
+  on a target is found by its branch `aidlc/code/<story>` in that target repository, not
+  `feat/DEP-E01-S03-<target>`.
+- Superseded by [Review issue in Jira](32-review-issue-in-jira.md): Review issues carry
+  `aidlc-run-<run>` too, and no Artifact identifier. The mirror's run query and its sweep for
+  removed Artifacts cover only the issue types it maps (Epic, Story, Sub-task), so a Review
+  issue never gets `aidlc-removed`.
+
+**2026-12-06, from the consistency review, on the product's Jira account.**
+
+- Superseded by [Jira approval path and trust](33-jira-approval-path-and-trust.md) (ADR-0015):
+  the Jira token is a secret of two environments, `jira` and `gate`, not of `jira` alone.
+- Superseded by [Review issue in Jira](32-review-issue-in-jira.md) and
+  [Jira approval path and trust](33-jira-approval-path-and-trust.md): the account also moves
+  issues, comments, attaches files and deletes its own attachments, and it is in the group
+  `aidlc-product`. So it needs Browse, Create, Edit, Link, Transition issues, Add comments,
+  Create attachments and Delete own attachments, and still no Delete issues.
+- "Agents do not call Jira" comes from "Agent runtime portability". ADR-0006 only says that
+  agents use no MCP servers.
+
 ## Answer
 
 The Jira mirror is a full-state reconciliation run by the workflow in the home repository. It

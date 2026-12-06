@@ -32,7 +32,8 @@ The walking skeleton ("Gate loop walking skeleton") ran this loop end to end.
   - It costs about 0.23 to 0.26 USD and 5.5 minutes per run, against 0.09 to 0.10 USD and
     1 minute for the CLI. More than half the cost is `gh-aw`'s threat detection.
   - The loop needs `draft: false`, `checkout: pull-request: false` on the stage workflow, and
-    App credentials per safe output.
+    App credentials per safe output. `draft: false` is for the document Stages: the Code
+    workflows open drafts (ADR-0013, amended on 2026-12-06).
   - `gh-aw` loads `.claude/`, `CLAUDE.md` and `AGENTS.md` from `main` as agent configuration.
   - ADR-0013 keeps this rejection for the vertical slice and allows one proof run of the
     generated `gh-aw` workflows on already-bought API credit.
@@ -43,7 +44,9 @@ The walking skeleton ("Gate loop walking skeleton") ran this loop end to end.
   in depth. That is acceptable only while the agent App has no Workflows permission,
   CODEOWNERS covers `/.github/`, and only collaborators open pull requests.
 - Every agent job checks that the developer's login is both `github.actor` and
-  `github.triggering_actor`, and skips the App's own events.
+  `github.triggering_actor`, and skips the App's own events. A workflow that starts a
+  Revision also admits the Proxy reviewer's login, for `pull_request_review` events only
+  (ADR-0015, amended on 2026-12-06).
 - The adapter reads prompts and agent configuration from `main`, never from the pull request
   branch. A pull request's merge ref keeps the workflow it was opened with until its branch is
   updated.
@@ -52,7 +55,8 @@ The walking skeleton ("Gate loop walking skeleton") ran this loop end to end.
   separate job that runs no agent (ADR-0011).
 - The adapter does by hand what `gh-aw` provides:
   - collecting the reviewer's comments;
-  - refusing changes outside the stage's folder;
+  - checking the changed paths against the agent's `writes` and the protected paths, which
+    replaced refusing changes outside the stage's folder (ADR-0012, amended on 2026-12-06);
   - opening or updating the pull request as the App;
   - keeping the run metrics.
   

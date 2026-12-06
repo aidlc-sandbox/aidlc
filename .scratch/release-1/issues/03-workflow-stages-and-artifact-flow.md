@@ -108,3 +108,18 @@ longer the developer acting in every role; catalog, devkit and standards are rea
 repositories and not from synthetic copies in the product's own; and the design system, the
 frontend standards and the application scaffolder are Northwind Lending's real ones in place of the
 invented ones.
+
+## Comments
+
+**2026-12-06, from the consistency review.** Later tickets changed parts of this answer:
+
+- Superseded by [Gate with Jira approvals](30-gate-with-jira-approvals.md) (ADR-0014): the
+  Gate of Planning is the Product Manager for the Plan, and the Product Manager and the
+  Functional Expert together for the epics.
+- Superseded by
+  [Artifact layout, ownership and traceability](09-artifact-layout-ownership-and-traceability.md)
+  (ADR-0008): a new target's skeleton is the first commit of provisioning. No code pull
+  request carries it.
+- Superseded by [Stage orchestration](11-stage-orchestration.md) (ADR-0011): a Run is over
+  when nothing can start and nothing is open, and a story is done when its code pull requests
+  are merged, not approved.

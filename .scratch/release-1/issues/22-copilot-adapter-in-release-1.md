@@ -111,6 +111,20 @@ The Copilot cloud agent stays out of the design for the reasons in ADR-0006.
   holding `.claude/**`, `CLAUDE.md` or `AGENTS.md`. A `gh-aw` callee loads the caller's
   `CLAUDE.md`, so the two must agree.
 
+**2026-12-06, from the consistency review.** Three points the answer left open are decided,
+and ADR-0013 amended. They are rows of `product/runtime-mapping.md`:
+
+- **Skills.** The Skills an agent definition names are inlined imports of the prompt, each
+  with its template and self-check, like the definition's body and `product/AGENTS.md`.
+- **Drafts.** The two Code workflows open draft pull requests, as the Claude Code adapter
+  does ("Code stage quality bar"); `draft: false` is for the document Stages. The target's CI
+  marks a draft ready on both adapters. The App's request to the owning team on a red draft
+  ("Reviewer experience on GitHub") is unverified on `gh-aw`.
+- **What `gh-aw` posts by itself.** It opens an issue when a run fails and comments "Commit
+  pushed" on a Revision ("gh-aw spike"). Both are accepted differences. `revision_limit`
+  counts only the Agent's reply comments, on either adapter ("When an agent cannot
+  converge").
+
 ## Answer
 
 Yes. Release 1 builds the `gh-aw` adapter as a generator next to the Claude Code adapter.

@@ -38,6 +38,14 @@ Adoption guide's acceptance checklist links this roadmap's "before production" l
 roadmap needs one. The guide collects every Unverified and Corporate only step; the roadmap
 decides which of them need a check before the first corporate Run.
 
+**2026-12-06, from the consistency review.**
+
+- "A specification larger than a context window" is a Cut of Wave 2, as the wave lists have
+  it. It leaves the "Not planned" line of the Out of scope work, where it was listed a second
+  time. The map's Out of scope now marks it and the evaluation stage as Cuts.
+- The totals count 72 Cuts and the register has 74 rows. The two more are this ticket's own
+  (cost estimates per item, dependencies item by item). Both are Unscheduled Improvements.
+
 ## Answer
 
 The Roadmap is one hand-written page, `docs/roadmap.md`, in the home repository. It gives every

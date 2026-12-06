@@ -1,5 +1,10 @@
 # The workflow derives what to start from repository state
 
+> Amended by ADR-0016 (2026-12-06): a Gap starts an Amendment, a Work item on the branch
+> `aidlc/amend/<stage>/<id>-<n>`, one open per Artifact. The run that publishes a pull request
+> evaluates "next work" again before it ends. A merged Amendment also starts a Revision, and
+> a changed Contract starts a Work item of Code.
+
 A run spans several repositories, fans out into many work items and must survive failed and
 limit-stopped jobs without a scheduler. So the workflow keeps no state of its own. An event
 only wakes it: one function, "next work", then reads the run's repositories and returns every
@@ -27,8 +32,8 @@ compute the same work item cannot both start it.
   it.
 - **`pull_request: closed` as the event,** as ADR-0007 first had it. Rejected for `push`. A
   merge makes both, with the person who merged as actor, but the push runs the workflow file
-  on `main` and not the one frozen in the pull request's merge ref. It also covers a change
-  made to `main` by hand, such as the run scope.
+  on `main` and not the one frozen in the pull request's merge ref. It also covers a merge
+  that carries no work item, such as a change of the run scope.
 - **A label or a hidden marker in the pull request body as identity.** Rejected. A reviewer
   can remove a label, neither is unique, and neither can serve as a claim. `gh-aw` can carry
   all three, the branch through `preserve-branch-name` and `allowed-branches`.
@@ -64,3 +69,8 @@ compute the same work item cannot both start it.
   repository existing by the time its Stories gate passes.
 - "Next work" is a function of a snapshot of the repositories, so it is tested without
   GitHub.
+- The run scope changes only through a pull request that the App opens. A dispatch `scope` in
+  the home repository writes `docs/run.yaml` on the branch `aidlc/scope/<code>`, which is no
+  work item, and the owner of that path approves and merges it. A person cannot change the
+  file alone: the delivery repository's ruleset has no bypass and an author cannot approve
+  their own pull request (amended on 2026-12-06).

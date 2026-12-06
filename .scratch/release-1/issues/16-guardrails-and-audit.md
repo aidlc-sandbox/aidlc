@@ -102,6 +102,13 @@ per client bank needs anything in release 1 or is only a portability note.
   "Jira approval path and trust" decides the checks on that path; this ticket does not wait
   on it, and should say only how its own answer leaves room for them.
 
+**2026-12-06, from the consistency review.** Corrected from
+[Provision the GitHub sandbox](05-provision-the-github-sandbox.md): "Issues: collaborators
+only" has no API, so start-run and provisioning cannot apply it. In the sandbox the
+organization's interaction limit covers every repository and must be renewed when it expires.
+In the corporate environment the repositories are private. The rest of the baseline is applied
+as said.
+
 ## Answer
 
 Guardrails limit what an agent can **reach**, not what it can **run**. A Code agent runs `mvn`

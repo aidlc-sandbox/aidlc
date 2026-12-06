@@ -16,15 +16,24 @@ goes into the nearest epic or story as a Clarification.
 This amends ADR-0011:
 
 - "Next work" has a second Work item on the same subject: the Amendment, on the branch
-  `aidlc/amend/<id>-<n>`, one open per Artifact.
+  `aidlc/amend/<stage>/<id>-<n>`, one open per Artifact. `<stage>` is the Stage that owns the
+  Artifact, because a design proposal shares its epic's identifier and is amended by the
+  Design Agent. A Contract takes the identifier of the Target that provides it (amended on
+  2026-12-06).
 - A Gap in an open pull request with no Amendment is work that can start. The run that
   publishes a pull request evaluates "next work" again before it ends, because the App's
   events wake nothing.
 - A merged Amendment starts a Revision of each pull request it answers that is still open and
   older than the merge, as a "Request changes" review does.
 - While an Amendment is open, no Work item that depends on its Artifact starts.
-- An approved Contract that differs from a Target's copy starts a Work item of Code on that
-  Target, which updates the copy and the code together.
+- Every Code job, a proposal or a Revision, begins with the adapter bringing the Target's
+  copies in line with the approved Contracts; the Agent then changes only the code, because
+  the copies stay a protected path (ADR-0012). A code pull request that is open when a
+  Contract changes therefore carries the new copy at its next Revision.
+- An approved Contract that still differs from a Target's copy on `main` once that Target's
+  queue is free starts a Work item of Code there, before the next story (both points amended
+  on 2026-12-06: the Work item used to start at once and its Agent to update the copy, which
+  the limit of one open code pull request per Target and the protected path both prevented).
 
 ## Considered options
 

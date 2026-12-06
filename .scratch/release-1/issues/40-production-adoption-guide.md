@@ -54,6 +54,11 @@ first, before the setup is invested in; each sandbox Blocker is a "verify the co
 brings it back" line; and one line reads "Accepted risks of the Roadmap signed". The invariant
 that hides documents from Agents also covers `docs/roadmap.md`.
 
+**2026-12-06, from the consistency review.** `writing-the-inputs.md` tells the authors of the
+Standards that a rule on branch names must admit the product's branches, `aidlc/**`. A Work
+item's branch is its identity ("Stage orchestration", ADR-0011), and the synthetic DEL-001
+does not admit it.
+
 ## Answer
 
 The Adoption guide is a folder of hand-written Markdown pages, `docs/adoption/`, in the home

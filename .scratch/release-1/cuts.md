@@ -7,8 +7,9 @@ this file only gists it.
 A session that cuts something adds a line here in the same change as its answer.
 
 Work ruled beyond the destination is in the map's [Out of scope](map.md#out-of-scope). The
-cuts made in the sandbox only (declared deviations of the synthetic Devkit) are marked
-**sandbox**: they return by themselves in the corporate environment.
+cuts made in the sandbox only (a declared deviation of the synthetic Devkit, or a limit of
+the sandbox's free accounts) are marked **sandbox**: they return in the corporate
+environment, with its Devkit or its paid seats.
 
 The level of relevance of each cut and the order in which cuts are taken up are in the
 [Roadmap](issues/41-enterprise-roadmap-from-the-cuts.md), never here.
@@ -17,7 +18,7 @@ The level of relevance of each cut and the order in which cuts are taken up are 
 
 | Cut | Decided in | To take it up again |
 | --- | --- | --- |
-| Only one epic goes beyond Planning | [Synthetic pilot inputs and the vertical slice](issues/04-synthetic-pilot-inputs-and-the-vertical-slice.md) | Set `epics: all`, or add identifiers, in `docs/run.yaml`. No change to the product. |
+| Only one epic goes beyond Planning | [Synthetic pilot inputs and the vertical slice](issues/04-synthetic-pilot-inputs-and-the-vertical-slice.md) | Dispatch `scope` with `epics: all` or more identifiers, and approve its pull request. No change to the product. |
 | An epic without a user interface, which skips Design, is not carried to code | [Synthetic pilot inputs and the vertical slice](issues/04-synthetic-pilot-inputs-and-the-vertical-slice.md) | Add such an epic to the run scope. "Next work" already skips Design for it. |
 | A specification larger than a context window | [Synthetic pilot inputs and the vertical slice](issues/04-synthetic-pilot-inputs-and-the-vertical-slice.md) | Make Planning and Architecture read by section through the specification index, as later stages already do. |
 | A real Maven archetype and a real scaffolder | [Synthetic pilot inputs and the vertical slice](issues/04-synthetic-pilot-inputs-and-the-vertical-slice.md) | Replace the template and rename script of the devkit. The manifest already names a scaffolder per target. |
@@ -28,7 +29,7 @@ The level of relevance of each cut and the order in which cuts are taken up are 
 
 | Cut | Decided in | To take it up again |
 | --- | --- | --- |
-| Subagents: one job runs one agent | [Agent runtime portability](issues/07-agent-runtime-portability.md) | Allow the portable `Task` tool in the agent definition and add its row to the mapping table. |
+| Subagents: one job runs one agent | [Agent runtime portability](issues/07-agent-runtime-portability.md) | Allow the portable `Task` tool in the agent definition, lift it from the product-wide denial (ADR-0012) and add its row to the mapping table. |
 | The `copilot -p` fallback proven with a Copilot Free token | [Copilot adapter in release 1](issues/22-copilot-adapter-in-release-1.md) | A task that gets a Copilot Free token, and a job that runs `copilot -p --no-ask-user` from the same agent definition. |
 | The vertical slice run on the `gh-aw` adapter | [Copilot adapter in release 1](issues/22-copilot-adapter-in-release-1.md) | Set `runtime: gh-aw` in the sandbox environment file, with an API key and credit for about 0.25 USD per agent run. |
 | A complete Agent record on the `gh-aw` adapter (duration, turns, tokens, denials) | [Copilot adapter in release 1](issues/22-copilot-adapter-in-release-1.md) | A job after `safe-outputs` that reads `gh aw audit` and edits the pull request body as the App. |
@@ -50,7 +51,7 @@ The level of relevance of each cut and the order in which cuts are taken up are 
 
 | Cut | Decided in | To take it up again |
 | --- | --- | --- |
-| Per-role sections in architecture decisions | [Artifact layout, ownership and traceability](issues/09-artifact-layout-ownership-and-traceability.md) | Add the sections to the template of the skill. Returns through "Reviewer experience" if needed. |
+| Per-role sections in architecture decisions | [Artifact layout, ownership and traceability](issues/09-artifact-layout-ownership-and-traceability.md) | Add the sections to the template of the skill. |
 | Dark and high-contrast themes, a second width, Figma | [Design proposal form](issues/19-design-proposal-form.md) | More themes and widths in the static kit and in the render step. Figma needs its own decision. |
 | A preview deployment of the mocks | [Design proposal form](issues/19-design-proposal-form.md) | A workflow step that publishes the mocks per pull request (GitHub Pages). |
 | A check that a pull request body follows the template (the skill's self-check is the only guard) | [Reviewer experience on GitHub](issues/35-reviewer-experience-on-github.md) | A script in the adapter after the Agent that checks the sections and the Open questions against the marked assumptions, and fails the job. |

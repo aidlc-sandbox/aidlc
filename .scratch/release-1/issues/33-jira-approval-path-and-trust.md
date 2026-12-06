@@ -145,6 +145,11 @@ to a Role when people sign in through the company's identity provider.
 - Seen, not tried: a project rule's actions menu offers "Export JSON" to the project admin,
   so a rule kept as a file may not need Administer Jira for export.
 
+**2026-12-06, from the consistency review.** From "Carrying a Jira transition to GitHub": when
+the month's Automation allowance is used up, Atlassian tells the organization and billing
+admins (documented, unverified). So "Nobody else" in the table of failures holds for what the
+product does; the developer, an admin of the sandbox site, may still get that notice.
+
 ## Answer
 
 A transition in Jira only wakes the workflow. One Automation rule sends a `workflow_dispatch`

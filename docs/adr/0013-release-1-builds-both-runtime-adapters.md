@@ -50,6 +50,14 @@ corporate ones only in `engine:`, across repositories included. Since `guard`, `
   - accepted difference.
 
   A change that adds a field also adds its row.
+- **Skills, drafts and what `gh-aw` posts by itself** (amended on 2026-12-06).
+  - The Skills an agent definition names are inlined imports of the prompt too, each with its
+    template and self-check.
+  - The two Code workflows open draft pull requests, as the Claude Code adapter does, and the
+    target's CI marks a draft ready on both adapters. The App's request to the owning team on
+    a red draft is unverified on `gh-aw`.
+  - `gh-aw` opens an issue when a run fails and comments "Commit pushed" on a Revision. Both
+    are accepted differences, and `revision_limit` counts only the Agent's reply comments.
 
 ## Proof in the sandbox
 

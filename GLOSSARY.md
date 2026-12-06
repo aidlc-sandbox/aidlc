@@ -62,7 +62,8 @@ _Avoid_: summary, digest
 
 **Artifact**:
 Something an **Agent** proposes and a **Role** approves: a **Plan**, an epic, an architecture
-decision, a **Contract**, a story with its **Tasks**, a design proposal or code.
+decision, a **Contract**, a repository manifest, a story with its **Tasks**, a design proposal
+or code.
 _Avoid_: deliverable, output, document
 
 **Plan**:
@@ -165,8 +166,13 @@ _Avoid_: fix, rework, iteration
 Something an **Agent** finds upstream that prevents it from doing the right thing: an approved
 **Artifact** or the functional specification that contradicts itself or is silent, or a
 **Catalog** entry it needs and may not use. The Agent reports it in its pull request and
-never fixes it in place. A minor ambiguity is an Open question, not a Gap.
-_Avoid_: issue, blocker, defect
+never fixes it in place. A minor ambiguity is an **Open question**, not a Gap.
+_Avoid_: issue, defect, blocker (a Blocker is a level of a **Cut** in the **Roadmap**)
+
+**Open question**:
+An assumption an **Agent** made where it could not ask, marked in the **Artifact** and listed
+in its pull request for the reviewer. Approving the pull request accepts it.
+_Avoid_: TODO, clarification (a **Clarification** answers a gap in the functional specification)
 
 **Amendment**:
 A **Work item** that corrects an approved **Artifact** after a **Gap**, proposed by the
@@ -217,7 +223,8 @@ _Avoid_: shortcut, gap, technical debt
 
 **Roadmap**:
 The document, for people and read by no **Agent**, that gives each **Cut** a level of relevance
-and orders the Cuts and the planned extensions of the **Product** in waves.
+(Blocker, Accepted risk or Improvement) and orders the Cuts and the planned extensions of the
+**Product** in waves.
 _Avoid_: backlog, plan (that is an **Artifact**)
 
 ### Environments
@@ -252,9 +259,10 @@ approved at the Architecture **Gate**.
 _Avoid_: service repo, code repo
 
 **Runtime**:
-The software that executes **Agents** in an environment: Claude Code in the **Sandbox**, GitHub
-Copilot in the **Corporate environment**.
-_Avoid_: engine, provider
+The software that executes **Agents** in an environment: the Claude Code CLI in the
+**Sandbox**, GitHub Agentic Workflows (`gh-aw`) on the Copilot engine in the **Corporate
+environment**.
+_Avoid_: provider; engine (the model service `gh-aw` runs on, a setting of that Runtime)
 
 **Agent definition**:
 What describes an **Agent** independently of any **Runtime**: its purpose, instructions,

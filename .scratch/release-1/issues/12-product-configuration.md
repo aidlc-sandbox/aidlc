@@ -58,6 +58,33 @@ expressed as two settings of the same configuration; and how it stays separate f
 - This ticket places in the home repository: the specification index script with its format
   contract, the coverage check and the catalog consultation check.
 
+**2026-12-06, from the consistency review.** Later tickets changed parts of this answer:
+
+- Superseded by [Guardrails and audit](16-guardrails-and-audit.md) (ADR-0012): in `dontAsk`
+  mode `tools` become `--tools` and `commands` become `Bash(<prefix> *)` allow rules, with a
+  product-wide denial of MCP, subagents and web. They are no longer `--allowedTools` with
+  `Bash(mvn:*)`. Agent definitions also gain `writes`, `timeout` and `max_turns`.
+- Superseded by [Copilot adapter in release 1](22-copilot-adapter-in-release-1.md) (ADR-0013):
+  - release 1 also generates the `gh-aw` workflows and commits them, with a drift check. It is
+    the one exception to "nothing runtime-specific is committed";
+  - the Copilot adapter places no `AGENTS.md` and writes no `.github/agents/*.agent.md`: the
+    prompt inlines the definition's body and `product/AGENTS.md`;
+  - `runtime` in the environment file is `claude-code` or `gh-aw`, not `copilot`; `engine`
+    and the pinned `gh-aw` version are further keys;
+  - `model` accepts only `opus` and `sonnet`;
+  - the mapping table is `product/runtime-mapping.md`, not a file of `adapters/claude-code/`.
+- Superseded by
+  [Model and effort per stage, and the usage budget](36-model-and-effort-per-stage-and-the-usage-budget.md):
+  `planning` and `architecture` run on `opus` with high effort, the other four on `sonnet`
+  with medium effort, and `effort` is a new optional field.
+
+**2026-12-06, from the consistency review, on what an Agent sees.** "The agent sees all of
+`product/`" is replaced, and ADR-0010 amended. The sparse checkout includes `AGENTS.md`,
+`scripts/` and `schemas/`, and the adapter copies in the Skills the agent definition names.
+The Agent never sees `agents/`, the other Skills, `config/`, `skeletons/` or
+`runtime-mapping.md`. Otherwise Planning could read the Skills of Code as files, against the
+constraint that `skills` is meant to be.
+
 ## Answer
 
 The product configuration lives under one folder, `product/`, of the home repository. It is the

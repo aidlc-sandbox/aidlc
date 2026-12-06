@@ -106,3 +106,18 @@ list (empty), environment names (`agent`), the `main` ruleset's rules and `CODEO
 readable; Actions secrets, environment secrets and the collaborator list return 401. Run logs
 will be public once workflows run, as the research expected. The direct push of `main` went
 through the admin bypass.
+
+**2026-12-06, from the consistency review.** The answer is the sandbox as it was on
+2026-11-30. Later tickets changed it:
+
+- [Gate loop walking skeleton](08-gate-loop-walking-skeleton.md): the `agent` environment also
+  admits `refs/pull/*/merge`.
+- [Cross-repository gate loop](25-cross-repository-gate-loop.md) (ADR-0008): the agent App is
+  installed on all repositories of the organization.
+- [Guardrails and audit](16-guardrails-and-audit.md) (ADR-0012): the retention is 90 days, not
+  3.
+- [Create the Proxy reviewer account](34-create-the-proxy-reviewer-account.md): a seventh
+  team, `functional-expert`.
+- [Reviewer experience on GitHub](35-reviewer-experience-on-github.md): the agent App gains the
+  organization permission Members read, so that it can request a team's review. That ticket
+  left it to "Product configuration", which was already resolved, so it is recorded here.

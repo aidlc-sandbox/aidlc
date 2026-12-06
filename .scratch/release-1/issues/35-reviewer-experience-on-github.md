@@ -51,6 +51,18 @@ to it as each Role. Decide:
 - The Review issue repeats each GitHub review as a comment, so what a reviewer writes on
   GitHub is read in Jira by someone who cannot open the pull request.
 
+**2026-12-06, from the consistency review.**
+
+- **What a Revision reads.** "The Agent reads the review's text, every line comment of that
+  review" is widened. Reviews that arrive close together merge into one Revision ("Stage
+  orchestration"), and a Gate can have two owners. So a Revision reads every review, line
+  comment and comment newer than the Agent's last commit. Its reply comment has one "You
+  asked / Done / Where" table per review, each headed with whose review it is and as which
+  Role. It is one Revision for `revision_limit`.
+- **Head line.** "A Role that decides in Jira" reads: a Role with a holder who decides in
+  Jira, as the environment file lists them. Deciding in Jira belongs to a person, not to a
+  Role (ADR-0014), so the same Role can also have holders who review on GitHub.
+
 ## Answer
 
 A product pull request opens with what its owners must decide, and an ordinary "Request

@@ -39,6 +39,11 @@ repository with Pocock's skills says about the choice.
 - Reference material is already selected by the workflow when the agent starts (ADR-0009), so
   a skill never tells an agent where to fetch it, only that it is in the reference folder.
 
+**2026-12-06, from the consistency review.** Superseded by
+[Reviewer experience on GitHub](35-reviewer-experience-on-github.md): an Open question is
+answered by a line comment on its line. Only a "Request changes" review starts a Revision; a
+comment starts nothing, and "Approve" accepts every assumption not answered.
+
 ## Answer
 
 Product skills are written in our own words. The four sources are reading material, and text

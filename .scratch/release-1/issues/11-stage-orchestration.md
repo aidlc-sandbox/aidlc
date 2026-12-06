@@ -135,6 +135,37 @@ from exhausting the subscription allowance.
 - The callee reads prompts at `job.workflow_sha`; a pull request opened before a product change
   runs the new product.
 
+**2026-12-06, from the consistency review.**
+
+- **The run file.** "The developer adds the chosen epic with a commit to `main`, directly or
+  through a pull request" cannot be done: the delivery repository's ruleset has no bypass, and
+  the author of a pull request cannot approve it ("Artifact layout, ownership and
+  traceability", ADR-0016). Decided with the developer in the review, and ADR-0011 amended:
+  - a dispatch `scope` in the home repository takes the bounded context code and `epics`
+    (`all` or epic identifiers);
+  - its job runs no Agent, in the home repository's `agent` environment. It refuses an
+    identifier that is not an epic on `main`, and the agent App opens a pull request that
+    changes only `docs/run.yaml`, on the branch `aidlc/scope/<code>`, which is no Work item;
+  - the owner of that path in CODEOWNERS, the developer in the sandbox, approves and merges
+    it, and the push evaluates "next work".
+- **Portability:** the corporate CODEOWNERS names who owns `docs/run.yaml`, and so who chooses
+  the Run scope. Nothing else changes.
+
+**2026-12-06, from the consistency review, on later changes.**
+
+- Superseded by [Consistency across artifacts](37-consistency-across-artifacts.md) (ADR-0016):
+  - a merged Amendment also starts a Revision, not only a "Request changes" review;
+  - the run that publishes a pull request evaluates "next work" once more before it ends,
+    which the Events table lacks;
+  - an Amendment (`aidlc/amend/<stage>/<id>-<n>`) and the Code Work item of a changed Contract
+    are further Work items, and the limits gain one open Amendment per Artifact.
+- Superseded by [Measuring the success criteria](17-measuring-the-success-criteria.md): the
+  evaluation that finds the run is over dispatches the `report` workflow. "Nothing else
+  starts" no longer holds.
+- Superseded by [Reviewer experience on GitHub](35-reviewer-experience-on-github.md): when the
+  adapter leaves a draft red, the App requests the owning team's review. "Gets nothing
+  automatic" no longer holds, though no Revision starts by itself.
+
 ## Answer
 
 The workflow keeps no state of its own. An event only wakes it, and one function, "next

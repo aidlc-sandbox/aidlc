@@ -72,6 +72,15 @@ created and no rule is built here ("Jira approval walking skeleton" runs it).
 - The product never polls. A transport that scans Jira on a schedule is not an answer.
 - The sandbox must cost nothing: free plans only, and nothing that starts a paid trial.
 
+**2026-12-06, from the consistency review.**
+
+- Superseded by [Jira approval path and trust](33-jira-approval-path-and-trust.md) (ADR-0015):
+  the rule's token is the Proxy reviewer's machine account's, with Actions write on the home
+  repository only. That account, not the developer, is the actor of the started run.
+- Superseded by [Review issue in Jira](32-review-issue-in-jira.md), which verified both on
+  Free: the validator "Validate a field" requires the comment of a transition, and the
+  condition "Restrict who can move a work item" limits a transition to a group.
+
 ## Answer
 
 It works at no cost, with one Jira Automation rule and no app. On Free it stops silently after

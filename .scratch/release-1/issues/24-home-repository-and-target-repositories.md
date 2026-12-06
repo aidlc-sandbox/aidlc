@@ -154,3 +154,11 @@ Full findings, the comparison table and the sources are on the branch
 organization ruleset targeted by a custom property replaces the per-repository ruleset step,
 the home repository's Access setting lets private callers use its workflows, and the
 repository creation process is Northwind Lending's own (point 10).
+
+## Comments
+
+**2026-12-06, from the consistency review.** Superseded by
+[Artifact layout, ownership and traceability](09-artifact-layout-ownership-and-traceability.md)
+(ADR-0008): release 1 has a delivery repository per bounded context and one target repository
+per Target, not the delivery monorepo of shape B. Repositories are created by a provisioning
+App from the home repository, not by the developer's `gh` session in a wizard.

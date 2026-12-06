@@ -69,6 +69,14 @@ check the catalog before writing new code, so that the reuse rate can be measure
   `DEP-BR-045`, and sections as `DEP-5.4` (ASCII only). The code is an input of the start-run
   dispatch; the specification does not declare one today. Artifacts cite them in a `covers` front matter field.
 
+**2026-12-06, from the consistency review.**
+
+- Superseded by [Product configuration](12-product-configuration.md): there is no table "stage
+  to kinds of reference material". What a Stage may read is the `reads` field of its agent
+  definition.
+- Corrected from "Write the synthetic inputs": the standards files are 691 to 1,108 words
+  each, so "under 1,100" misses `integration.md` by eight words.
+
 ## Answer
 
 The workflow, not the agent's instructions, decides what reference material a stage sees, and

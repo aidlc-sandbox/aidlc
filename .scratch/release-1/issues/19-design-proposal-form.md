@@ -131,3 +131,10 @@ a Copilot agent writes the same HTML. What changes is the static kit. It must be
 over Northwind Lending's real design system and kept in step with it, by hand or generated from
 its component library. If the corporate UI/UX team works in Figma, a link to a Figma frame
 cannot replace the rendered images in a review, and that would need its own decision.
+
+## Comments
+
+**2026-12-06, from the consistency review.** Superseded by
+[Consistency across artifacts](37-consistency-across-artifacts.md): a missing component of the
+design system is an Open question that names FDS-006 and the use case, not a "gap report". It
+is no Gap: the Devkit belongs to no Stage, so there is nothing to amend.

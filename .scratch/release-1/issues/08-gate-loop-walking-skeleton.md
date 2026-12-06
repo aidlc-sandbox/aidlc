@@ -32,6 +32,11 @@ names are in "Provision the GitHub sandbox".
 - Give the agent a view without the dev tooling: no `.claude/`, no root `CLAUDE.md`, no `.scratch/`. Check that the dummy agent really does not see the Pocock skills.
 - Measure the duration of each stage run; anything above 20 minutes is a portability note for `gh-aw`.
 
+**2026-12-06, from the consistency review.** Superseded by
+[Stage orchestration](11-stage-orchestration.md) (ADR-0011): the next Stage starts from the
+`push` to `main` that a merge makes, which evaluates "next work", not from
+`pull_request: closed`.
+
 ## Answer
 
 The gate loop works in the sandbox using only native pull request gestures:

@@ -105,3 +105,25 @@ stage with `copilot-requests: write`, the App as pull request author through saf
 Copilot tool-allowlist syntax and `gh aw audit` for transcripts. Then every point in the
 untested list is checked. Agent definitions, skills, prompts, templates, scripts and the
 product instruction file move unchanged.
+
+## Comments
+
+**2026-12-06, from the consistency review.** Later tickets changed parts of this answer:
+
+- Superseded by [Gate loop walking skeleton](08-gate-loop-walking-skeleton.md) (ADR-0007): the
+  Claude Code adapter runs the pinned CLI (`claude -p`), not `claude-code-action`.
+- Superseded by [Product configuration](12-product-configuration.md): the product instruction
+  file is `product/AGENTS.md`. The Claude Code adapter passes it with
+  `--append-system-prompt-file`; it is not placed as `AGENTS.md` in the agent's view.
+- Superseded by [Guardrails and audit](16-guardrails-and-audit.md) (ADR-0012): limits are not
+  "the adapter's tool allowlist". Guardrails limit what an Agent can reach. The adapter runs
+  `dontAsk` with `--tools`, `Bash(<prefix> *)` allow rules and a fixed denial of MCP,
+  subagents and web.
+- Superseded by [Copilot adapter in release 1](22-copilot-adapter-in-release-1.md) (ADR-0013):
+  release 1 builds the `gh-aw` adapter too, as a generator of one committed workflow per agent
+  definition, whose prompt inlines the definition's body and `product/AGENTS.md`. No
+  `.github/agents/*.agent.md` is written, now or on the move. Models are `opus` and `sonnet`
+  only; `haiku` waits until it is verified.
+- Superseded by
+  [Model and effort per stage, and the usage budget](36-model-and-effort-per-stage-and-the-usage-budget.md):
+  which model each Stage uses is decided there.

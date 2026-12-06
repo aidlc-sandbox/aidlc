@@ -34,6 +34,38 @@ Settled: a Stage that finds a gap upstream reports it and never fixes it in plac
   orchestration" cut.
 - Earlier sessions marked this "possibly beyond release 1".
 
+**2026-12-06, from the consistency review.** "A Contract that proves wrong" is completed, and
+ADR-0016 amended, because two rules made it impossible:
+
+- a Target has one open code pull request (ADR-0011), so the Work item of Code for the changed
+  Contract waited behind the pull request that had asked for the change, whose Revision failed
+  the Contract copies check;
+- contract copies are a protected path, so no Agent can update one (ADR-0012).
+
+Decided with the developer in the review:
+
+- Every Code job, a proposal or a Revision, begins with the adapter bringing the Target's
+  copies in line with the approved Contracts. The Agent then changes only the code. The check
+  of the changed paths counts only what the Agent changed, and the copies stay protected.
+- So a code pull request that is open when a Contract changes carries the new copy at its
+  next Revision, the one a merged Amendment starts included.
+- The Work item of Code for a changed Contract starts only where the copy on `main` still
+  differs once the Target's queue is free. It is then the next in that queue, before the next
+  story.
+- This replaces "The Code Agent of that Target updates the copy of the Contract and the code
+  together": the adapter updates the copy, the Agent the code.
+
+**2026-12-06, from the consistency review, on the branch of an Amendment.** Decided with the
+developer, and ADR-0016 amended:
+
+- The branch is `aidlc/amend/<stage>/<id>-<n>`, where `<stage>` is the Stage that owns the
+  Artifact. `aidlc/amend/<id>-<n>` could not tell an epic from its design proposal, which
+  takes the epic's identifier ("Artifact layout, ownership and traceability").
+- A design proposal is amended by the Agent `design`. The list of Agents had no line for it.
+- The identifier of a Contract is the identifier of the Target that provides it. It is the
+  `<id>` of the Contract's Amendment, under `architecture`, and the `<contract-id>` of
+  `aidlc/code/<target>/<contract-id>-<n>`.
+
 ## Answer
 
 A gap found downstream is corrected upstream, and the Agent that finds it starts the
