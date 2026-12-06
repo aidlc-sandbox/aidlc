@@ -1,0 +1,9 @@
+name: unpinned
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@3d3c42e
+      - uses: docker://alpine:3

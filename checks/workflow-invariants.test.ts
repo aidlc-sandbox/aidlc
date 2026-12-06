@@ -1,0 +1,92 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { checkWorkflowInvariants } from "./workflow-invariants.ts";
+
+function fixture(name: string, path = `.github/workflows/${name}`, folder = "workflows") {
+  return { path, text: readFileSync(new URL(`fixtures/${folder}/${name}`, import.meta.url), "utf8") };
+}
+
+test("no workflow at all is vacuously fine", () => {
+  assert.deepEqual(checkWorkflowInvariants([]), []);
+});
+
+test("guarded Agent jobs with minimal permissions and pinned actions pass", () => {
+  assert.deepEqual(
+    checkWorkflowInvariants([fixture("agent-guarded-by-route.yml"), fixture("agent-guarded-itself.yml")]),
+    [],
+  );
+});
+
+function rules(name: string, path?: string): string[] {
+  return checkWorkflowInvariants([fixture(name, path)]).map((f) => f.rule);
+}
+
+test("a workflow triggered by pull_request_target is refused", () => {
+  assert.deepEqual(rules("pull-request-target.yml"), ["no-pull-request-target"]);
+});
+
+test("actions pinned by tag, short SHA or image tag are refused", () => {
+  assert.deepEqual(rules("unpinned.yml"), ["pinned-by-sha", "pinned-by-sha", "pinned-by-sha"]);
+});
+
+test("a job that runs the Claude Code CLI outside the agent environment is refused", () => {
+  assert.deepEqual(rules("agent-without-environment.yml"), ["agent-environment"]);
+});
+
+test("an Agent job whose guard misses github.triggering_actor is refused", () => {
+  assert.deepEqual(rules("agent-without-guard.yml"), ["agent-login-guard"]);
+});
+
+test("an Agent job that runs whatever its guarded needs did is refused", () => {
+  assert.deepEqual(rules("agent-guard-bypassed.yml"), ["agent-login-guard"]);
+});
+
+test("an Agent job with inherited, write or read-all permissions is refused", () => {
+  const findings = checkWorkflowInvariants([fixture("agent-broad-permissions.yml")]);
+  assert.deepEqual(
+    findings.map((f) => [f.rule, f.message.match(/"(\w+)"/)?.[1]]),
+    [
+      ["agent-permissions", "inherits"],
+      ["agent-permissions", "writes"],
+      ["agent-permissions", "all"],
+    ],
+  );
+});
+
+test("a caller stub must pass secrets: inherit", () => {
+  assert.deepEqual(rules("stub.yml", "product/skeletons/delivery/.github/workflows/aidlc.yml"), []);
+  assert.deepEqual(
+    rules("stub-without-inherit.yml", "product/skeletons/delivery/.github/workflows/aidlc.yml"),
+    ["stub-secrets-inherit"],
+  );
+});
+
+test("a workflow that does not parse is reported", () => {
+  assert.deepEqual(rules("broken.yml"), ["workflow-yaml"]);
+});
+
+test("only workflow files are checked", () => {
+  assert.deepEqual(rules("pull-request-target.yml", "checks/fixtures/workflows/pull-request-target.yml"), []);
+});
+
+test("jobs that run Claude through an action, npx, a path or a bare command are Agent jobs", () => {
+  const findings = checkWorkflowInvariants([fixture("agent-evasions.yml")]);
+  const jobs = new Set(findings.filter((f) => f.rule === "agent-environment").map((f) => f.message.match(/"(\w+)"/)?.[1]));
+  assert.deepEqual([...jobs].sort(), ["action", "bare", "npx", "path"]);
+});
+
+test("a guard that can be bypassed by || or a status function is refused", () => {
+  assert.deepEqual(rules("agent-guard-or.yml"), ["agent-login-guard"]);
+});
+
+test("a home workflow must pin another repository's reusable workflow by SHA", () => {
+  assert.deepEqual(rules("home-calls-unpinned-workflow.yml"), ["pinned-by-sha"]);
+});
+
+test("actions used inside a local composite action are pinned too", () => {
+  const findings = checkWorkflowInvariants([
+    fixture("unpinned-composite.yml", ".github/actions/local/action.yml", "actions"),
+  ]);
+  assert.deepEqual(findings.map((f) => f.rule), ["pinned-by-sha"]);
+});

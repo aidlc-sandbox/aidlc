@@ -1,0 +1,9 @@
+# A caller stub: no logic, the home repository's reusable workflow at main.
+name: aidlc
+on:
+  push:
+    branches: [main]
+jobs:
+  call:
+    uses: aidlc-sandbox/aidlc/.github/workflows/next-work.yml@main
+    secrets: inherit

@@ -1,0 +1,21 @@
+name: evasions
+on: workflow_dispatch
+jobs:
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: anthropics/claude-code-action@3d3c42e5aac5ba805825da76410c181273ba90b1
+  npx:
+    runs-on: ubuntu-latest
+    steps:
+      - run: npx @anthropic-ai/claude-code -p "go"
+  path:
+    runs-on: ubuntu-latest
+    steps:
+      - run: ~/.local/bin/claude -p "go"
+  bare:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo start
+          claude
