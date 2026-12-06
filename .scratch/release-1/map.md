@@ -13,6 +13,12 @@ traceability chain complete and the five success criteria measurable. At least o
 slice is passed from Jira: a reviewer with no GitHub account sees the pull request there and
 approves or rejects it with a comment by transitioning the issue.
 
+The spec also covers three documents for people, delivered with release 1: the documentation
+of how the product works, with flow and sequence diagrams, read by no Agent; a guide to
+adopting the product in the corporate environment; and a roadmap that classifies the cuts by
+relevance and orders the improvements toward an enterprise product. The developer added them
+on 2026-12-06.
+
 ## Notes
 
 **Read first:** `docs/brief.md`, `docs/adr/`, `GLOSSARY.md` and the files in `docs/research/`.
@@ -177,7 +183,8 @@ input.
 
 ## Not yet specified
 
-Nothing. On 2026-12-06 the last four patches became tickets.
+Nothing. On 2026-12-06 the last four patches became tickets, and the developer added three
+tickets for the documents of the destination.
 
 ## Out of scope
 
@@ -186,7 +193,7 @@ Nothing. On 2026-12-06 the last four patches became tickets.
 - **Deploying to EKS**: agents generate deployment descriptors with the code, but no cluster is
   touched.
 - **Moving to the corporate environment**: a later effort. This map only records portability
-  notes.
+  notes, and release 1 writes the guide for the move ("Production adoption guide").
 - **Running the Copilot runtime in the sandbox**: validated only in the corporate environment.
   [Copilot adapter in release 1](issues/22-copilot-adapter-in-release-1.md) kept it out and
   proves the `gh-aw` adapter on `engine: claude` instead.
