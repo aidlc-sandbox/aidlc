@@ -148,7 +148,8 @@ _Avoid_: selection, slice (the **Vertical slice** is what release 1 carries)
 
 **Work item**:
 What one pull request carries: the **Artifacts** of one **Stage** for one subject, which is
-the **Run**, an epic, or a story on one **Target**. An **Agent** proposes it once and revises
+the **Run**, an epic, a story on one **Target**, an approved Artifact under **Amendment**, or
+a changed **Contract** on one Target. An **Agent** proposes it once and revises
 it as often as its **Gate** asks; it is done when the pull request is merged. It is stopped
 when its Agent will not be started again until a person acts outside the review: its last job
 failed, or its **Revisions** reached their limit. Waiting for a **Role** is not stopped.
@@ -157,8 +158,25 @@ _Avoid_: task (a **Task** is part of a story), ticket, job, proposal (a design p
 
 **Revision**:
 A new version of a **Work item**, made by its **Agent** in answer to a review that requests
-changes.
+changes or to a merged **Amendment** that the Work item asked for.
 _Avoid_: fix, rework, iteration
+
+**Gap**:
+Something an **Agent** finds upstream that prevents it from doing the right thing: an approved
+**Artifact** or the functional specification that contradicts itself or is silent, or a
+**Catalog** entry it needs and may not use. The Agent reports it in its pull request and
+never fixes it in place. A minor ambiguity is an Open question, not a Gap.
+_Avoid_: issue, blocker, defect
+
+**Amendment**:
+A **Work item** that corrects an approved **Artifact** after a **Gap**, proposed by the
+**Agent** of the Stage that owns it and approved again by the same **Gate**.
+_Avoid_: change request, rework, reopen
+
+**Clarification**:
+The answer to a **Gap** in the functional specification, written into the epic or story
+closest to it by an **Amendment**. The specification itself does not change during a **Run**.
+_Avoid_: spec change, erratum, note
 
 **First-pass approval**:
 A **Work item** merged as its **Agent** first proposed it: no **Revision**, no change by

@@ -76,6 +76,14 @@ cuts made in the sandbox only (declared deviations of the synthetic Devkit) are 
 | Epics ordered by declared dependencies in Code | [Stage orchestration](issues/11-stage-orchestration.md) | A change inside "next work". |
 | A notice for a failed proposal beyond GitHub's own notification | [When an agent cannot converge](issues/26-when-an-agent-cannot-converge.md) | The `notify` job opens an issue in the repository when the job has no pull request. |
 
+## Consistency across artifacts
+
+| Cut | Decided in | To take it up again |
+| --- | --- | --- |
+| A specification that changes during a Run | [Consistency across artifacts](issues/37-consistency-across-artifacts.md) | An Amendment of the Plan whose Gap is the specification's diff, with the regenerated index; the Amendments downstream follow from the list of citing Artifacts. |
+| A Target added after its stories exist | [Consistency across artifacts](issues/37-consistency-across-artifacts.md) | The event after provisioning (see "Orchestration"), and an Amendment of each story that gains Tasks on the new Target. |
+| Approved Artifacts redone automatically after an Amendment | [Consistency across artifacts](issues/37-consistency-across-artifacts.md) | "Next work" starts an Amendment of every approved Artifact in the list of citing Artifacts, instead of leaving it to a person. |
+
 ## Jira mirror
 
 | Cut | Decided in | To take it up again |

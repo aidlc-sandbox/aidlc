@@ -43,3 +43,12 @@ Decide:
 - The `record` job of `review` is eight checks over what Jira and GitHub return, so it can be
   tested against recorded answers. Its setup checklist already holds one live test, of
   Jira's error email.
+
+**2026-12-06, from "Consistency across artifacts".**
+
+- "Next work" gains rules to test: a Gap with no Amendment starts one; one open Amendment per
+  Artifact; no new Work item on an Artifact under Amendment; a merged Amendment starts a
+  Revision of each open pull request it answers that is older than the merge; an approved
+  Contract that differs from a Target's copy starts a Code Work item (ADR-0016).
+- Gaps are read from fixed headings of a pull request body written by an Agent, and a script
+  lists the Artifacts that cite an amended one from front matter identifiers.
