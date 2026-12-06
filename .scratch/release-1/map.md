@@ -110,6 +110,9 @@ input.
   fine-grained token can review pull requests in every repository of `aidlc-sandbox` but only
   where the team has write, which a repository must grant explicitly for code owners. Token and
   account credentials are in the developer's password manager only.
+- A Jira Automation rule's "Send web request" fails silently for the reviewer: only its audit
+  log shows the error, and it never retries. Each rule run costs 2 steps of the 150 a month on
+  Free. The scoped Jira token cannot read group membership.
 - `gh-aw` lets the agent name the pull request's branch. `preserve-branch-name: true` drops the
   random suffix and `allowed-branches` refuses names outside a pattern.
 
@@ -150,6 +153,7 @@ input.
 - [Measuring the success criteria](issues/17-measuring-the-success-criteria.md): a `report` workflow in the home repository, dispatched by hand or once when the run is over, recomputes every criterion from git and pull requests into a job summary and an artifact, with counts and no targets; lead time from the delivery repository's first commit to the last code merge, split into agent time and Gate wait; **First-pass approval** per six work item types; whole-module line coverage from a build of each target's `main`; catalog reuse over reused and rejected, plus realised reuse in code; per-rule chain completeness on the slice epic; planted cases and agent usage as extra sections; Jira is still not a source.
 - [Review issue in Jira](issues/32-review-issue-in-jira.md): one Jira issue of a new type `Review` per pull request, assigned to the holder, with an info panel (what to decide, for which commit, how), a one-line index, the summary and Open questions, and each Artifact as a PDF named with the commit; Approve, or Request changes with a comment Jira requires, both limited to a Jira group by a workflow condition that works on Free; a Revision replaces the PDFs, posts the Agent's reply and goes back to review; the other owner's reviews, a stopped Work item, the merge and the close become comments and statuses; Jira's own emails tell the holder.
 - [Create the Proxy reviewer account](issues/34-create-the-proxy-reviewer-account.md): `aidlc-proxy-reviewer`, a Free machine account with 2FA, is a `member` of `aidlc-sandbox` and the only member of the closed team `functional-expert`, which has no repository access yet; its fine-grained token (all repositories, Pull requests write, expires 2027-06-29) needed the owner's approval and sits only in the developer's password manager; the code-owner check is left to "Jira approval walking skeleton".
+- [Jira approval walking skeleton](issues/31-jira-approval-walking-skeleton.md): an approval and a rejection given in Jira reached the pull request as reviews of the Proxy reviewer in 16 to 20 s, through one Automation rule (2 steps a decision) and a job that rereads the changelog; the approval satisfied `functional-expert` where the developer's alone did not, a rejection started a Revision that carried the comment, both lapsed on push, a decision on a superseded commit recorded nothing, and the merge started the next work; a failed web request shows only in the rule's audit log, and a manual dispatch recovers it; the scoped Jira token cannot read groups.
 
 ## Not yet specified
 

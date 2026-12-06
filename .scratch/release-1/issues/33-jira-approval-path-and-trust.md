@@ -118,3 +118,29 @@ to a Role when people sign in through the company's identity provider.
   366 days.
 - Provisioning must grant `functional-expert` write on a delivery repository whose CODEOWNERS
   names it, or the Proxy reviewer's review counts for nothing.
+
+**2026-12-06, from "Jira approval walking skeleton".**
+
+- The path works as ADR-0014 says. The prototype's checks are a starting point:
+  - the account against a Role mapping;
+  - the status still being the decided one;
+  - an open pull request found by label;
+  - the commit shown at decision time, read from the changelog's history of the
+    description, equal to the head;
+  - one review per changelog entry id;
+  - a comment of the same author for a rejection.
+- The scoped Jira token cannot read group membership (`401 scope does not match`), so a check
+  against the Jira group needs another scope; the prototype used an environment variable.
+- A Proxy reviewer's review starts `pull_request_review` runs with actor and triggering actor
+  `aidlc-proxy-reviewer`; a decision dispatched by the rule runs as the token's owner.
+- A rejection's comment is created about 20 ms before its changelog entry. Pair them by author
+  within a window in both directions.
+- A failed web request is visible only in the rule's audit log: the reviewer's issue stays in
+  Approved and looks decided. A manual dispatch with the issue key recovered it, and a repeated
+  dispatch recorded nothing.
+- Every rule run costs 2 steps, failed or not. The usage meter lags a few minutes.
+- With only the ruleset's `required_reviewers` unmet, `reviewDecision` is `null`; read
+  `mergeStateStatus`.
+- The Functional Expert account cannot open the project settings, so it cannot see the rule.
+- Seen, not tried: a project rule's actions menu offers "Export JSON" to the project admin,
+  so a rule kept as a file may not need Administer Jira for export.
