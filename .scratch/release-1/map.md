@@ -125,6 +125,9 @@ input.
   and records Jira decisions; the Jira mirror never reads Jira back.
 - `gh-aw` lets the agent name the pull request's branch. `preserve-branch-name: true` drops the
   random suffix and `allowed-branches` refuses names outside a pattern.
+- The subscription is Max 5x with usage credits closed. `claude -p` in `stream-json` reports
+  the five-hour and seven-day utilization in an undocumented `rate_limit_event`. Opus 5.5 and
+  Sonnet 5.5 default to `medium` effort.
 - A draft pull request requests no code owner. The agent App's `@team` mention notifies nobody and it cannot request a team's review without Members read. "Request changes" needs text, and a push dismisses approvals but not a request for changes.
 
 ## Decisions so far
@@ -168,6 +171,7 @@ input.
 
 - [Jira approval path and trust](issues/33-jira-approval-path-and-trust.md): a transition only wakes a workflow `review` in the home repository, one reconciliation per pull request that records a valid Jira decision and then brings the Review issue in line; the rule's token is the machine account's, with Actions write on the home repository only, and the Proxy reviewer's token lives alone in a new `gate` environment; who holds a Role in Jira is a list of account ids in the environment file, checked together with the Jira group; eight checks, among them that the product's account wrote what the holder saw; the holder gets a confirmation comment, and its absence is the only sign of a failed path (ADR-0015).
 - [Reviewer experience on GitHub](issues/35-reviewer-experience-on-github.md): one body template for every Stage, opening with owners and the Open questions (assumed, alternative, link to the line), then each Role's checks, a table of the Artifacts, and the instructions and Agent record collapsed; "Request changes" needs one line of text and reads that review's line comments, "Approve" accepts the assumptions; a Revision replies with "You asked / Done / Where" and rewrites the body; a red draft reaches nobody, so the App requests the owning team, which needs Members read on the agent App.
+- [Model and effort per stage, and the usage budget](issues/36-model-and-effort-per-stage-and-the-usage-budget.md): `opus` with high effort for Planning and Architecture, `sonnet` with medium effort for the other four; a new optional `effort` field (low, medium, high) mapped to `--effort` and, on `gh-aw`, to `engine.env` or the model alias; limits stay at 30/100 and 60/200; the Agent record adds the subscription's five-hour and seven-day utilization, and the budget (about 24 executions) is measured on Planning and Architecture, not guessed; only the Gates pace the slice; usage credits stay off; values are tuned once by hand after the slice.
 
 ## Not yet specified
 

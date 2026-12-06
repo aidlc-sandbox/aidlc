@@ -53,7 +53,8 @@ They are not a sandbox.
   - The transcript (`stream-json`) is an Actions artifact kept 30 days.
   - The **Agent record** is written into the pull request, which keeps it as long as the
     pull request exists. It holds the product SHA, the model, duration, turns and tokens,
-    the permission denials, every input with its origin, and a link to the transcript. The
+    the subscription's five-hour and seven-day utilization at the end of the run (amended on
+    2026-12-06, empty when the CLI does not report it), the permission denials, every input with its origin, and a link to the transcript. The
     pull request remains the audit record of who approved what (ADR-0001).
   - On the `gh-aw` adapter the Agent record holds only what is known before the run plus a
     link to the run; the rest is read with `gh aw audit` (ADR-0013, amended on 2026-12-05).

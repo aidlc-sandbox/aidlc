@@ -33,6 +33,9 @@ corporate ones only in `engine:`, across repositories included. Since `guard`, `
   the sandbox's test bench; its hand-written publishing remains sandbox-only (ADR-0007).
 - **Models.** Agent definitions accept only `opus` and `sonnet`, the aliases `gh-aw` documents
   and resolves against the Copilot catalog. `haiku` waits until it is verified.
+  Effort (`low`, `medium`, `high`) becomes `CLAUDE_CODE_EFFORT_LEVEL` in `engine.env` on
+  `engine: claude` and an `?effort=` suffix on the model alias on `engine: copilot`; both
+  unverified (amended on 2026-12-06).
 - **Threat detection** stays on, at `gh-aw`'s default. An environment file key can turn it off,
   and it is `null` in `corporate.yaml` until the corporate environment decides its cost.
 - **Agent record.** On `gh-aw` it holds only what is known before the run: product SHA, agent,
