@@ -12,3 +12,13 @@
 - [ ] Decisions cite the Standards they apply and those they deviate from
 - [ ] The manifest names Targets, kinds, scaffolders from the Devkit index, consumed Contracts and the motivating decision, and never permissions or teams
 - [ ] Planning and Stories still never see the Catalog
+
+## Comments
+
+**2026-12-07, from ticket 53.** The Plan pull request `depreciation#1` is merged (`9959078`).
+The branch `aidlc/architecture/DEP` is claimed, and its adapter job failed in `guard` because
+the adapter knows only Planning (`workItemOf` in `core/agent-work.ts`). Once the Architecture
+Work item exists there, delete the branch and dispatch the `aidlc` stub of `depreciation` with
+no inputs: the evaluation claims it again and runs the Agent. The adapter receives `stage: architecture` and
+`subject: DEP`. Settle here that the Agent runs from a `push` to `main`, and that its commit
+lands on the claim.

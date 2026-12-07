@@ -12,3 +12,11 @@
 - [ ] The pull request opens as a draft with the footers on its commits
 - [ ] On a red draft the App requests the `tech-lead` team's review (the "App requesting a team's review with Members read" unverified item is settled here); a Revision on it receives `checks.md`
 - [ ] The "Docker under the scrub" unverified item is settled on the first run and recorded here
+
+## Comments
+
+**2026-12-07, from ticket 53.** The evaluation calls the adapter with `stage: code` and
+`subject: <story>`. The Target is not in the branch, so this ticket adds it as an input (the
+evaluation knows it from `start.item.target` in `core/advance.ts`). The adapter's checkout of a
+Target repository from a run of another repository uses that run's `github.token`. That works
+for public sandbox repositories, but not for private ones.

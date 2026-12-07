@@ -10,3 +10,10 @@
 - [ ] A Revision at `revision_limit` answers "Request changes" with the comment and runs no Agent
 - [ ] The "`notify` job after a `timeout-minutes` kill" and "what a usage-limit stop prints" unverified items are settled and recorded here
 - [ ] Product documentation: the Work item state diagram (diagram 7) on the "run and next work" page
+
+## Comments
+
+**2026-12-07, from ticket 53.** Every evaluation already lists the stopped Work items in its
+summary, with the ways on (`evaluationSummary` in `core/advance.ts`). `notify` goes in the
+adapter after a failed or cancelled `agent` job. The matrix job of `evaluate.yml` and
+`evaluate-again` run after it.

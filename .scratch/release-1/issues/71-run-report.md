@@ -11,3 +11,9 @@
 - [ ] The Run-over evaluation dispatches `report`
 - [ ] A manual dispatch on a Run in progress produces a partial report without failing
 - [ ] Product documentation: the "measuring" page
+
+## Comments
+
+**2026-12-07, from ticket 53.** The `advance` job of `evaluate.yml` exposes `run_over`
+(`true` or `false`), and its summary already says "The Run is over". Dispatch `report` from
+there.

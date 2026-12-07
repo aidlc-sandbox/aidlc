@@ -13,3 +13,12 @@
 - [ ] The Clarifications section format is in the epic and story templates
 - [ ] The "reading Gaps reliably from Agent-written bodies" unverified item is settled and recorded here
 - [ ] Product documentation: the "amendments" page and the Amendment sequence (diagram 4)
+
+## Comments
+
+**2026-12-07, from ticket 53.** `readWork` in `product/scripts/advance.ts` sets `gaps` and
+`answers` to `[]`: parse them from the bodies there, through a core. The evaluation already puts
+Revisions after a merged Amendment in the adapter's matrix, with `pull_request` set. They
+bypass the `revise` queue per pull request, and a queued second evaluation would start them
+again. Their job must therefore check again that the last commit is older than the merge (as
+ticket 52 said), or join that queue.
