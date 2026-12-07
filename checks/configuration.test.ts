@@ -12,7 +12,12 @@ const real = readTree(fileURLToPath(new URL("../", import.meta.url)), "product")
 const fixture = (name: string): string => readFileSync(new URL(`fixtures/configuration/${name}`, import.meta.url), "utf8");
 const AGENT = "product/agents/stories.md";
 const SKILL = { path: "product/skills/story-with-tasks/SKILL.md", text: "" };
-const withAgent = (text = fixture("stories.md")): FileEntry[] => [...real, SKILL, { path: AGENT, text }];
+// The Reference index files, as the `test` workflow checks them out into .reference/.
+const reference: FileEntry[] = ["standards", "catalog", "devkit"].map((family) => ({
+  path: `.reference/${family}/index.yaml`,
+  text: readFileSync(new URL(`fixtures/reference/${family}/index.yaml`, import.meta.url), "utf8"),
+}));
+const withAgent = (text = fixture("stories.md")): FileEntry[] => [...real, ...reference, SKILL, { path: AGENT, text }];
 
 function edited(files: readonly FileEntry[], path: string, edit: (text: string) => string): FileEntry[] {
   assert.ok(files.some((f) => f.path === path), `${path} is in the snapshot`);
@@ -134,6 +139,23 @@ test("Agent definition: every command prefix becomes an allow rule and every wri
   assert.deepEqual(placeholder.map((f) => f.message), ['`writes` "docs/stories/<stage>-S*-*.md" names the unknown placeholder <stage>']);
   const braces = checkConfiguration(withAgent(fixture("stories.md").replace("-S*-*.md", "-S*-*.{md,yaml}")));
   assert.deepEqual(braces.map((f) => f.rule), ["agent-writes"]);
+});
+
+test("Agent definition: every kind in reads is defined by the Reference index files", () => {
+  assert.deepEqual(checkConfiguration(withAgent(fixture("stories.md").replace("reads: [standards.backend.coding]", "reads: [standards.backend, catalog.capabilities, catalog.integration.approved]"))), []);
+  const unknown = checkConfiguration(withAgent(fixture("stories.md").replace("reads: [standards.backend.coding]", "reads: [standards.backend.testing, glossary]")));
+  assert.deepEqual(unknown.map((f) => f.message), [
+    '`reads` names "standards.backend.testing", which no index file of the Reference repository defines',
+    '`reads` names "glossary", which no index file of the Reference repository defines',
+  ]);
+});
+
+test("Agent definition: reads cannot pass unchecked, and a broken index file is reported", () => {
+  const without = withAgent().filter((f) => !f.path.startsWith(".reference/"));
+  assert.deepEqual(rules(without), ["agent-reads product/agents/stories.md"]);
+  assert.deepEqual(checkConfiguration(withAgent(fixture("stories.md").replace("reads: [standards.backend.coding]", "reads: []")).filter((f) => !f.path.startsWith(".reference/"))), []);
+  const broken = edited(withAgent(), ".reference/devkit/index.yaml", () => "entries: [{ id: x }]\n");
+  assert.deepEqual(rules(broken), ["reference-index .reference/standards/index.yaml"]);
 });
 
 test("Agent definition: an unknown field or no front matter is refused", () => {

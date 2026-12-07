@@ -55,7 +55,7 @@ visibility of new repositories is a setting of the environment.
 | --- | --- | --- | --- |
 | `role_team_access` | `write` | `write` | `write` |
 | `ruleset.require_code_owner_review` | yes | yes | yes |
-| `ruleset.required_checks` | `checks / specification-index` | none | none |
+| `ruleset.required_checks` | `checks / specification-index`, `checks / plan-coverage` | none | none |
 | `ruleset.dismiss_stale_reviews_on_push` | yes | yes | yes |
 | `ruleset.allowed_merge_methods` | `merge` | `merge` | `merge` |
 | `ruleset.bypass_actors` | none | none | none |
@@ -112,7 +112,9 @@ a definition with `commands` must list `execute` in `tools`.
 | `timeout` | yes | integer, 1 to 360 | Minutes, the job's timeout-minutes. |
 | `max_turns` | yes | integer, at least 1 | Turn limit. |
 
-No Agent definition exists yet.
+| Agent | `description` | `model` | `effort` | `skills` | `tools` | `commands` | `reads` | `writes` | `timeout` | `max_turns` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| [`planning`](../../product/agents/planning.md) | Proposes the Plan of a Run and its epics from the Bounded context's functional specification. | `opus` | `high` | `plan-and-epics` | `read`, `search`, `edit`, `execute` | `node` |  | `docs/plan.md`, `docs/epics/<code>-E*.md` | `30` | `100` |
 
 ## Environments
 
@@ -124,7 +126,7 @@ Both files share [one schema](../../product/schemas/environment.schema.json) ([A
 | --- | --- | --- |
 | `runtime` | `gh-aw` | `claude-code` |
 | `engine` | `copilot` | `claude` |
-| `versions.claude_code_cli` | _unknown_ | `2.1.332` |
+| `versions.claude_code_cli` | _unknown_ | `2.1.337` |
 | `versions.gh_aw` | _unknown_ | `v1.2.2` |
 | `threat_detection` | _unknown_ | yes |
 | `github.organization` | _unknown_ | `aidlc-sandbox` |

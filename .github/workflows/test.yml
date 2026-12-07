@@ -56,5 +56,17 @@ jobs:
       - name: actionlint on every home workflow
         run: actionlint -color
 
+      - name: Name the Reference repository and the tag the sandbox pins
+        id: reference
+        run: node checks/reference-pin.ts sandbox >> "$GITHUB_OUTPUT"
+
+      - name: Check out the Reference repository at that tag, for the Agent definitions' reads
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.reference.outputs.repository }}
+          ref: ${{ steps.reference.outputs.tag }}
+          path: .reference
+          persist-credentials: false
+
       - name: Static checks (workflow invariants, Skills, documents for people, configuration, reference page, derived ownership, Specification index)
         run: npm run check

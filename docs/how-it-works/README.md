@@ -17,14 +17,18 @@ value.
 4. [The functional specification and its index](specification.md): the format contract, the
    Specification index and its freshness check.
 5. [Artifact checks](artifact-checks.md): `covers` coverage and the Catalog consultation.
-6. [Guardrails and audit](guardrails-and-audit.md): what an Agent can reach, the path check
+6. [Agents and Runtimes](agents-and-runtimes.md): what an Agent is made of, and how the Claude
+   Code adapter runs one and opens its pull request.
+7. [What happens at a Gate](gate.md): the Gate loop and the pull request body, from the
+   reviewer's side.
+8. [Guardrails and audit](guardrails-and-audit.md): what an Agent can reach, the path check
    and the Agent record.
-7. [Testing](testing.md): how the Product itself is tested.
-8. [Reference](reference.md): every configured value (the Approval matrix, the baseline, the
-   Agent definition fields and both environments), generated from the Product configuration.
+9. [Testing](testing.md): how the Product itself is tested.
+10. [Reference](reference.md): every configured value (the Approval matrix, the baseline, the
+    Agent definitions and both environments), generated from the Product configuration.
 
-More pages are added as each mechanism is built: the Run and "next work", what happens at a Gate, Amendments, Jira, Agents and Runtimes,
-and measuring.
+More pages are added as each mechanism is built: the Run and "next work", Amendments, Jira and
+measuring.
 
 ## Portability
 

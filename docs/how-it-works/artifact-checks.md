@@ -57,9 +57,15 @@ The reuse rate of the run report is counted from the same rows.
 ## Where they run
 
 The executors print one line per problem, as a GitHub annotation inside Actions, and exit
-non-zero. They need the Product's dependencies installed, because they parse YAML. Making
-them required checks of the Delivery repository belongs to the Stage that proposes each
-Artifact: coverage at Planning and Stories, the consultation at Architecture.
+non-zero. They need the Product's dependencies installed, because they parse YAML.
+
+- The Plan's coverage is the required check `plan-coverage` of every Delivery repository, run by
+  its `checks` stub from the reusable workflow `delivery-checks` on every pull request and push
+  to `main`. Until the Plan exists it has nothing to check and passes.
+- The Skill `plan-and-epics` runs the same command in its self-check, so the Planning Agent
+  finds an uncovered rule before its pull request opens.
+- The epic-level coverage and the consultation become required checks with the Stages that
+  propose their Artifacts: Stories and Architecture.
 
 ## Portability
 

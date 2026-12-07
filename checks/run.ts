@@ -1,10 +1,15 @@
 // Executor of the static checks of the home repository: reads the working tree, runs every
-// check's core and reports the findings. Exits non-zero when there is any.
+// check's core and reports the findings. Exits non-zero when there is any. The `test` workflow
+// checks out the Reference repository at its pinned tag into `.reference/` first, so that the
+// Agent definitions' `reads` are checked against its index files.
 // Usage: node checks/run.ts [repository root]
 
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { REFERENCE_INDEXES } from "../product/scripts/core/reference-reads.ts";
 import { readTree } from "./files.ts";
 import type { Finding } from "./snapshot.ts";
-import { checkConfiguration } from "./configuration.ts";
+import { checkConfiguration, REFERENCE_CHECKOUT } from "./configuration.ts";
 import { checkDerivedOwnership, GOLDEN_DIRECTORY } from "./derived-ownership.ts";
 import { checkDocumentsForPeople } from "./documents-for-people.ts";
 import { checkReferencePage, REFERENCE_PAGE } from "./reference-page.ts";
@@ -19,6 +24,10 @@ const files = [
   ...readTree(root, "docs/how-it-works").filter((f) => f.path === REFERENCE_PAGE),
   ...readTree(root, GOLDEN_DIRECTORY),
   ...readTree(root, "checks").filter((f) => f.path === SPECIFICATION_FIXTURE || f.path === SPECIFICATION_GOLDEN),
+  // The Reference index files, when the Reference repository is checked out at its pinned tag.
+  ...(existsSync(join(root, REFERENCE_CHECKOUT))
+    ? readTree(root, REFERENCE_CHECKOUT).filter((f) => (REFERENCE_INDEXES as readonly string[]).some((p) => f.path === `${REFERENCE_CHECKOUT}${p}`))
+    : []),
 ];
 
 const checks: Array<[string, (f: typeof files) => Finding[]]> = [

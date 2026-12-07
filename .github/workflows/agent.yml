@@ -1,0 +1,324 @@
+# The Claude Code adapter (ADR-0007, ADR-0012): runs one Agent on one Work item and opens its pull
+# request. Called by start-run for Planning; later Stages call it too.
+#
+# - `guard` holds no secret: it reads the Agent definition and the environment file.
+# - `agent` runs the pinned `claude -p` in a working tree of the Work item's repository, with a
+#   read-only view outside it (the product's scripts and schemas, only the definition's Skills,
+#   only the Reference material it reads, work.json). The subscription token is in that one step
+#   and scrubbed from the Agent's shell. The job then carries the Agent's change out as a patch.
+# - `publish` runs on a fresh runner, where nothing the Agent ran can still be running: it
+#   applies the patch to a fresh checkout at the same commit, runs the path check, and only then
+#   mints the agent App's token, commits, pushes the Work item's branch and opens the pull request.
+name: agent
+
+on:
+  workflow_call:
+    inputs:
+      stage:
+        description: "The Stage: planning"
+        type: string
+        required: true
+      subject:
+        description: "The Work item's subject: the Bounded context code for Planning"
+        type: string
+        required: true
+      repository:
+        description: "owner/name of the repository the Agent works in and the pull request goes to"
+        type: string
+        required: true
+      trigger:
+        description: "What started the Agent, for its Agent record"
+        type: string
+        required: true
+      canary:
+        description: "Plant a CLAUDE.md, an AGENTS.md and a .claude/skills/canary/ after the configuration check, and fail if the Agent saw them"
+        type: boolean
+        required: false
+        default: false
+
+permissions: {}
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      operator: ${{ steps.plan.outputs.operator }}
+      timeout: ${{ steps.plan.outputs.timeout }}
+      job_timeout: ${{ steps.plan.outputs.job_timeout }}
+      branch: ${{ steps.plan.outputs.branch }}
+      cli_version: ${{ steps.plan.outputs.cli_version }}
+      reads: ${{ steps.plan.outputs.reads }}
+      reference_repository: ${{ steps.plan.outputs.reference_repository }}
+      reference_tag: ${{ steps.plan.outputs.reference_tag }}
+      transcript: ${{ steps.plan.outputs.transcript }}
+      changes: ${{ steps.plan.outputs.changes }}
+    steps:
+      - name: Check out the product at the commit this workflow runs from
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Read the Agent definition and the environment
+        id: plan
+        env:
+          STAGE: ${{ inputs.stage }}
+          SUBJECT: ${{ inputs.subject }}
+          REPOSITORY: ${{ inputs.repository }}
+        run: node product/scripts/agent-job.ts plan
+
+  agent:
+    needs: guard
+    # The operator only: the agent environment holds the subscription token and the App's key.
+    if: needs.guard.outputs.operator == github.actor && needs.guard.outputs.operator == github.triggering_actor
+    runs-on: ubuntu-latest
+    environment: agent
+    timeout-minutes: ${{ fromJSON(needs.guard.outputs.job_timeout) }}
+    permissions:
+      contents: read
+    concurrency:
+      group: agent-${{ inputs.repository }}-${{ needs.guard.outputs.branch }}
+      cancel-in-progress: false
+    env:
+      STAGE: ${{ inputs.stage }}
+      SUBJECT: ${{ inputs.subject }}
+      REPOSITORY: ${{ inputs.repository }}
+    outputs:
+      base: ${{ steps.prepare.outputs.base }}
+      reference_paths: ${{ steps.prepare.outputs.reference_paths }}
+      started_at: ${{ steps.run.outputs.started_at }}
+    steps:
+      - name: Name the product commit
+        env:
+          PRODUCT_REPOSITORY: ${{ job.workflow_repository }}
+          PRODUCT_SHA: ${{ job.workflow_sha }}
+        run: |
+          {
+            echo "PRODUCT_REPOSITORY=$PRODUCT_REPOSITORY"
+            echo "PRODUCT_SHA=$PRODUCT_SHA"
+            echo "VIEW=$RUNNER_TEMP/aidlc"
+            echo "RUN=$RUNNER_TEMP/aidlc-run"
+          } >> "$GITHUB_ENV"
+
+      - name: Check out the product
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: product
+          path: home
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        working-directory: home
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Check out the working tree
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.repository }}
+          ref: main
+          path: work
+          persist-credentials: false
+
+      - name: Check out the Reference repository at its pinned tag
+        if: needs.guard.outputs.reads == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.guard.outputs.reference_repository }}
+          ref: ${{ needs.guard.outputs.reference_tag }}
+          path: reference
+          persist-credentials: false
+
+      - name: Refuse agent configuration, then build the Agent's view
+        id: prepare
+        env:
+          READS: ${{ needs.guard.outputs.reads }}
+        run: |
+          set -euo pipefail
+          reference=()
+          if [ "$READS" = true ]; then reference=(reference); fi
+          node home/product/scripts/agent-job.ts prepare home "$GITHUB_WORKSPACE/work" "$VIEW" "$RUN" "${reference[@]}"
+          (cd "$VIEW" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
+
+      - name: Plant the canary
+        if: inputs.canary
+        run: node home/product/scripts/agent-job.ts plant-canary "$GITHUB_WORKSPACE/work" "$RUN"
+
+      - name: Lock the view and remove the checkouts it was built from
+        run: |
+          set -euo pipefail
+          node home/product/scripts/agent-job.ts lock "$VIEW"
+          rm -rf home reference
+
+      - name: Install the Bash sandbox and the pinned Claude Code CLI
+        env:
+          CLI_VERSION: ${{ needs.guard.outputs.cli_version }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          npm install -g --no-fund --no-audit "@anthropic-ai/claude-code@$CLI_VERSION"
+          claude --version
+
+      - name: Run the Agent
+        id: run
+        timeout-minutes: ${{ fromJSON(needs.guard.outputs.timeout) }}
+        working-directory: work
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set -uo pipefail
+          mapfile -t args < <(jq -r '.args[]' "$RUN/invocation.json")
+          while IFS='=' read -r name value; do export "$name=$value"; done < <(jq -r '.env | to_entries[] | "\(.key)=\(.value)"' "$RUN/invocation.json")
+          echo "started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+          claude -p "$(cat "$RUN/prompt.md")" "${args[@]}" < /dev/null > "$RUN/transcript.jsonl" 2> "$RUN/stderr.txt"
+          echo "The CLI exited with $?" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Everything below runs on what the Agent may have changed, with no secret: the adapter's
+      # scripts come from a fresh checkout.
+      - name: Check out the adapter again
+        if: always() && steps.prepare.outcome == 'success'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: product/scripts
+          path: adapter
+          persist-credentials: false
+
+      - name: Install the adapter's dependencies
+        if: always() && steps.prepare.outcome == 'success'
+        working-directory: adapter
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+      - name: Remove the canary
+        if: always() && steps.prepare.outcome == 'success' && inputs.canary
+        run: node adapter/product/scripts/agent-job.ts remove-canary "$GITHUB_WORKSPACE/work"
+
+      - name: Keep the transcript
+        if: always() && steps.prepare.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.guard.outputs.transcript }}
+          path: |
+            ${{ runner.temp }}/aidlc-run/transcript.jsonl
+            ${{ runner.temp }}/aidlc-run/stderr.txt
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: Read the Agent record
+        if: always() && steps.prepare.outcome == 'success'
+        run: node adapter/product/scripts/agent-job.ts record "$RUN"
+
+      - name: Check the canary
+        if: inputs.canary
+        run: node adapter/product/scripts/agent-job.ts canary "$RUN"
+
+      - name: Carry the change out as a patch
+        run: node adapter/product/scripts/agent-job.ts patch "$GITHUB_WORKSPACE/work" "$VIEW" "$RUN" "$RUNNER_TEMP/changes"
+
+      - name: Upload the change
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.guard.outputs.changes }}
+          path: ${{ runner.temp }}/changes/
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    needs: [guard, agent]
+    if: needs.guard.outputs.operator == github.actor && needs.guard.outputs.operator == github.triggering_actor
+    runs-on: ubuntu-latest
+    environment: agent
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      STAGE: ${{ inputs.stage }}
+      SUBJECT: ${{ inputs.subject }}
+      REPOSITORY: ${{ inputs.repository }}
+      BASE: ${{ needs.agent.outputs.base }}
+    steps:
+      - name: Name the product commit and the working repository
+        env:
+          PRODUCT_REPOSITORY: ${{ job.workflow_repository }}
+          PRODUCT_SHA: ${{ job.workflow_sha }}
+        run: |
+          {
+            echo "PRODUCT_REPOSITORY=$PRODUCT_REPOSITORY"
+            echo "PRODUCT_SHA=$PRODUCT_SHA"
+            echo "REPOSITORY_NAME=${REPOSITORY#*/}"
+          } >> "$GITHUB_ENV"
+
+      - name: Check out the product
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: product
+          path: home
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        working-directory: home
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Check out the working repository at the commit the Agent worked on
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.repository }}
+          ref: ${{ needs.agent.outputs.base }}
+          path: work
+          persist-credentials: false
+
+      - name: Download the change
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.guard.outputs.changes }}
+          path: ${{ runner.temp }}/changes
+
+      - name: Apply the change and check its paths
+        run: node home/product/scripts/agent-job.ts check home "$GITHUB_WORKSPACE/work" "$RUNNER_TEMP/changes"
+
+      - name: Mint the agent App token for the working repository
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ env.REPOSITORY_NAME }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Commit, push the Work item's branch and open the pull request
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          STARTED_AT: ${{ needs.agent.outputs.started_at }}
+          REFERENCE_PATHS: ${{ needs.agent.outputs.reference_paths }}
+          TRIGGER: ${{ inputs.trigger }}
+          ACTOR: ${{ github.actor }}
+        run: node home/product/scripts/agent-job.ts publish home "$GITHUB_WORKSPACE/work" "$RUNNER_TEMP/changes"

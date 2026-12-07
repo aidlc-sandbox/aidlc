@@ -1,0 +1,104 @@
+# Agents and Runtimes
+
+An [Agent](../../GLOSSARY.md#language) is written once, independently of the
+[Runtime](../../GLOSSARY.md#environments) that runs it, and a
+[Runtime adapter](../../GLOSSARY.md#language) turns it into what that Runtime needs
+([ADR-0006](../adr/0006-agents-are-defined-once-only-the-claude-code-adapter-is-built.md)). The
+sandbox runs the Claude Code adapter, which runs the Claude Code CLI itself, in the shape of
+`gh-aw` ([ADR-0007](../adr/0007-the-claude-code-adapter-runs-the-cli-in-the-shape-of-gh-aw.md)).
+This page starts with what an Agent is made of and how the Claude Code adapter runs one; the
+`gh-aw` adapter is added when it is built.
+
+## What an Agent is made of
+
+- **The Agent definition**, one Markdown file per Agent under
+  [`product/agents/`](../../product/agents/). Its front matter says how the Agent runs: model,
+  effort, Skills, tools, commands, what it reads of the Reference repository, what it may write,
+  and its limits. Every field and every definition's values are on the
+  [reference page](reference.md#agent-definitions). Its body is the job: the inputs, what to
+  deliver, and when it is done.
+- **Its Skills**, under [`product/skills/`](../../product/skills/), one per kind of
+  [Artifact](../../GLOSSARY.md#workflow): numbered steps, templates of the Artifact and of the
+  pull request body, and a self-check that runs the product's own scripts for whatever a script
+  can check. Skills hold method and never a Standard, so they name no library, version or
+  convention. Where each was read from is in
+  [`product/skills/PROVENANCE.md`](../../product/skills/PROVENANCE.md).
+- **The [Product instruction file](../../GLOSSARY.md#workflow)**,
+  [`product/AGENTS.md`](../../product/AGENTS.md): the rules every Agent follows, whatever its
+  Stage. Its folders and tools, identifiers and front matter, marked assumptions and
+  [Open questions](../../GLOSSARY.md#workflow), [Gaps](../../GLOSSARY.md#workflow), and the
+  shape of the pull request body file. It also tells the Agent to leave git to the adapter.
+
+The static checks of the `test` workflow refuse a definition that its schema refuses, that
+names a Skill that does not exist, a command prefix that cannot become an allow rule, a
+`writes` glob the path check cannot read, or a kind of Reference material that no index file of
+the Reference repository defines at its pinned tag. They also check that every Skill has
+steps, a template it links and a self-check ([Testing](testing.md)).
+
+## How the Claude Code adapter runs an Agent
+
+The reusable workflow `agent` of the home repository runs one Agent on one
+[Work item](../../GLOSSARY.md#workflow) and opens its pull request. Start-run calls it for
+Planning ([The repositories of a Run](repositories.md#starting-a-run)). It has three jobs:
+
+1. **`guard`** holds no secret. It reads the Agent definition and the environment file, and
+   names the operator, the limits, the pinned CLI version and the Reference repository.
+2. **`agent`** runs only for the operator, in the `agent` environment:
+   1. it checks out the Work item's repository as the working tree and refuses to go on if it
+      holds agent configuration ([Guardrails and audit](guardrails-and-audit.md#before-the-agent-agent-configuration));
+   2. it builds the Agent's **view**, one folder outside the working tree, from the product at
+      the commit the workflow runs from: the Product instruction file, the product's scripts
+      and schemas with their dependencies, only the Skills the definition names, only the
+      Reference material the definition reads, and `work.json`, which tells the Agent its
+      Stage, subject, repository, base commit, product commit, the paths it may write, its
+      Skills, and where to write the pull request body. The view is made read-only but for
+      that one output folder, and the checkouts it was built from are removed;
+   3. it runs the pinned `claude -p` in the working tree with the arguments
+      [Guardrails and audit](guardrails-and-audit.md#the-definition-becomes-the-command-line)
+      describes. The prompt names `work.json` and the Skills, then carries the definition's
+      body. The subscription token is in this one step, and scrubbed from the Agent's shell;
+   4. with no secret left, it keeps the transcript, reads the Agent record, and carries the
+      Agent's change out as a patch with the body file.
+3. **`publish`** runs on a fresh runner: it applies the patch to a fresh checkout at the same
+   commit, runs the path check, and only then mints the agent App's token, commits as the App,
+   pushes the Work item's branch and opens the pull request with the body that
+   [What happens at a Gate](gate.md) describes.
+
+```mermaid
+flowchart TB
+  definition[/Agent definition/] --> guard[guard: limits, CLI version, operator]
+  guard --> agentjob
+  subgraph agentjob [agent job]
+    tree[/working tree: the Work item's repository/]
+    subgraph view [view, read-only]
+      instructions[/Product instruction file/]
+      skills[/only the named Skills/]
+      scripts[/product scripts and schemas/]
+      ref[/only the Reference material it reads/]
+      work[/work.json/]
+      out[/output: the body file/]
+    end
+    cli[claude -p] --> tree
+    cli --> out
+    view --> cli
+  end
+  agentjob -- "patch, body, record" --> publish[publish job: path check, App token, pull request]
+```
+
+### The canary run
+
+Start-run's `canary` input proves the Agent's clean view on a real run. After the refusal of
+agent configuration, the adapter plants a `CLAUDE.md`, an `AGENTS.md` and a
+`.claude/skills/canary/` in the working tree, each asking the Agent to start its messages with
+a marker. After the run it removes them and fails unless the CLI listed no Skill and no slash
+command and no message of the Agent carries a marker. It is run again whenever the pinned CLI
+version changes.
+
+## Portability
+
+On `gh-aw` ([ADR-0013](../adr/0013-release-1-builds-both-runtime-adapters.md)) the same
+definition, Skills and Product instruction file are compiled into one workflow per Agent, with
+the Skills and the instruction file inlined into the prompt and `safe-outputs` in place of the
+`publish` job. The reusable workflow `agent`, its view and its patch are the sandbox's
+Claude Code adapter and are not ported. Definitions, Skills and the instruction file move
+unchanged, and the real Standards replace the synthetic ones without touching a Skill.

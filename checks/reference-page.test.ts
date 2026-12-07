@@ -44,12 +44,13 @@ test("the Approval matrix shows Roles, paths and the required_reviewers rules pe
 });
 
 test("every Agent definition field is listed, and each definition gets a row", () => {
-  const without = renderReferencePage(product);
+  const without = renderReferencePage(product.filter((f) => !f.path.startsWith("product/agents/")));
   for (const field of ["name", "description", "model", "effort", "skills", "tools", "commands", "reads", "writes", "timeout", "max_turns"]) {
     assert.match(without, new RegExp(`\\| \`${field}\` \\| (yes|no) \\|`), field);
   }
   assert.match(without, /No Agent definition exists yet\./);
   const page = renderReferencePage([...product, agent]);
+  assert.match(page, /\| \[`planning`\]\(\.\.\/\.\.\/product\/agents\/planning\.md\) \| Proposes .* \| `opus` \| `high` \| `plan-and-epics` \|/);
   assert.match(page, /\| \[`stories`\]\(\.\.\/\.\.\/product\/agents\/stories\.md\) \| Proposes .* \| `sonnet` \| `medium` \(default\) \| `story-with-tasks` \|/);
   assert.doesNotMatch(page, /No Agent definition exists yet\./);
 });

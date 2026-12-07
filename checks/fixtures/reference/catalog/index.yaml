@@ -1,0 +1,8 @@
+# Shaped like catalog/index.yaml of aidlc-sandbox/reference at v0.1.0, cut to one row.
+entries:
+  - id: ledger-postings
+    name: Ledger Postings
+    purpose: Single entry point through which subledgers book journal entries in the general ledger.
+    status: production
+    capabilities: catalog/ledger-postings/capabilities.md
+    integration: catalog/ledger-postings/integration.md

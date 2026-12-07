@@ -780,9 +780,11 @@ three documents for people.
     because `dontAsk` denies Edit and Write unless a rule names them (ADR-0012, amended on
     2026-12-07).
   - The fixed `--disallowedTools "mcp__*" WebFetch WebSearch Task`.
-  - `--strict-mcp-config` with no servers.
+  - `--strict-mcp-config` with no servers, and `--disable-slash-commands`: the Skills are files
+    of the Agent's view, named in its prompt, so the CLI lists no Skill of its own (amended on
+    2026-12-07, ticket 50).
   - `--append-system-prompt-file` with the Product instruction file, and `--add-dir` on the
-    product view for the Skills.
+    Agent's view.
   - `--output-format stream-json --verbose --no-session-persistence`.
 - **Environment:**
   - `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1`, `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS=1` and
@@ -796,6 +798,9 @@ three documents for people.
     render fails on a script, a `style` attribute or an unused state;
   - for Code, run the product's checks;
   - write the cause before exiting on `max_turns`, the usage limit or the path check;
+  - carry the change out as a patch to a `publish` job on a fresh runner, which applies it to
+    a fresh checkout at the same commit and runs the path check there (amended on 2026-12-07,
+    ticket 50: nothing the Agent left on its runner can reach the token);
   - only then mint the App token, commit with footers, and open the pull request (Code as a
     draft) or push the Revision with its reply;
   - when a draft stays red, request the owning team's review;

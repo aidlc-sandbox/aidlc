@@ -1,0 +1,232 @@
+// What the Claude Code adapter prepares for one execution of an Agent (ADR-0007, ADR-0012):
+// the Work item's branch and identity, the Agent's view outside the working tree, its
+// `work.json`, its prompt, the inputs of its Agent record and the names of what it uploads.
+// The executor (agent-job.ts) does the copying, the checkouts and the run.
+//
+// The Agent's view is one folder, added to the CLI with `--add-dir`, holding:
+//   product/   the Product instruction file, the product's scripts and schemas
+//   skills/    only the Skills the definition names
+//   reference/ only the Reference material the definition `reads` (absent when it reads none)
+//   input/     work.json, and the review and checks of a Revision
+//   output/    the one writable folder: the pull request body file
+// Everything but `output/` is made read-only before the Agent starts.
+//
+// Release 1 builds the Planning Work item here; later Stages add theirs.
+
+import type { AgentDefinition } from "./claude-code-flags.ts";
+import { resolveWrites, type WorkItemIdentity } from "./path-check.ts";
+import type { RepositoryKind } from "./ownership.ts";
+
+/** The front matter of an Agent definition, as its schema checks it, and its body. */
+export type FullAgentDefinition = AgentDefinition & {
+  description: string;
+  skills: readonly string[];
+  reads: readonly string[];
+  writes: readonly string[];
+};
+
+export type Stage = "planning";
+
+/** One Work item; Planning's subject is the Run, named by its Bounded context code. */
+export type WorkItem = { stage: "planning"; code: string };
+
+type StageFacts = {
+  /** As people name it, in the head line. */
+  name: string;
+  agent: string;
+  /** The kind of repository its pull request is in. */
+  repository: RepositoryKind;
+  /** What the Agent reads from its working tree; the Agent record lists them with their origin. */
+  inputs: readonly string[];
+};
+
+export const STAGES: Readonly<Record<Stage, StageFacts>> = {
+  planning: { name: "Planning", agent: "planning", repository: "delivery", inputs: ["docs/specification.md", "docs/specification.index.md"] },
+};
+
+const CODE = /^[A-Z][A-Z0-9]{1,9}$/;
+
+export function workItemOf(stage: string, subject: string): WorkItem {
+  if (stage !== "planning") throw new Error(`the Stage "${stage}" has no Work item in the adapter yet`);
+  if (!CODE.test(subject)) throw new Error(`"${subject}" is not a Bounded context code`);
+  return { stage, code: subject };
+}
+
+/** The Work item's branch: its identity and its claim (ADR-0011). */
+export function branchOf(item: WorkItem): string {
+  return `aidlc/${item.stage}/${item.code}`;
+}
+
+/** What fills the placeholders of the definition's `writes`. */
+export function identityOf(item: WorkItem): WorkItemIdentity {
+  return { code: item.code };
+}
+
+/** How the head line names the subject. */
+export function subjectOf(item: WorkItem): string {
+  return `Run \`${item.code}\``;
+}
+
+/** The names of the two artifacts an execution uploads; an artifact name holds no slash. */
+export function artifactNames(item: WorkItem, attempt: number): { transcript: string; changes: string } {
+  const suffix = `${item.stage}-${item.code}-${attempt}`;
+  return { transcript: `transcript-${suffix}`, changes: `changes-${suffix}` };
+}
+
+export type ViewPaths = {
+  view: string;
+  instructionFile: string;
+  productScripts: string;
+  skills: string;
+  reference: string;
+  input: string;
+  workFile: string;
+  output: string;
+  pullRequestBody: string;
+};
+
+/** The layout of the Agent's view under `view`, an absolute folder outside the working tree. */
+export function viewPaths(view: string): ViewPaths {
+  if (!view.startsWith("/") || view.endsWith("/")) throw new Error(`the view must be an absolute folder, not "${view}"`);
+  return {
+    view,
+    instructionFile: `${view}/product/AGENTS.md`,
+    productScripts: `${view}/product/scripts`,
+    skills: `${view}/skills`,
+    reference: `${view}/reference`,
+    input: `${view}/input`,
+    workFile: `${view}/input/work.json`,
+    output: `${view}/output`,
+    pullRequestBody: `${view}/output/pull-request.md`,
+  };
+}
+
+/** `work.json`: everything about the Work item the Agent needs and cannot see elsewhere. */
+export type Work = {
+  stage: Stage;
+  agent: string;
+  subject: string;
+  code: string;
+  target: string | null;
+  work_item: string;
+  repository: string;
+  base: string;
+  product: { repository: string; sha: string };
+  writes: string[];
+  folders: { working_tree: string; view: string; product_scripts: string; skills: string[]; reference: string | null };
+  pull_request_body: string;
+};
+
+export type WorkInput = {
+  item: WorkItem;
+  definition: FullAgentDefinition;
+  /** `owner/name` of the repository the Agent works in. */
+  repository: string;
+  /** The commit of its `main` the working tree holds. */
+  base: string;
+  product: { repository: string; sha: string };
+  workingTree: string;
+  view: string;
+};
+
+export function workOf(input: WorkInput): Work {
+  const paths = viewPaths(input.view);
+  const stage = STAGES[input.item.stage];
+  if (input.definition.name !== stage.agent) throw new Error(`the ${stage.name} Work item runs the \`${stage.agent}\` Agent, not \`${input.definition.name}\``);
+  return {
+    stage: input.item.stage,
+    agent: input.definition.name,
+    subject: input.item.code,
+    code: input.item.code,
+    target: null,
+    work_item: branchOf(input.item),
+    repository: input.repository,
+    base: input.base,
+    product: input.product,
+    writes: resolveWrites(input.definition.writes, identityOf(input.item)),
+    folders: {
+      working_tree: input.workingTree,
+      view: paths.view,
+      product_scripts: paths.productScripts,
+      skills: input.definition.skills.map((skill) => `${paths.skills}/${skill}/SKILL.md`),
+      reference: input.definition.reads.length > 0 ? paths.reference : null,
+    },
+    pull_request_body: paths.pullRequestBody,
+  };
+}
+
+/** The prompt: who the Agent is, where its Work item and Skills are, then its definition's body. */
+export function agentPrompt(work: Work, definitionBody: string): string {
+  return [
+    `You are the \`${work.agent}\` Agent of Northwind AI-SDLC. You run once, in GitHub Actions, and nobody can answer a question while you work.`,
+    "",
+    `Your Work item is described in \`${viewPaths(work.folders.view).workFile}\`. Read it first: it names your working tree, the paths you may change, your Skills, the product's scripts and where to write the pull request body.`,
+    "",
+    "Read each of your Skills, and the files it links, before you change anything:",
+    "",
+    ...work.folders.skills.map((skill) => `- \`${skill}\``),
+    "",
+    "# Your job",
+    "",
+    definitionBody.trim(),
+    "",
+  ].join("\n");
+}
+
+export type RecordInput = { input: string; origin: string };
+
+/** Every input of the execution with its origin, for the Agent record. */
+export function recordInputs(input: {
+  work: Work;
+  referencePaths: readonly string[];
+  reference: { repository: string; tag: string } | null;
+  trigger: { event: string; actor: string };
+}): RecordInput[] {
+  const { work } = input;
+  const product = `product at \`${work.product.sha.slice(0, 7)}\``;
+  const reference = input.reference ? `\`${input.reference.repository}\` at \`${input.reference.tag}\`` : "";
+  return [
+    { input: input.trigger.event, origin: `@${input.trigger.actor}` },
+    ...STAGES[work.stage].inputs.map((path) => ({ input: `\`${path}\``, origin: `this repository, \`main\` at \`${work.base.slice(0, 7)}\`` })),
+    ...input.referencePaths.map((path) => ({ input: `\`${path}\``, origin: reference })),
+    { input: `the \`${work.agent}\` Agent definition and the Product instruction file`, origin: product },
+    ...work.folders.skills.map((skill) => ({ input: `Skill \`${skill.split("/").at(-2)}\``, origin: product })),
+  ];
+}
+
+/**
+ * The canary run's verdict on a transcript (spec, "Testing Decisions"): a `CLAUDE.md`, an
+ * `AGENTS.md` and a `.claude/skills/canary/` planted in the working tree after the
+ * configuration check must leave no trace. The CLI lists no Skill and no slash command, and no
+ * text of the Agent carries a canary's marker, which only a loaded canary would make it write.
+ */
+export function canaryProblems(transcript: string, markers: readonly string[]): string[] {
+  const events = transcript.split("\n").flatMap((line) => {
+    try {
+      const value: unknown = JSON.parse(line);
+      return typeof value === "object" && value !== null && !Array.isArray(value) ? [value as Record<string, unknown>] : [];
+    } catch {
+      return [];
+    }
+  });
+  const problems: string[] = [];
+  const init = events.find((event) => event["type"] === "system" && event["subtype"] === "init");
+  if (!init) problems.push("the transcript has no init event");
+  for (const key of ["skills", "slash_commands"]) {
+    const listed = Array.isArray(init?.[key]) ? (init[key] as unknown[]).map(String) : [];
+    if (listed.length > 0) problems.push(`the CLI listed ${key === "skills" ? "the Skills" : "the slash commands"} ${listed.join(", ")}`);
+  }
+  for (const event of events) {
+    if (event["type"] !== "assistant") continue;
+    const message = event["message"];
+    const content = typeof message === "object" && message !== null ? (message as Record<string, unknown>)["content"] : undefined;
+    const texts = (Array.isArray(content) ? content : []).flatMap((part: unknown) => {
+      const p = typeof part === "object" && part !== null ? (part as Record<string, unknown>) : {};
+      return p["type"] === "text" && typeof p["text"] === "string" ? [p["text"]] : [];
+    });
+    for (const marker of markers) {
+      if (texts.some((text) => text.includes(marker)) && !problems.some((p) => p.includes(marker))) problems.push(`the Agent wrote the canary marker ${marker}`);
+    }
+  }
+  return problems;
+}

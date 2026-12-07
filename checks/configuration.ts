@@ -6,8 +6,10 @@
 // - both environment files exist and validate against environment.schema.json;
 // - every Agent definition's front matter validates against agent-definition.schema.json,
 //   its `name` is its file name, every Skill it names exists under product/skills/, every
-//   command prefix can become a Claude Code allow rule and every `writes` glob can be read by
-//   the adapter's path check.
+//   command prefix can become a Claude Code allow rule, every `writes` glob can be read by
+//   the adapter's path check, and every kind in `reads` is defined by the index files of the
+//   Reference repository at its pinned tag, which the `test` workflow checks out into
+//   `.reference/`. Without that checkout a definition that reads anything is reported.
 //
 // The repository manifest lives in Delivery repositories; its schema is exercised by the
 // tests through validateAgainst().
@@ -16,6 +18,7 @@ import { Ajv2020, type ErrorObject, type ValidateFunction } from "ajv/dist/2020.
 import { parse as parseYaml } from "yaml";
 import { isCommandPrefix } from "../product/scripts/core/claude-code-flags.ts";
 import { writesProblems } from "../product/scripts/core/path-check.ts";
+import { REFERENCE_INDEXES, referenceIndexes, unknownKinds, type ReferenceIndexes } from "../product/scripts/core/reference-reads.ts";
 import { splitFrontMatter } from "./front-matter.ts";
 import type { FileEntry, Finding } from "./snapshot.ts";
 
@@ -25,6 +28,8 @@ export const ENVIRONMENTS = "product/config/environments/";
 export const ENVIRONMENT_NAMES = ["corporate", "sandbox"] as const;
 export const AGENTS = "product/agents/";
 const SKILLS = "product/skills/";
+/** Where the static checks find the Reference repository's index files. */
+export const REFERENCE_CHECKOUT = ".reference/";
 
 type Validators = { get: (id: string) => ValidateFunction | undefined; findings: Finding[] };
 
@@ -63,6 +68,8 @@ export function checkConfiguration(files: readonly FileEntry[]): Finding[] {
   for (const env of environments) validateYamlFile(env.path, "environment.schema.json");
 
   const protectedPaths = protectedPathsOf(byPath.get(PRODUCT_YAML));
+  const indexes = referenceIndexesOf(byPath);
+  if (indexes !== null && "path" in indexes) findings.push(indexes);
   for (const agent of files.filter((f) => isAgentDefinition(f.path))) {
     const { frontMatter } = splitFrontMatter(agent.text);
     if (!frontMatter) {
@@ -88,8 +95,31 @@ export function checkConfiguration(files: readonly FileEntry[]): Finding[] {
     for (const glob of strings(frontMatter["writes"])) {
       for (const problem of writesProblems(glob, protectedPaths)) findings.push({ path: agent.path, rule: "agent-writes", message: `\`writes\` "${glob}" ${problem}` });
     }
+    const reads = strings(frontMatter["reads"]);
+    if (reads.length > 0 && indexes === null) {
+      findings.push({ path: agent.path, rule: "agent-reads", message: `\`reads\` cannot be checked: check out the Reference repository at its pinned tag into ${REFERENCE_CHECKOUT}` });
+    } else if (indexes !== null && !("path" in indexes)) {
+      for (const kind of unknownKinds(reads, indexes)) {
+        findings.push({ path: agent.path, rule: "agent-reads", message: `\`reads\` names "${kind}", which no index file of the Reference repository defines` });
+      }
+    }
   }
   return findings;
+}
+
+/** The Reference index files of the snapshot: null when absent, a finding when unreadable. */
+function referenceIndexesOf(byPath: ReadonlyMap<string, FileEntry>): ReferenceIndexes | Finding | null {
+  const [standards, catalog, devkit] = REFERENCE_INDEXES.map((path) => byPath.get(`${REFERENCE_CHECKOUT}${path}`));
+  if (!standards || !catalog || !devkit) return null;
+  const parsed = [standards, catalog, devkit].map((file) => ({ file, result: parseYamlText(file.text) }));
+  const broken = parsed.find((p) => "error" in p.result);
+  if (broken && "error" in broken.result) return { path: broken.file.path, rule: "yaml", message: broken.result.error };
+  const [s, c, d] = parsed.map((p) => ("value" in p.result ? p.result.value : null));
+  try {
+    return referenceIndexes({ standards: s, catalog: c, devkit: d });
+  } catch (error) {
+    return { path: `${REFERENCE_CHECKOUT}${REFERENCE_INDEXES[0]}`, rule: "reference-index", message: messageOf(error) };
+  }
 }
 
 /** product.yaml's protected paths, or none when it does not parse (reported above). */

@@ -61,12 +61,13 @@ test("Bash is never allowed whole: without commands it has no allow rule", () =>
   assert.equal(claudeCodeInvocation({ ...codeService, tools: ["execute"], commands: [] }, PATHS).args.includes("--allowedTools"), false);
 });
 
-test("the fixed denials and the empty MCP configuration survive any definition", () => {
+test("the fixed denials, the empty MCP configuration and no Skill or slash command survive any definition", () => {
   for (const definition of [planning, codeService, { ...codeService, commands: ["mcp__github", "WebFetch"] }]) {
     const { args } = claudeCodeInvocation(definition, PATHS);
     assert.deepEqual(values(args, "--disallowedTools"), ["mcp__*", "WebFetch", "WebSearch", "Task"]);
     assert.ok(args.includes("--strict-mcp-config"));
     assert.ok(!args.includes("--mcp-config"));
+    assert.ok(args.includes("--disable-slash-commands"));
     for (const tool of values(args, "--tools")) assert.ok(["Read", "Glob", "Grep", "Edit", "Write", "Bash"].includes(tool), tool);
     for (const rule of values(args, "--allowedTools")) assert.match(rule, /^(Read|Glob|Grep|Edit|Write|Bash\([^()]+ \*\))$/);
   }

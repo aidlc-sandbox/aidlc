@@ -37,6 +37,7 @@ flowchart LR
   specs -- copied, frozen --> dspec
   standards -- "the code is no Standards prefix" --> startrun
   startrun -- "creates, provisioning App" --> delivery
+  startrun -- "Planning opens the Plan pull request, agent App" --> artifacts
   dstub -- "calls at main, secrets: inherit" --> reusable
   dstub -- "calls at main" --> checks
   tstub -- "calls at main, secrets: inherit" --> reusable
@@ -87,8 +88,14 @@ token, which sees private repositories too, then:
 5. writes the `agent` environment's secrets: the Claude token and the agent App's credentials,
    which the `provisioning` environment holds for that purpose.
 
+**`planning`** runs last. It calls the Claude Code adapter, the reusable workflow `agent`, in the
+home repository's own `agent` environment, and the Planning Agent opens the Plan pull request
+in the new repository ([Agents and Runtimes](agents-and-runtimes.md)). Start-run runs it itself
+because events made by an App wake nothing, so the two commits that `create` pushed start no
+workflow that could.
+
 Both commits are pushed before the ruleset exists, because the ruleset has no bypass. The
-values the baseline applies are on the [reference page](reference.md#baseline). If `create`
+values the baseline applies are on the [reference page](reference.md#baseline-per-kind-of-repository). If `create`
 fails after creating the repository, the repository stays as it is: delete it and dispatch
 again.
 
@@ -103,9 +110,10 @@ contract between a Run repository and the Product. The Delivery repository has t
 - **`aidlc`** passes every event that can concern the Run to the reusable workflow `aidlc`: a
   push to `main`, a dispatch with no inputs, pull request events, reviews and comments.
 - **`checks`** runs the Delivery repository's required checks from the reusable workflow
-  `delivery-checks`. The first is the index-freshness check: it fails when the specification
-  changed without its index. GitHub names a check of a called workflow
-  `<stub job> / <check job>`, and that is the name the ruleset requires.
+  `delivery-checks`: the index-freshness check, which fails when the specification changed
+  without its index, and the [coverage check](artifact-checks.md#coverage) of the Plan. GitHub
+  names a check of a called workflow `<stub job> / <check job>`, and that is the name the
+  ruleset requires; the list is on the [reference page](reference.md#baseline-per-kind-of-repository).
 
 A called workflow runs in its caller's context: `github.*`, its token and the `agent`
 environment are the caller's, and only `job.workflow_repository` and `job.workflow_sha` name
@@ -137,8 +145,8 @@ because the App's own events (a pull request opened, a Revision pushed, a stoppe
 are the ones the `review` workflow must hear about.
 
 The receivers, the evaluation of the Run and Revisions are built after start-run. Until they
-are, the reusable workflow sends dispatches that nothing receives, and start-run ends once the
-Delivery repository exists.
+are, the reusable workflow sends dispatches that nothing receives, and start-run ends with the
+Plan pull request open.
 
 ## Portability
 

@@ -1,0 +1,273 @@
+// The body of a product pull request (spec, "Pull request body and comments"). The Agent writes
+// the part only it can write, following the Product instruction file and its Skill's template:
+// a title, the Open questions, what each owning Role checks and what is proposed. The adapter
+// wraps it with what it knows and the Agent does not: the head line (Stage, subject, Agent,
+// owning Roles), the status callout, how a review reaches the Agent, the Agent record and the
+// footer. In order:
+//
+//   1. head line          adapter
+//   2. status callout     adapter, only when there are Gaps or Open questions
+//   3. Open questions     Agent, Gaps first under fixed headings
+//   4. what each owner checks, 5. what is proposed      Agent
+//   6. collapsed: how your review reaches the Agent, the Agent record      adapter
+//   7. footer: branch, the proposal's commit, product SHA                  adapter
+//
+// The Agent links a file of its change as `blob:<path>` and a line as `diff:<path>#L<n>`, since it
+// cannot know the commit or the pull request; the adapter turns them into URLs.
+
+import { createHash } from "node:crypto";
+import type { AgentRecord, UtilizationWindow } from "./agent-record.ts";
+
+/** What the Agent wrote, read for the adapter: its title apart, and its questions counted. */
+export type AgentBody = { title: string | null; text: string; gaps: number; openQuestions: number };
+
+const OPEN_QUESTIONS = "## Open questions";
+// The fixed headings the workflow parses: `### Gap upstream · ...` and `### Q<n> · ...`.
+const GAP_HEADING = /^### Gap upstream\b/;
+const QUESTION_HEADING = /^### Q\d+\b/;
+
+export function readAgentBody(text: string): AgentBody {
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  const first = lines.findIndex((line) => line.trim() !== "");
+  let title: string | null = null;
+  if (first >= 0 && /^# \S/.test(lines[first]!)) {
+    title = lines[first]!.slice(2).trim();
+    lines.splice(0, first + 1);
+  }
+  let gaps = 0;
+  let openQuestions = 0;
+  let inQuestions = false;
+  let fence: string | null = null;
+  for (const line of lines) {
+    const marker = line.match(/^(```|~~~)/)?.[1];
+    if (marker && (fence === null || fence === marker)) fence = fence === null ? marker : null;
+    if (fence !== null || marker) continue;
+    if (/^## /.test(line)) inQuestions = line.trim() === OPEN_QUESTIONS;
+    else if (inQuestions && GAP_HEADING.test(line)) gaps += 1;
+    else if (inQuestions && QUESTION_HEADING.test(line)) openQuestions += 1;
+  }
+  return { title, text: lines.join("\n").trim(), gaps, openQuestions };
+}
+
+export type LinkTarget = {
+  /** The server, `https://github.com` in the sandbox. */
+  server: string;
+  /** `owner/name` of the repository the pull request is in. */
+  repository: string;
+  /** The proposal's commit. */
+  commit: string;
+  /** The pull request's number once it exists; before that, lines link the file at the commit. */
+  pullRequest: number | null;
+};
+
+/** `blob:<path>[#L<n>]` and `diff:<path>#L<n>` link targets become URLs; nothing else changes. */
+export function resolveLinks(text: string, target: LinkTarget): string {
+  const base = `${target.server}/${target.repository}`;
+  return text.replace(/\]\((blob|diff):([^)\s#]+)(?:#L(\d+))?\)/g, (whole, scheme: string, path: string, line: string | undefined) => {
+    if (!isRelativePath(path)) return whole;
+    if (scheme === "diff" && line !== undefined && target.pullRequest !== null) {
+      const anchor = createHash("sha256").update(path).digest("hex");
+      return `](${base}/pull/${target.pullRequest}/files#diff-${anchor}R${line})`;
+    }
+    return `](${base}/blob/${target.commit}/${path}${line === undefined ? "" : `#L${line}`})`;
+  });
+}
+
+/** How a Role is named to people. */
+export function roleName(role: string): string {
+  const names: Record<string, string> = {
+    architect: "Architect",
+    security: "Security",
+    devops: "DevOps",
+    "product-manager": "Product Manager",
+    "functional-expert": "Functional Expert",
+    "ui-ux": "UI/UX",
+    "tech-lead": "Tech Lead",
+    operator: "the operator",
+  };
+  return names[role] ?? role.split("-").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+}
+
+export type HeadLine = {
+  /** The Stage, as people name it: Planning, Architecture, ... */
+  stage: string;
+  /** The subject, already formatted: Run `DEP`, epic `DEP-E01`, ... */
+  subject: string;
+  agent: string;
+  /** The owning Roles of the change, in the order of the Approval matrix. */
+  owners: readonly string[];
+  /** Per owning Role with a holder who decides in Jira: the Proxy reviewer they appear as. */
+  proxyReviewers: Readonly<Record<string, string>>;
+};
+
+export function headLine(head: HeadLine): string {
+  const owners = head.owners.map((role) => {
+    const proxy = head.proxyReviewers[role];
+    return proxy ? `**${roleName(role)}**, who decides in Jira and appears here as **${proxy}**` : `**${roleName(role)}**`;
+  });
+  const who = owners.length === 0 ? "" : ` · owner${owners.length > 1 ? "s" : ""} ${listOf(owners)}`;
+  return `**${head.stage}** · ${head.subject} · by the \`${head.agent}\` Agent${who}`;
+}
+
+/** The `WARNING` callout, only when the Agent reported a Gap or an Open question. */
+export function statusCallout(body: Pick<AgentBody, "gaps" | "openQuestions">): string | null {
+  const parts = [
+    body.gaps > 0 ? `${body.gaps} ${body.gaps === 1 ? "Gap" : "Gaps"} upstream` : null,
+    body.openQuestions > 0 ? `${body.openQuestions} Open ${body.openQuestions === 1 ? "question" : "questions"}` : null,
+  ].filter((part): part is string => part !== null);
+  if (parts.length === 0) return null;
+  return [
+    "> [!WARNING]",
+    `> **${parts.join(" and ")}.** The Agent could not decide these alone. Answer each with a line comment on its line, then submit **Request changes** to have your answers applied, or **Approve** to accept what was assumed.`,
+  ].join("\n");
+}
+
+export const REVIEW_INSTRUCTIONS = [
+  "<details><summary><b>How your review reaches the Agent</b></summary>",
+  "",
+  "- **Request changes** with at least one line of text starts one Revision. The Agent reads every review, line comment and comment newer than its last commit.",
+  "- One point per comment, on the line it is about. Say what you want, not only what is wrong.",
+  "- **Approve** when nothing is left to change. An Open question you do not answer stays as assumed.",
+  "- A **Comment** review, or a comment outside a review, starts nothing. The next Revision reads it.",
+  "- Each Revision replies with a comment that says what changed. Its commit dismisses earlier approvals.",
+  "</details>",
+].join("\n");
+
+/** What the adapter knows about an execution besides its transcript. */
+export type RecordContext = {
+  agent: string;
+  /** URL of the Agent definition at the product SHA. */
+  definitionUrl: string;
+  productRepository: string;
+  productSha: string;
+  cliVersion: string;
+  effort: string;
+  maxTurns: number;
+  /** ISO time the Agent started. */
+  startedAt: string;
+  inputs: ReadonlyArray<{ input: string; origin: string }>;
+  transcript: { artifact: string; runUrl: string; retentionDays: number };
+};
+
+export function agentRecordSection(record: AgentRecord, context: RecordContext): string {
+  const model = record.model ?? "not reported";
+  const summary = [
+    `<code>${context.agent}</code>`,
+    shortModel(record.model),
+    record.durationMs === null ? null : minutes(record.durationMs),
+    record.turns === null ? null : `${record.turns} ${record.turns === 1 ? "turn" : "turns"}`,
+    `${record.permissionDenials.length} ${record.permissionDenials.length === 1 ? "denial" : "denials"}`,
+  ].filter((part): part is string => part !== null);
+  const tokens = record.tokens;
+  const rows: Array<[string, string]> = [
+    ["Agent", `\`${context.agent}\`, defined in [\`product/agents/${context.agent}.md\`](${context.definitionUrl})`],
+    ["Product", `\`${context.productRepository}@${short(context.productSha)}\``],
+    ["Runtime", `Claude Code CLI ${context.cliVersion}, Claude Code adapter`],
+    ["Model", `\`${model}\`, effort \`${context.effort}\``],
+    [
+      "Ran",
+      [
+        `${context.startedAt.slice(0, 16).replace("T", " ")} UTC`,
+        record.durationMs === null ? "duration not reported" : duration(record.durationMs),
+        `${record.turns ?? "?"} of ${context.maxTurns} turns`,
+        `ended \`${record.outcome ?? "without a result"}\``,
+      ].join(", "),
+    ],
+    [
+      "Tokens",
+      tokens === null
+        ? "not reported"
+        : `${thousands(tokens.input + tokens.cacheRead + tokens.cacheCreation)} in (${thousands(tokens.cacheRead)} from cache), ${thousands(tokens.output)} out`,
+    ],
+    ["Subscription", `five-hour window ${utilization(record.utilization.fiveHour)}; seven-day window ${utilization(record.utilization.sevenDay)}`],
+    [
+      "Denied",
+      record.permissionDenials.length === 0
+        ? "none"
+        : record.permissionDenials.map((denial) => `\`${cell(`${denial.tool}(${truncate(denial.input, 80)})`).replaceAll("`", "'")}\``).join("<br>"),
+    ],
+    ["Transcript", `artifact \`${context.transcript.artifact}\` of [the run](${context.transcript.runUrl}), kept ${context.transcript.retentionDays} days`],
+  ];
+  return [
+    `<details><summary><b>Agent record</b> · ${summary.join(" · ")}</summary>`,
+    "",
+    "| | |",
+    "| --- | --- |",
+    ...rows.map(([name, value]) => `| ${name} | ${value} |`),
+    "",
+    "**Inputs**",
+    "",
+    "| Input | Origin |",
+    "| --- | --- |",
+    ...context.inputs.map((input) => `| ${cell(input.input)} | ${cell(input.origin)} |`),
+    "",
+    "</details>",
+  ].join("\n");
+}
+
+export type Footer = { branch: string; commit: string; productSha: string };
+
+export function footer(f: Footer): string {
+  return `---\n<sub>Northwind AI-SDLC · Work item <code>${f.branch}</code> · proposal at <code>${short(f.commit)}</code> · product <code>${short(f.productSha)}</code></sub>`;
+}
+
+/** The whole body, in the template's order. */
+export function pullRequestBody(parts: { head: HeadLine; agentBody: AgentBody; record: string; footer: Footer; links: LinkTarget }): string {
+  const callout = statusCallout(parts.agentBody);
+  return [
+    headLine(parts.head),
+    ...(callout ? [callout] : []),
+    resolveLinks(parts.agentBody.text, parts.links),
+    REVIEW_INSTRUCTIONS,
+    parts.record,
+    footer(parts.footer),
+  ].join("\n\n") + "\n";
+}
+
+function listOf(items: readonly string[]): string {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+function isRelativePath(path: string): boolean {
+  return !path.startsWith("/") && path.split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..");
+}
+
+function short(sha: string): string {
+  return sha.slice(0, 7);
+}
+
+function shortModel(model: string | null): string | null {
+  if (model === null) return null;
+  return model.match(/(opus|sonnet|haiku)/)?.[1] ?? model;
+}
+
+function minutes(ms: number): string {
+  const total = Math.round(ms / 1000);
+  return total < 60 ? `${total} s` : `${Math.round(total / 60)} min`;
+}
+
+function duration(ms: number): string {
+  const total = Math.round(ms / 1000);
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return m === 0 ? `${s} s` : `${m} min ${s} s`;
+}
+
+function thousands(n: number): string {
+  return n.toLocaleString("en-US");
+}
+
+function utilization(window: UtilizationWindow | null): string {
+  if (window === null) return "not reported";
+  const percent = `${Math.round(window.utilization * 100)}%`;
+  return window.resetsAt === null ? percent : `${percent} (resets ${window.resetsAt.slice(0, 16).replace("T", " ")} UTC)`;
+}
+
+function truncate(text: string, length: number): string {
+  return text.length <= length ? text : `${text.slice(0, length - 1)}…`;
+}
+
+function cell(text: string): string {
+  return text.replace(/\r?\n/g, " ").replaceAll("|", "\\|");
+}

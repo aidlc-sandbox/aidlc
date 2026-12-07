@@ -151,11 +151,11 @@ test("every Role that owns a delivery path gets write through its team, and the 
   assert.ok(teams.every((t) => t.permission === "push"));
 });
 
-test("the ruleset is the derived one and requires the index-freshness check", () => {
+test("the ruleset is the derived one and requires the index-freshness and Plan coverage checks", () => {
   const ruleset = plan(planStartRun(snapshot())).ruleset;
   const checks = ruleset.rules.find((r) => r.type === "required_status_checks");
   assert.ok(checks && checks.type === "required_status_checks");
-  assert.deepEqual(checks.parameters.required_status_checks, [{ context: "checks / specification-index" }]);
+  assert.deepEqual(checks.parameters.required_status_checks, [{ context: "checks / specification-index" }, { context: "checks / plan-coverage" }]);
   const pr = ruleset.rules.find((r) => r.type === "pull_request");
   assert.ok(pr && pr.type === "pull_request");
   assert.equal(pr.parameters.require_code_owner_review, true);
