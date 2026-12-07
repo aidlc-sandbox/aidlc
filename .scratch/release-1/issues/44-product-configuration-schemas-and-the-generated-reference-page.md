@@ -14,3 +14,17 @@
 - [ ] `test` runs the schema checks and fails on an invalid file (tested on fixtures)
 - [ ] `reference.md` shows the Approval matrix, every Agent definition field, the `product.yaml` settings and the Role mappings of both environments; one command regenerates it; `test` fails when it differs
 - [ ] The organization-level setup checklist sits next to `sandbox.yaml`
+
+## Comments
+
+**2026-12-07, from ticket 43.** Pin the Reference repository `aidlc-sandbox/reference` at tag
+`v0.1.0`. Its index files are `catalog/index.yaml`, `standards/index.yaml` and
+`devkit/index.yaml`, each with one key, `entries`. For the organization-level setup checklist,
+these settings were verified live on 2026-12-07:
+
+- Actions retention is 90 days, for the organization and for each repository.
+- The interaction limit is `collaborators_only` and expires on 2027-06-07. It lasts six months
+  at most and has to be renewed.
+- The agent App has organization Members read.
+- `ANTHROPIC_API_KEY` is in no environment.
+- Usage credits are off on the subscription. This is checked by hand.
