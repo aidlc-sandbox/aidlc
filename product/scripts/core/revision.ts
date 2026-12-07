@@ -123,7 +123,7 @@ export function revisionMarker(number: number): string {
 }
 
 /** The Revisions made so far: the agent App's reply comments. */
-export function revisionsMade(snapshot: Pick<RevisionSnapshot, "comments">, appLogin: string): number {
+export function revisionsMade(snapshot: { comments: ReadonlyArray<{ login: string; body: string }> }, appLogin: string): number {
   return snapshot.comments.filter((c) => c.login === appLogin && REVISION_MARKER.test(c.body)).length;
 }
 
