@@ -108,7 +108,7 @@ administrators, DevOps), Role holders who decide at a Gate, and the authors of t
 | `runtime.md` | Procedure | ADR-0013's checklist as steps: `corporate.yaml` with every `null` value to decide, the Copilot token, generation and the drift check; models and effort on the Copilot plan |
 | `roles.md` | Reference | Each Role's duties at its Gate (see below) |
 | `operating-a-run.md` | Procedure | Preparing the inputs and checking the format contract, `docs/run.yaml`, the dispatch; a symptom-to-action table: a stopped Work item, no confirmation comment from Jira, a failed web request seen only in the rule's audit log, the usage limit reached, an open Gap |
-| `writing-the-inputs.md` | Reference | For each kind of input, its rules, the command that checks them where one exists, and the file in `synthetic-inputs/` that is its worked example |
+| `writing-the-inputs.md` | Reference | For each kind of input, its rules, the command that checks them where one exists, and the file of the Reference repository (`aidlc-sandbox/reference`) that is its worked example |
 
 **Procedures and marks**
 
@@ -136,8 +136,8 @@ approving the manifest of Targets.
 
 Rules plus worked examples, no templates: the specification's format contract (ADR-0009), a
 Standards file and its checks, a Catalog entry and its index files, the description of the
-Devkit, each with its checking command where one exists and its counterpart in
-`synthetic-inputs/`.
+Devkit, each with its checking command where one exists and its counterpart in the Reference
+repository, `aidlc-sandbox/reference`.
 
 **When it is written and kept true**
 
