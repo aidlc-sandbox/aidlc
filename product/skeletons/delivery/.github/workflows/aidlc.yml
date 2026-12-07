@@ -1,0 +1,37 @@
+# The caller stub of a Delivery repository, written by start-run from the product's delivery
+# skeleton (ADR-0008). It holds no logic: every event that can concern the Run goes to the
+# home repository's reusable workflow at main, which decides what to do with it. Stubs are
+# never migrated, so these events are the whole contract between a Run repository and the
+# product:
+#
+# - a push to main and a dispatch with no inputs wake an evaluation of the Run;
+# - pull request events, reviews and comments start Revisions and reach the `review`
+#   workflow through a repository dispatch;
+# - a push to main reaches the Jira mirror, and provisioning when it changes the manifest.
+name: aidlc
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  pull_request:
+    types: [opened, ready_for_review, synchronize, closed]
+  pull_request_review:
+    types: [submitted]
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  aidlc:
+    uses: __HOME_REPOSITORY__/.github/workflows/aidlc.yml@main
+    # Without it the callee resolves this repository's `agent` environment with empty secrets.
+    secrets: inherit
+    # A caller caps its callee's token: the callee writes only with the agent App's token.
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: read
+      pull-requests: read

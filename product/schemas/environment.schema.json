@@ -62,7 +62,8 @@
         "reference_repository",
         "reference_tag",
         "new_repository_visibility",
-        "operator"
+        "operator",
+        "agent_app"
       ],
       "properties": {
         "organization": {
@@ -90,6 +91,10 @@
         },
         "operator": {
           "description": "The operator's login, for the actor guard.",
+          "$ref": "#/$defs/login"
+        },
+        "agent_app": {
+          "description": "The agent App's slug. Its events act as `<slug>[bot]`, which the stubs' repository dispatches admit.",
           "$ref": "#/$defs/login"
         }
       }

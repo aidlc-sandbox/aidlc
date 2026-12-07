@@ -1,0 +1,47 @@
+// Executor helper: the GitHub REST API with a token, on github.com or the server that runs the
+// workflow (GITHUB_API_URL). Never logs the token.
+
+export type Response = { status: number; body: unknown };
+
+export async function github(token: string, method: string, path: string, body?: unknown): Promise<Response> {
+  const base = process.env["GITHUB_API_URL"] ?? "https://api.github.com";
+  const response = await fetch(`${base}${path}`, {
+    method,
+    headers: {
+      Accept: "application/vnd.github+json",
+      Authorization: `Bearer ${token}`,
+      "X-GitHub-Api-Version": "2022-11-28",
+      "User-Agent": "northwind-aidlc",
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const text = await response.text();
+  let parsed: unknown = text;
+  try {
+    parsed = text === "" ? null : JSON.parse(text);
+  } catch {
+    // Not JSON: keep the text.
+  }
+  return { status: response.status, body: parsed };
+}
+
+/** Calls the API and throws, naming the call, unless the status is one of `expected`. */
+export async function call(token: string, method: string, path: string, body?: unknown, expected: readonly number[] = [200, 201, 204]): Promise<unknown> {
+  const response = await github(token, method, path, body);
+  if (!expected.includes(response.status)) {
+    const message = typeof response.body === "object" && response.body !== null ? JSON.stringify(response.body) : String(response.body);
+    throw new Error(`${method} ${path} answered ${response.status}: ${message.slice(0, 500)}`);
+  }
+  return response.body;
+}
+
+/** Appends Markdown to the job summary when the script runs in Actions, and prints it. */
+export async function summary(markdown: string): Promise<void> {
+  console.log(markdown);
+  const file = process.env["GITHUB_STEP_SUMMARY"];
+  if (file) {
+    const { appendFileSync } = await import("node:fs");
+    appendFileSync(file, `${markdown}\n`);
+  }
+}

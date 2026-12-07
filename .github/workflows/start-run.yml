@@ -1,0 +1,173 @@
+# Starts a Run (ADR-0008): one dispatch names a Bounded context, its code and its functional
+# specification in the Reference repository, and the Delivery repository is created from the
+# product's delivery skeleton, with the baseline, the derived CODEOWNERS and ruleset, team
+# access and the `agent` environment. Every refusal is found by `validate`, which holds no
+# secret, before anything is created. Only the operator gets past it, and only from `main`,
+# which is all the `provisioning` environment admits.
+name: start-run
+
+on:
+  workflow_dispatch:
+    inputs:
+      context:
+        description: "Bounded context, kebab-case: the name of its Delivery repository (depreciation)"
+        required: true
+        type: string
+      code:
+        description: "Bounded context code that qualifies every identifier (DEP)"
+        required: true
+        type: string
+      specification:
+        description: "Path of the functional specification in the Reference repository (functional-specs/depreciation.md)"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: start-run-${{ inputs.context }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      operator: ${{ steps.environment.outputs.operator }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Read the environment file
+        id: environment
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
+        run: node product/scripts/start-run.ts environment
+
+      - name: Check out the Reference repository at its pinned tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.environment.outputs.reference_repository }}
+          ref: ${{ steps.environment.outputs.reference_tag }}
+          path: .reference
+          persist-credentials: false
+
+      - name: Validate the request and plan the Delivery repository
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
+          CONTEXT: ${{ inputs.context }}
+          CODE: ${{ inputs.code }}
+          SPECIFICATION: ${{ inputs.specification }}
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          GH_TOKEN: ${{ github.token }}
+        run: node product/scripts/start-run.ts plan .reference "$RUNNER_TEMP/plan.json"
+
+  create:
+    needs: validate
+    # The operator only: the provisioning environment holds the provisioning App's key.
+    if: needs.validate.outputs.operator == github.actor && needs.validate.outputs.operator == github.triggering_actor
+    runs-on: ubuntu-latest
+    environment: provisioning
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Read the environment file
+        id: environment
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
+        run: node product/scripts/start-run.ts environment
+
+      - name: Check out the Reference repository at its pinned tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.environment.outputs.reference_repository }}
+          ref: ${{ steps.environment.outputs.reference_tag }}
+          path: .reference
+          persist-credentials: false
+
+      - name: Mint the provisioning App token for the organization
+        id: organization-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.PROVISIONING_CLIENT_ID }}
+          private-key: ${{ secrets.PROVISIONING_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+
+      # Again, now that the App sees every repository of the organization, private ones included.
+      - name: Validate the request and plan the Delivery repository
+        id: plan
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
+          CONTEXT: ${{ inputs.context }}
+          CODE: ${{ inputs.code }}
+          SPECIFICATION: ${{ inputs.specification }}
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          GH_TOKEN: ${{ steps.organization-token.outputs.token }}
+        run: node product/scripts/start-run.ts plan .reference "$RUNNER_TEMP/plan.json"
+
+      - name: Create the repository
+        env:
+          GH_TOKEN: ${{ steps.organization-token.outputs.token }}
+        run: node product/scripts/start-run.ts create "$RUNNER_TEMP/plan.json"
+
+      - name: Mint the provisioning App token for the new repository
+        id: repository-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.PROVISIONING_CLIENT_ID }}
+          private-key: ${{ secrets.PROVISIONING_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.plan.outputs.name }}
+
+      - name: Push the skeleton and the specification, then apply the baseline
+        env:
+          GH_TOKEN: ${{ steps.repository-token.outputs.token }}
+          APP_SLUG: ${{ steps.repository-token.outputs.app-slug }}
+        run: node product/scripts/start-run.ts configure "$RUNNER_TEMP/plan.json"
+
+      - name: Write the secrets of the agent environment
+        env:
+          GH_TOKEN: ${{ steps.repository-token.outputs.token }}
+          AGENT_CLIENT_ID: ${{ secrets.AGENT_CLIENT_ID }}
+          AGENT_PRIVATE_KEY: ${{ secrets.AGENT_PRIVATE_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          plan="$RUNNER_TEMP/plan.json"
+          repository="$(jq -r '.organization + "/" + .name' "$plan")"
+          environment="$(jq -r .agentEnvironment.name "$plan")"
+          for name in $(jq -r '.agentEnvironment.secrets[]' "$plan"); do
+            value="${!name:-}"
+            if [ -z "$value" ]; then
+              echo "::error::$name is empty in the provisioning environment"
+              exit 1
+            fi
+            printf '%s' "$value" | gh secret set "$name" --repo "$repository" --env "$environment"
+          done
+          echo "- secrets of \`$environment\`: $(jq -r '.agentEnvironment.secrets | join(", ")' "$plan")" >> "$GITHUB_STEP_SUMMARY"

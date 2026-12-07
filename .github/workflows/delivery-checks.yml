@@ -1,0 +1,40 @@
+# The required checks of every Delivery repository, called by its `checks` stub at main. The
+# product's scripts are checked out at the commit this workflow runs from, so a fixed check
+# reaches every Run at its next pull request.
+name: delivery-checks
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  # The specification is frozen for the Run: it never changes without its index.
+  specification-index:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the Delivery repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: delivery
+          persist-credentials: false
+
+      - name: Check out the product at the commit this workflow runs from
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: product/scripts
+          path: home
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: The specification has not changed without its index
+        working-directory: delivery
+        run: node ../home/product/scripts/specification-index.ts check docs/specification.md docs/specification.index.md

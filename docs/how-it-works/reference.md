@@ -55,7 +55,7 @@ visibility of new repositories is a setting of the environment.
 | --- | --- | --- | --- |
 | `role_team_access` | `write` | `write` | `write` |
 | `ruleset.require_code_owner_review` | yes | yes | yes |
-| `ruleset.required_checks` | none | none | none |
+| `ruleset.required_checks` | `checks / specification-index` | none | none |
 | `ruleset.dismiss_stale_reviews_on_push` | yes | yes | yes |
 | `ruleset.allowed_merge_methods` | `merge` | `merge` | `merge` |
 | `ruleset.bypass_actors` | none | none | none |
@@ -73,6 +73,7 @@ Never writable by any Agent, whatever its definition's `writes` says ([ADR-0012]
 - `.github/**`
 - `contracts/**`
 - `docs/specification.md`
+- `docs/specification.index.md`
 - `docs/run.yaml`
 - `**/.claude/**`
 - `**/.mcp.json`
@@ -129,6 +130,7 @@ Both files share [one schema](../../product/schemas/environment.schema.json) ([A
 | `github.reference_tag` | _unknown_ | `v0.1.0` |
 | `github.new_repository_visibility` | `private` | `public` |
 | `github.operator` | _unknown_ | `fabio-vitali` |
+| `github.agent_app` | _unknown_ | `aidlc-sandbox-agent` |
 | `jira.site` | _unknown_ | `aidlc-sandbox.atlassian.net` |
 | `jira.cloud_id` | _unknown_ | `9f2387f2-7465-4fb2-a00c-80c5d073bfde` |
 | `jira.project_key` | _unknown_ | `AIDLC` |

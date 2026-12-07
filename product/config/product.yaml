@@ -57,9 +57,27 @@ approval_matrix:
 # Applied by start-run and provisioning when they create a repository. The visibility of new
 # repositories is in the environment file. Every Role that owns a path of the kind gets
 # `role_team_access` on the repository, so that its team counts as code owner there.
-# Required checks are added by the tickets that build them.
+# Required checks are added by the tickets that build them; the delivery kind differs from the
+# Target kinds only in them.
 baseline:
-  delivery: &baseline
+  delivery:
+    role_team_access: write
+    ruleset:
+      require_code_owner_review: true
+      # Named as GitHub names a check of a called workflow: "<stub job> / <check job>".
+      required_checks: [checks / specification-index]
+      dismiss_stale_reviews_on_push: true
+      allowed_merge_methods: [merge]
+      bypass_actors: []
+    agent_environment:
+      deployment_branches: [main, refs/pull/*/merge]
+    actions_retention_days: 90
+    collaborators_only: &collaborators_only
+      pull_request_creation_policy: collaborators_only
+      has_wiki: false
+      has_projects: false
+      has_discussions: false
+  service: &target_baseline
     role_team_access: write
     ruleset:
       require_code_owner_review: true
@@ -70,13 +88,8 @@ baseline:
     agent_environment:
       deployment_branches: [main, refs/pull/*/merge]
     actions_retention_days: 90
-    collaborators_only:
-      pull_request_creation_policy: collaborators_only
-      has_wiki: false
-      has_projects: false
-      has_discussions: false
-  service: *baseline
-  app: *baseline
+    collaborators_only: *collaborators_only
+  app: *target_baseline
 
 # Never writable by any Agent, whatever its definition's `writes` says (ADR-0012). The CI
 # overlay of a Target lives under `.github/`; contract copies under `contracts/`.
@@ -84,6 +97,7 @@ protected_paths:
   - .github/**
   - contracts/**
   - docs/specification.md
+  - docs/specification.index.md
   - docs/run.yaml
   - "**/.claude/**"
   - "**/.mcp.json"

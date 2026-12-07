@@ -18,6 +18,8 @@ github:
   new_repository_visibility: public
   # Admitted by the actor guard; owns what the Approval matrix gives to `operator`.
   operator: fabio-vitali
+  # Opens pull requests and sends the stubs' repository dispatches, as aidlc-sandbox-agent[bot].
+  agent_app: aidlc-sandbox-agent
 
 roles:
   architect:

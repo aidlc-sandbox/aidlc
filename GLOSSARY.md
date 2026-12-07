@@ -250,13 +250,19 @@ _Avoid_: inputs repo, docs repo, knowledge repo
 
 **Delivery repository**:
 The repository of one **Run**: the functional specification of its **Bounded context** and the
-Run's **Artifacts**, but not code. A person creates it by starting the Run.
+Run's **Artifacts**, but not code. The operator creates it by starting the Run.
 _Avoid_: project repo, run repo
 
 **Target repository**:
 The repository that holds the code of one **Target**. It is created from a repository manifest
 approved at the Architecture **Gate**.
 _Avoid_: service repo, code repo
+
+**Stub**:
+A workflow of a **Delivery repository** or **Target repository** with no logic of its own: it
+passes the repository's events to a reusable workflow of the **Home repository**, which decides
+what they start.
+_Avoid_: caller, wrapper, proxy workflow
 
 **Runtime**:
 The software that executes **Agents** in an environment: the Claude Code CLI in the

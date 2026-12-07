@@ -1,0 +1,93 @@
+# The reusable workflow that every Run repository's stub calls at main (ADR-0008, ADR-0011).
+# It runs in the caller's context: `github.*`, the token and the `agent` environment are the
+# caller's, while `job.workflow_*` names this repository and the commit it runs from.
+#
+# For now it sends the stubs' repository dispatches. The evaluation of "next work", Revisions
+# and the "Work item stopped" notice are added to it by the work that builds them; the stubs
+# already pass every event they need.
+name: aidlc
+
+on:
+  workflow_call:
+    inputs:
+      delivery:
+        description: "The Delivery repository a Target's stub names; empty in a Delivery repository"
+        type: string
+        required: false
+        default: ""
+
+permissions: {}
+
+jobs:
+  guard:
+    # No secret: reads the event and decides which repository dispatches it becomes.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      dispatches: ${{ steps.read.outputs.dispatches }}
+      actors: ${{ steps.read.outputs.actors }}
+    steps:
+      - name: Check out the product at the commit this workflow runs from
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Read the event
+        id: read
+        env:
+          DELIVERY: ${{ inputs.delivery }}
+          GH_TOKEN: ${{ github.token }}
+        run: node product/scripts/stub-dispatches.ts
+
+  dispatch:
+    needs: guard
+    # The agent App's key is used only for the operator's, the Proxy reviewers' and the App's
+    # own events. A dispatch carries nothing its receiver trusts.
+    if: >-
+      needs.guard.outputs.dispatches != '[]' &&
+      contains(fromJSON(needs.guard.outputs.actors), github.actor) &&
+      contains(fromJSON(needs.guard.outputs.actors), github.triggering_actor)
+    runs-on: ubuntu-latest
+    environment: agent
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Name the home repository
+        id: home
+        env:
+          HOME_REPOSITORY: ${{ job.workflow_repository }}
+        run: echo "name=${HOME_REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
+
+      - name: Mint the agent App token for the home repository
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.home.outputs.name }}
+          permission-contents: write
+
+      - name: Send the repository dispatches
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          HOME_REPOSITORY: ${{ job.workflow_repository }}
+          DISPATCHES: ${{ needs.guard.outputs.dispatches }}
+        run: |
+          set -euo pipefail
+          jq -c '.[]' <<<"$DISPATCHES" | while read -r dispatch; do
+            gh api "repos/$HOME_REPOSITORY/dispatches" --method POST --input - <<<"$dispatch"
+            echo "- sent \`$(jq -r .event_type <<<"$dispatch")\` to \`$HOME_REPOSITORY\`" >> "$GITHUB_STEP_SUMMARY"
+          done

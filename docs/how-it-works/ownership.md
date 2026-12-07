@@ -3,8 +3,8 @@
 Every Delivery and Target repository gets its ownership when it is created, derived from the
 [Approval matrix](../../GLOSSARY.md#language) of its kind and the environment's Role-to-team
 mapping ([ADR-0010](../adr/0010-the-product-configuration-is-the-single-source.md)). Nobody
-writes a repository's CODEOWNERS or ruleset by hand. Start-run derives them for the Delivery
-repository, and provisioning for each Target repository.
+writes a repository's CODEOWNERS or ruleset by hand. [Start-run](repositories.md#starting-a-run)
+derives them for the Delivery repository, and provisioning for each Target repository.
 
 ```mermaid
 flowchart LR
@@ -44,7 +44,8 @@ matrix, the baseline or the mapping shows there what every new repository will g
 
 - Changing the matrix does not reach repositories that already exist (a Cut).
 - Team access on the repository is part of the baseline: every Role that owns a path of the
-  kind gets it, so that its team counts as a code owner there.
+  kind gets it, so that its team counts as a code owner there. Start-run grants it from the
+  same matrix when it creates the repository.
 
 ## Portability
 

@@ -16,6 +16,7 @@ github:
   reference_tag: null
   new_repository_visibility: private
   operator: null
+  agent_app: null
 
 roles:
   architect:

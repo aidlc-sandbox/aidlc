@@ -64,10 +64,13 @@ that changes the contract or the index shows its effect there ([Testing](testing
 
 ## Freshness
 
-The specification is frozen for a Run. Start-run commits it and its index together, and a
-required check of the Delivery repository runs the script's `check` command: it fails when the
-specification's SHA-256 differs from the one in the index, so every identifier cited later
-refers to one exact text. Start-run, and making the check required, are built next.
+The specification is frozen for a Run. [Start-run](repositories.md#starting-a-run) refuses a
+specification that breaks the contract before it creates anything, then commits the
+specification and its index together. The Delivery repository's `checks` stub runs the
+script's `check` command on every pull request and push to `main`, and its ruleset requires
+it: the check fails when the specification's SHA-256 differs from the one in the index, so
+every identifier cited later refers to one exact text. Both files are also protected paths,
+which no Agent may write.
 
 ## Portability
 
