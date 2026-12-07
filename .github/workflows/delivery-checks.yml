@@ -84,3 +84,175 @@ jobs:
             exit 0
           fi
           node ../home/product/scripts/coverage.ts plan
+
+  # The architecture decisions are well formed and cite only rules of the Standards at the pinned
+  # tag (ADR-0009). Required on every pull request; before Architecture it has nothing to check
+  # and passes, except on an Architecture pull request, which fails without decisions.
+  architecture-decisions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the Delivery repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: delivery
+          persist-credentials: false
+
+      - name: Check out the product at the commit this workflow runs from
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: product
+          path: home
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        working-directory: home
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+      - name: Name the Reference repository and the tag the environment pins
+        id: reference
+        run: node home/product/scripts/reference-pin.ts home >> "$GITHUB_OUTPUT"
+
+      - name: Check out the Reference repository at that tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.reference.outputs.repository }}
+          ref: ${{ steps.reference.outputs.tag }}
+          path: reference
+          persist-credentials: false
+
+      - name: The architecture decisions are well formed and cite real Standards rules
+        working-directory: delivery
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [ ! -e docs/adr ]; then
+            case "$HEAD_REF" in
+              aidlc/architecture/*) echo "::error::an Architecture pull request without docs/adr"; exit 1 ;;
+            esac
+            echo "No architecture decision yet: nothing to check." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          node ../home/product/scripts/architecture.ts decisions ../reference
+
+  # Exactly one architecture decision gives every Catalog entry at the pinned tag an outcome, and
+  # the reused entries are the decisions' `reuses` (ADR-0009).
+  catalog-consultation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the Delivery repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: delivery
+          persist-credentials: false
+
+      - name: Check out the product at the commit this workflow runs from
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: product
+          path: home
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        working-directory: home
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+      - name: Name the Reference repository and the tag the environment pins
+        id: reference
+        run: node home/product/scripts/reference-pin.ts home >> "$GITHUB_OUTPUT"
+
+      - name: Check out the Reference repository at that tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.reference.outputs.repository }}
+          ref: ${{ steps.reference.outputs.tag }}
+          path: reference
+          persist-credentials: false
+
+      - name: Every Catalog entry has an outcome, and reused equals the decisions' reuses
+        working-directory: delivery
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [ ! -e docs/adr ]; then
+            case "$HEAD_REF" in
+              aidlc/architecture/*) echo "::error::an Architecture pull request without docs/adr"; exit 1 ;;
+            esac
+            echo "No architecture decision yet: nothing to check." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          node ../home/product/scripts/catalog-consultation.ts ../reference
+
+  # The repository manifest validates against its schema, names scaffolders of the Devkit index
+  # at the pinned tag, and its decisions and Contracts exist (ADR-0010).
+  repository-manifest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the Delivery repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: delivery
+          persist-credentials: false
+
+      - name: Check out the product at the commit this workflow runs from
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: product
+          path: home
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        working-directory: home
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+      - name: Name the Reference repository and the tag the environment pins
+        id: reference
+        run: node home/product/scripts/reference-pin.ts home >> "$GITHUB_OUTPUT"
+
+      - name: Check out the Reference repository at that tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.reference.outputs.repository }}
+          ref: ${{ steps.reference.outputs.tag }}
+          path: reference
+          persist-credentials: false
+
+      - name: The repository manifest and its Contracts are valid
+        working-directory: delivery
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [ ! -e docs/repositories.yaml ]; then
+            case "$HEAD_REF" in
+              aidlc/architecture/*) echo "::error::an Architecture pull request without docs/repositories.yaml"; exit 1 ;;
+            esac
+            echo "No repository manifest yet: nothing to check." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          node ../home/product/scripts/architecture.ts manifest ../reference

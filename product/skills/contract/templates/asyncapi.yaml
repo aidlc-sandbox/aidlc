@@ -1,0 +1,34 @@
+# docs/contracts/<target>/asyncapi.yaml: the events <target> publishes and consumes.
+asyncapi: 3.0.0
+info:
+  title: <Target name> events
+  version: 1.0.0
+  description: <What the events announce, citing the decision that motivates them.>
+channels:
+  <channelKey>:
+    address: <topic, named as the integration Standards name topics>
+    messages:
+      <MessageName>:
+        $ref: "#/components/messages/<MessageName>"
+operations:
+  # The key is the operation identifier, unique in the Target with the OpenAPI operationIds.
+  publish<Event>:
+    action: send
+    channel:
+      $ref: "#/channels/<channelKey>"
+    summary: <When it is published, citing the rules, as <code>-BR-nnn>
+  on<ConsumedEvent>:
+    action: receive
+    channel:
+      $ref: "#/channels/<consumedChannelKey>"
+    summary: <What the service does when it arrives>
+components:
+  messages:
+    <MessageName>:
+      payload:
+        type: object
+        required: [<field>]
+        properties:
+          <field>:
+            type: string
+            description: <The specification's meaning of the field>

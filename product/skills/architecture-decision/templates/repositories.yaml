@@ -1,0 +1,16 @@
+# The repository manifest of this Run: the Target repositories provisioning creates once it is
+# approved. Validated by the product's repository manifest schema. Permissions, teams and
+# rulesets come from the baseline, so they never appear here.
+targets:
+  - id: <target>                 # kebab-case, after what it owns
+    kind: service                # service or app
+    repository: <target>         # the new repository's name
+    scaffolder: <devkit-entry>   # an identifier of the Devkit index, for this kind
+    consumes: []                 # the Targets whose Contracts it calls
+    decision: <code>-AD-001      # the decision that motivates it
+  - id: <target>
+    kind: app
+    repository: <target>
+    scaffolder: <devkit-entry>
+    consumes: [<target>]
+    decision: <code>-AD-001

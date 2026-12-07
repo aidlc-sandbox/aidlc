@@ -9,7 +9,8 @@
 //   command prefix can become a Claude Code allow rule, every `writes` glob can be read by
 //   the adapter's path check, and every kind in `reads` is defined by the index files of the
 //   Reference repository at its pinned tag, which the `test` workflow checks out into
-//   `.reference/`. Without that checkout a definition that reads anything is reported.
+//   `.reference/`. Without that checkout a definition that reads anything is reported;
+// - the Planning and Stories Agents read no kind of the Catalog (ADR-0009).
 //
 // The repository manifest lives in Delivery repositories; its schema is exercised by the
 // tests through validateAgainst().
@@ -28,6 +29,8 @@ export const ENVIRONMENTS = "product/config/environments/";
 export const ENVIRONMENT_NAMES = ["corporate", "sandbox"] as const;
 export const AGENTS = "product/agents/";
 const SKILLS = "product/skills/";
+/** The Agents that never see the Catalog (ADR-0009). */
+export const BLIND_TO_CATALOG = ["planning", "stories"] as const;
 /** Where the static checks find the Reference repository's index files. */
 export const REFERENCE_CHECKOUT = ".reference/";
 
@@ -96,6 +99,11 @@ export function checkConfiguration(files: readonly FileEntry[]): Finding[] {
       for (const problem of writesProblems(glob, protectedPaths)) findings.push({ path: agent.path, rule: "agent-writes", message: `\`writes\` "${glob}" ${problem}` });
     }
     const reads = strings(frontMatter["reads"]);
+    if ((BLIND_TO_CATALOG as readonly string[]).includes(name)) {
+      for (const kind of reads.filter((k) => k === "catalog" || k.startsWith("catalog."))) {
+        findings.push({ path: agent.path, rule: "agent-catalog", message: `\`reads\` names "${kind}": the ${name} Agent never sees the Catalog` });
+      }
+    }
     if (reads.length > 0 && indexes === null) {
       findings.push({ path: agent.path, rule: "agent-reads", message: `\`reads\` cannot be checked: check out the Reference repository at its pinned tag into ${REFERENCE_CHECKOUT}` });
     } else if (indexes !== null && !("path" in indexes)) {

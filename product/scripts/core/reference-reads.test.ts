@@ -53,5 +53,13 @@ test("an index file with a wrong shape is refused, naming the file and the row",
   assert.throws(() => referenceIndexes({ standards: {}, catalog: empty, devkit: empty }), /standards\/index.yaml has no `entries` list/);
   assert.throws(() => referenceIndexes({ standards: empty, catalog: { entries: [{ id: "x", capabilities: "../secret", integration: "a" }] }, devkit: empty }), /catalog\/index.yaml: entry 1 needs `capabilities`/);
   assert.throws(() => referenceIndexes({ standards: empty, catalog: empty, devkit: { entries: [{ id: "x" }] } }), /devkit\/index.yaml: entry 1 needs `path`/);
-  assert.equal(readableKinds(referenceIndexes({ standards: empty, catalog: empty, devkit: empty })).size, 0);
+  assert.deepEqual([...readableKinds(referenceIndexes({ standards: empty, catalog: empty, devkit: empty })).keys()], ["standards.index", "catalog.index", "devkit.index"]);
+  assert.throws(() => referenceIndexes({ standards: empty, catalog: empty, devkit: { entries: [{ id: "index", path: "devkit/index" }] } }), /entry 1 may not have the `id` index/);
+});
+
+test("a family's index kind reads only its index file, even with no entry yet", () => {
+  assert.deepEqual(resolveReads(["devkit.index"], indexes), ["devkit/index.yaml"]);
+  const empty = referenceIndexes({ standards: { entries: [] }, catalog: { entries: [] }, devkit: { entries: [] } });
+  assert.deepEqual(resolveReads(["devkit.index", "catalog.index", "standards.index"], empty), ["catalog/index.yaml", "devkit/index.yaml", "standards/index.yaml"]);
+  assert.deepEqual(unknownKinds(["devkit.index", "devkit"], empty), ["devkit"]);
 });

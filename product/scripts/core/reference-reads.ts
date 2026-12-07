@@ -14,6 +14,8 @@
 //                                   architecture decisions reuse for the Agent's Target
 //   devkit                          every Devkit library and scaffolder
 //   devkit.<id>                     one of them
+//   <family>.index                  only the index file of standards, catalog or devkit: the
+//                                   list, defined even when the index has no entry yet
 // A kind that reads a family also reads that family's index file, because Agents find an
 // entry through the index, never by walking the folders.
 
@@ -36,11 +38,14 @@ export type ReferenceIndexes = { standards: StandardsRow[]; catalog: CatalogRow[
 
 /** The rows the kinds are read from; throws naming the index and row that has a wrong shape. */
 export function referenceIndexes(files: ReferenceIndexFiles): ReferenceIndexes {
-  return {
+  const indexes: ReferenceIndexes = {
     standards: rowsOf(files.standards, STANDARDS_INDEX, ["area", "group", "file"]) as StandardsRow[],
     catalog: rowsOf(files.catalog, CATALOG_INDEX, ["id", "capabilities", "integration"]) as CatalogRow[],
     devkit: rowsOf(files.devkit, DEVKIT_INDEX, ["id", "path"]) as DevkitRow[],
   };
+  const reserved = indexes.devkit.findIndex((row) => row.id === "index");
+  if (reserved >= 0) throw new Error(`${DEVKIT_INDEX}: entry ${reserved + 1} may not have the \`id\` index, which names the kind devkit.index`);
+  return indexes;
 }
 
 /** Every kind the indexes define, with its files, the computed kind excepted. */
@@ -62,6 +67,7 @@ export function readableKinds(indexes: ReferenceIndexes): Map<string, string[]> 
     add("devkit", DEVKIT_INDEX, row.path);
     add(`devkit.${row.id}`, DEVKIT_INDEX, row.path);
   }
+  for (const index of REFERENCE_INDEXES) kinds.set(`${index.slice(0, index.indexOf("/"))}.index`, [index]);
   return kinds;
 }
 

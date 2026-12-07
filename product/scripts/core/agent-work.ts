@@ -12,7 +12,7 @@
 //              reply file
 // Everything but `output/` is made read-only before the Agent starts.
 //
-// Release 1 builds the Planning Work item here; later Stages add theirs.
+// Release 1 builds the Planning and Architecture Work items here; later Stages add theirs.
 
 import type { AgentDefinition } from "./claude-code-flags.ts";
 import { resolveWrites, type WorkItemIdentity } from "./path-check.ts";
@@ -29,9 +29,9 @@ export type FullAgentDefinition = AgentDefinition & {
   writes: readonly string[];
 };
 
-export type Stage = "planning";
+export type Stage = "planning" | "architecture";
 
-/** A Work item the adapter runs an Agent for (work-items.ts); Planning's subject is the Run, named by its Bounded context code. */
+/** A Work item the adapter runs an Agent for (work-items.ts); the subject of Planning and Architecture is the Run, named by its Bounded context code. */
 export type WorkItem = Extract<AnyWorkItem, { kind: Stage }>;
 
 type StageFacts = {
@@ -46,12 +46,18 @@ type StageFacts = {
 
 export const STAGES: Readonly<Record<Stage, StageFacts>> = {
   planning: { name: "Planning", agent: "planning", repository: "delivery", inputs: ["docs/specification.md", "docs/specification.index.md"] },
+  architecture: {
+    name: "Architecture",
+    agent: "architecture",
+    repository: "delivery",
+    inputs: ["docs/specification.md", "docs/specification.index.md", "docs/plan.md", "docs/epics/"],
+  },
 };
 
 const CODE = /^[A-Z][A-Z0-9]{1,9}$/;
 
 export function workItemOf(stage: string, subject: string): WorkItem {
-  if (stage !== "planning") throw new Error(`the Stage "${stage}" has no Work item in the adapter yet`);
+  if (stage !== "planning" && stage !== "architecture") throw new Error(`the Stage "${stage}" has no Work item in the adapter yet`);
   if (!CODE.test(subject)) throw new Error(`"${subject}" is not a Bounded context code`);
   return { kind: stage, code: subject };
 }

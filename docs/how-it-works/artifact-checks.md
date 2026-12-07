@@ -1,8 +1,10 @@
-# Artifact checks: coverage and the Catalog consultation
+# Artifact checks: coverage, the Catalog consultation and Architecture
 
-Two checks read the Artifacts of a Delivery repository and fail a pull request that silently
-drops a rule of the specification or skips a Catalog entry
-([ADR-0009](../adr/0009-a-stage-sees-only-the-reference-material-it-is-entitled-to.md)). Each
+These checks read the Artifacts of a Delivery repository and fail a pull request that silently
+drops a rule of the specification, skips a Catalog entry, cites a Standards rule that does not
+exist or proposes a Target that cannot be created
+([ADR-0009](../adr/0009-a-stage-sees-only-the-reference-material-it-is-entitled-to.md),
+[ADR-0010](../adr/0010-the-product-configuration-is-the-single-source.md)). Each
 is a pure core over the parsed front matter, with a thin executor run from the root of the
 Delivery repository. The Skills' self-checks call the same executors, so an Agent sees the
 same verdict the Gate will.
@@ -16,6 +18,11 @@ flowchart LR
   catalog[/Catalog index and capabilities at the pinned tag/] --> consultation[Catalog consultation check]
   devkit[/Devkit index/] --> consultation
   decisions[/Architecture decisions: reuses, consultation/] --> consultation
+  standards[/Standards at the pinned tag/] --> decisionsCheck[Decisions check]
+  decisions --> decisionsCheck
+  manifest[/Repository manifest/] --> manifestCheck[Manifest check]
+  contracts[/Contracts/] --> manifestCheck
+  devkit --> manifestCheck
 ```
 
 ## Coverage
@@ -54,6 +61,37 @@ checks the architecture decisions under `docs/adr/`:
 
 The reuse rate of the run report is counted from the same rows.
 
+## Architecture decisions and the manifest
+
+`product/scripts/architecture.ts` takes the same checkout of the Reference repository and has
+two commands.
+
+- **`decisions`** reads every decision under `docs/adr/`:
+  - `id` is `<code>-AD-nnn`, with the code of the Specification index, unique, and the file is
+    named `<id>-<slug>.md`;
+  - `status` is `accepted`, because approving the pull request accepts the decision as
+    written, or `superseded` once an Amendment replaces it;
+  - `standards` lists the Standards rules the decision applies and `deviates-from` those it
+    cannot follow. Each is a rule heading of a Standards file at the pinned tag, none is in
+    both lists, and each deviation is named in the body, where it is argued;
+  - `reuses` and `targets` are lists, and `targets` names Targets of the manifest;
+  - the body has the sections Context, Decision, Considered options and Consequences, in this
+    order.
+- **`manifest`** reads `docs/repositories.yaml` and the Contracts under `docs/contracts/`:
+  - the manifest validates against its
+    [schema](../../product/schemas/repository-manifest.schema.json), which admits no permission,
+    team or ruleset;
+  - Target identifiers and repository names are unique, each `scaffolder` is an identifier of
+    the Devkit index, each `decision` is a decision under `docs/adr/`, and `consumes` names
+    other Targets that have a Contract;
+  - every `service` has a Contract, and every Contract folder is a Target's;
+  - a Contract folder holds only `openapi.yaml`, OpenAPI 3.1, and `asyncapi.yaml`, AsyncAPI
+    3.0. Every operation has an identifier, unique in its Target, because a Task names an
+    operation as `<target>#<operationId>`.
+
+The manifest check cannot pass until the Devkit index lists a scaffolder for each kind the
+manifest uses. Until then the Architecture Agent reports the missing scaffolder as a Gap.
+
 ## Where they run
 
 The executors print one line per problem, as a GitHub annotation inside Actions, and exit
@@ -65,12 +103,19 @@ non-zero. They need the Product's dependencies installed, because they parse YAM
   pull request, which fails without one.
 - The Skill `plan-and-epics` runs the same command in its self-check, so the Planning Agent
   finds an uncovered rule before its pull request opens.
-- The epic-level coverage and the consultation become required checks with the Stages that
-  propose their Artifacts: Stories and Architecture.
+- The Architecture checks are the required checks `architecture-decisions`,
+  `catalog-consultation` and `repository-manifest` of every Delivery repository, from the same
+  workflow. Each first checks out the Reference repository at the tag the environment file of
+  the organization pins. Before the decisions or the manifest exist they pass, except on an
+  Architecture pull request, which fails without them.
+- The Skills `architecture-decision` and `contract` run the same three commands in their
+  self-checks, with the Agent's own copy of the Reference material.
+- The epic-level coverage becomes a required check with the Stage that proposes stories.
 
 ## Portability
 
-Both checks read files only, with no call to GitHub, so they run the same on GitHub Enterprise
-Cloud. When Catalog entries move to their own repositories, only the executor changes: it
+The checks read files only, with no call to GitHub, so they run the same on GitHub Enterprise
+Cloud. There the Reference repository is private, and the checkout of it in the Delivery
+repository's checks needs a token that can read it. When Catalog entries move to their own repositories, only the executor changes: it
 follows the Catalog index to each entry's `capabilities.md` wherever that lives, and the core
 is untouched.

@@ -7,8 +7,6 @@ import { readTree } from "./files.ts";
 import type { FileEntry } from "./snapshot.ts";
 import { checkConfiguration, validateAgainst } from "./configuration.ts";
 
-// The real configuration is the valid baseline; each case breaks one rule of it.
-const real = readTree(fileURLToPath(new URL("../", import.meta.url)), "product");
 const fixture = (name: string): string => readFileSync(new URL(`fixtures/configuration/${name}`, import.meta.url), "utf8");
 const AGENT = "product/agents/stories.md";
 const SKILL = { path: "product/skills/story-with-tasks/SKILL.md", text: "" };
@@ -17,7 +15,10 @@ const reference: FileEntry[] = ["standards", "catalog", "devkit"].map((family) =
   path: `.reference/${family}/index.yaml`,
   text: readFileSync(new URL(`fixtures/reference/${family}/index.yaml`, import.meta.url), "utf8"),
 }));
-const withAgent = (text = fixture("stories.md")): FileEntry[] => [...real, ...reference, SKILL, { path: AGENT, text }];
+// The real configuration, with the Reference index files its definitions' reads need, is the
+// valid baseline; each case breaks one rule of it.
+const real = [...readTree(fileURLToPath(new URL("../", import.meta.url)), "product"), ...reference];
+const withAgent = (text = fixture("stories.md")): FileEntry[] => [...real, SKILL, { path: AGENT, text }];
 
 function edited(files: readonly FileEntry[], path: string, edit: (text: string) => string): FileEntry[] {
   assert.ok(files.some((f) => f.path === path), `${path} is in the snapshot`);
@@ -25,7 +26,7 @@ function edited(files: readonly FileEntry[], path: string, edit: (text: string) 
 }
 const rules = (files: readonly FileEntry[]): string[] => checkConfiguration(files).map((f) => `${f.rule} ${f.path}`);
 
-test("the real product.yaml, both environment files and the schemas pass", () => {
+test("the real product.yaml, both environment files, the schemas and the Agent definitions pass", () => {
   assert.deepEqual(checkConfiguration(real), []);
 });
 
@@ -142,7 +143,7 @@ test("Agent definition: every command prefix becomes an allow rule and every wri
 });
 
 test("Agent definition: every kind in reads is defined by the Reference index files", () => {
-  assert.deepEqual(checkConfiguration(withAgent(fixture("stories.md").replace("reads: [standards.backend.coding]", "reads: [standards.backend, catalog.capabilities, catalog.integration.approved]"))), []);
+  assert.deepEqual(checkConfiguration(withAgent(fixture("stories.md").replace("reads: [standards.backend.coding]", "reads: [standards.backend, devkit.index]"))), []);
   const unknown = checkConfiguration(withAgent(fixture("stories.md").replace("reads: [standards.backend.coding]", "reads: [standards.backend.testing, glossary]")));
   assert.deepEqual(unknown.map((f) => f.message), [
     '`reads` names "standards.backend.testing", which no index file of the Reference repository defines',
@@ -152,10 +153,21 @@ test("Agent definition: every kind in reads is defined by the Reference index fi
 
 test("Agent definition: reads cannot pass unchecked, and a broken index file is reported", () => {
   const without = withAgent().filter((f) => !f.path.startsWith(".reference/"));
-  assert.deepEqual(rules(without), ["agent-reads product/agents/stories.md"]);
-  assert.deepEqual(checkConfiguration(withAgent(fixture("stories.md").replace("reads: [standards.backend.coding]", "reads: []")).filter((f) => !f.path.startsWith(".reference/"))), []);
+  assert.deepEqual(rules(without), ["agent-reads product/agents/architecture.md", "agent-reads product/agents/stories.md"]);
+  const none = withAgent(fixture("stories.md").replace("reads: [standards.backend.coding]", "reads: []")).filter((f) => !f.path.startsWith(".reference/"));
+  assert.deepEqual(rules(none), ["agent-reads product/agents/architecture.md"]);
   const broken = edited(withAgent(), ".reference/devkit/index.yaml", () => "entries: [{ id: x }]\n");
   assert.deepEqual(rules(broken), ["reference-index .reference/standards/index.yaml"]);
+});
+
+test("Agent definition: Planning and Stories never see the Catalog", () => {
+  const stories = checkConfiguration(withAgent(fixture("stories.md").replace("reads: [standards.backend.coding]", "reads: [catalog.capabilities, catalog.integration.approved]")));
+  assert.deepEqual(stories.map((f) => f.message), [
+    '`reads` names "catalog.capabilities": the stories Agent never sees the Catalog',
+    '`reads` names "catalog.integration.approved": the stories Agent never sees the Catalog',
+  ]);
+  const planning = edited(real, "product/agents/planning.md", (t) => t.replace("reads: []", "reads: [catalog.index]"));
+  assert.deepEqual(rules(planning), ["agent-catalog product/agents/planning.md"]);
 });
 
 test("Agent definition: an unknown field or no front matter is refused", () => {
