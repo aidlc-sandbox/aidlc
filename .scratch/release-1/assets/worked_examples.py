@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compute every worked example (EX-nn) of synthetic-inputs/functional-specs/depreciation.md.
+"""Compute every worked example (EX-nn) of functional-specs/depreciation.md in aidlc-sandbox/reference.
 
 Standard library only. Amounts are Decimal, rounded half-up to two decimals exactly where the
 specification says so. Each example is printed as a block that starts with a line
