@@ -37,6 +37,16 @@ export async function call(token: string, method: string, path: string, body?: u
   return response.body;
 }
 
+/** Every item of a listing, a hundred to a page. */
+export async function paged<T>(token: string, path: string): Promise<T[]> {
+  const items: T[] = [];
+  for (let page = 1; ; page++) {
+    const batch = (await call(token, "GET", `${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`)) as T[];
+    items.push(...batch);
+    if (batch.length < 100) return items;
+  }
+}
+
 /** Appends Markdown to the job summary when the script runs in Actions, and prints it. */
 export async function summary(markdown: string): Promise<void> {
   console.log(markdown);

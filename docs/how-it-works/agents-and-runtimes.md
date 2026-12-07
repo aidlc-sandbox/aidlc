@@ -39,8 +39,11 @@ steps, a template it links and a self-check ([Testing](testing.md)).
 
 The reusable workflow `agent` of the home repository runs one Agent on one
 [Work item](../../GLOSSARY.md#workflow) and opens its pull request, or revises it. Start-run
-calls it for Planning ([The repositories of a Run](repositories.md#starting-a-run)), and the
-reusable workflow `aidlc` calls it for a [Revision](#a-revision). It has four jobs:
+calls it for Planning ([The repositories of a Run](repositories.md#starting-a-run)), the
+reusable workflow `evaluate` for each Work item an evaluation claims
+([The Run and "next work"](run-and-next-work.md#the-evaluations-jobs)), and the reusable
+workflow `aidlc` for a [Revision](#a-revision). The adapter runs only the Planning Agent so far:
+any other Stage fails in `guard`. It has four jobs:
 
 1. **`guard`** holds no secret. It reads the Agent definition and the environment file, and
    names the logins it admits, the limits, the pinned CLI version and the Reference
@@ -65,7 +68,8 @@ reusable workflow `aidlc` calls it for a [Revision](#a-revision). It has four jo
       Agent's change out as a patch with the body file.
 4. **`publish`** runs on a fresh runner: it applies the patch to a fresh checkout at the same
    commit, runs the path check, and only then mints the agent App's token, commits as the App,
-   pushes the Work item's branch and opens the pull request with the body that
+   pushes the Work item's branch (onto its claim, when an evaluation made one) and opens the
+   pull request with the body that
    [What happens at a Gate](gate.md) describes.
 
 ```mermaid

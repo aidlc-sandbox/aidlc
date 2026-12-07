@@ -84,7 +84,7 @@ const revise = (s: RevisionSnapshot) => {
 test("a Request changes review on an open Work item branch starts a Revision; any other review or event starts nothing", () => {
   const pullRequest = { number: 1, headRef: "aidlc/planning/DEP", merged: false };
   const submitted = { name: "pull_request_review", action: "submitted", pullRequest, repository: "aidlc-sandbox/depreciation", headRepository: "aidlc-sandbox/depreciation" };
-  assert.deepEqual(revisionToStart({ ...submitted, reviewState: "changes_requested" }), { item: { stage: "planning", code: "DEP" }, pullRequest: 1 });
+  assert.deepEqual(revisionToStart({ ...submitted, reviewState: "changes_requested" }), { item: { kind: "planning", code: "DEP" }, pullRequest: 1 });
   assert.equal(revisionToStart({ ...submitted, reviewState: "changes_requested", headRepository: "someone/depreciation" }), null, "a fork's branch named like a Work item");
   assert.equal(revisionToStart({ ...submitted, reviewState: "commented" }), null);
   assert.equal(revisionToStart({ ...submitted, reviewState: "approved" }), null);
@@ -94,7 +94,7 @@ test("a Request changes review on an open Work item branch starts a Revision; an
 });
 
 test("a Work item branch names its Work item; other branches and unknown Stages name none", () => {
-  assert.deepEqual(workItemOfBranch("aidlc/planning/DEP"), { stage: "planning", code: "DEP" });
+  assert.deepEqual(workItemOfBranch("aidlc/planning/DEP"), { kind: "planning", code: "DEP" });
   for (const ref of ["aidlc/planning/dep", "aidlc/planning/DEP/x", "aidlc/scope/DEP", "main", "aidlc/planning/"]) assert.equal(workItemOfBranch(ref), null, ref);
 });
 

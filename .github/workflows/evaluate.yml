@@ -1,0 +1,152 @@
+# One evaluation of a Run (ADR-0011): reads every repository of the Run, starts every Work item
+# "next work" returns, and says what is stopped and whether the Run is over. Called by `aidlc`
+# for a push to `main` of a Delivery or Target repository and for a dispatch of a stub with no
+# inputs, by `aidlc` again at the end of a run whose Agents published, and by start-run after
+# Planning. It runs in the caller's context: `github.*` and the `agent` environment are the
+# caller's.
+#
+# - `guard` holds no secret: it names the logins admitted, the operator only.
+# - `advance` runs no Agent. It reads the snapshot with a read-only App token for the
+#   organization, calls "next work", then creates each claim's branch with an App token that may
+#   write only to the repositories it claims in. The branch is the Work item's identity and its
+#   claim: GitHub creates it once, so of two evaluations racing for it only one starts it.
+#   Evaluations of one Run queue in each repository.
+# - `agent` runs the Claude Code adapter once per Work item claimed, and once per Revision after
+#   a merged Amendment. A re-run of a failed agent job runs with the same inputs and finds its
+#   claim: `advance` is not run again.
+name: evaluate
+
+on:
+  workflow_call:
+    inputs:
+      delivery:
+        description: "owner/name of the Run's Delivery repository"
+        type: string
+        required: true
+      trigger:
+        description: "What woke the evaluation, for its summary and the Agent records"
+        type: string
+        required: true
+    outputs:
+      started:
+        description: "The Agents the evaluation started, as the agent job's JSON matrix; empty when it did not run"
+        value: ${{ jobs.advance.outputs.matrix }}
+
+permissions: {}
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      actors: ${{ steps.plan.outputs.actors }}
+    steps:
+      - name: Check out the product at the commit this workflow runs from
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Name the logins admitted
+        id: plan
+        run: node product/scripts/advance.ts plan
+
+  advance:
+    needs: guard
+    # The admitted logins only: the agent environment holds the App's key.
+    if: contains(fromJSON(needs.guard.outputs.actors), github.actor) && contains(fromJSON(needs.guard.outputs.actors), github.triggering_actor)
+    runs-on: ubuntu-latest
+    environment: agent
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    concurrency:
+      group: advance-${{ inputs.delivery }}
+      cancel-in-progress: false
+    outputs:
+      matrix: ${{ steps.claim.outputs.matrix }}
+      run_over: ${{ steps.claim.outputs.run_over }}
+    steps:
+      - name: Check out the product at the commit this workflow runs from
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      # Read-only, for every repository of the organization: the Targets are known only once the
+      # manifest is read, and only those that exist can be named.
+      - name: Mint the agent App's read-only token for the organization
+        id: read-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-contents: read
+          permission-pull-requests: read
+          permission-issues: read
+
+      - name: Read the Run and compute "next work"
+        id: evaluate
+        env:
+          GH_TOKEN: ${{ steps.read-token.outputs.token }}
+          APP_SLUG: ${{ steps.read-token.outputs.app-slug }}
+          DELIVERY: ${{ inputs.delivery }}
+        run: node product/scripts/advance.ts evaluate "$RUNNER_TEMP/evaluation.json"
+
+      - name: Mint the agent App's token for the repositories to claim in
+        id: claim-token
+        if: steps.evaluate.outputs.claim_repositories != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.evaluate.outputs.claim_repositories }}
+          permission-contents: write
+
+      - name: Claim the Work items and name the Agents to start
+        id: claim
+        env:
+          GH_TOKEN: ${{ steps.claim-token.outputs.token }}
+          TRIGGER: ${{ inputs.trigger }}
+        run: node product/scripts/advance.ts claim "$RUNNER_TEMP/evaluation.json"
+
+  agent:
+    needs: advance
+    if: needs.advance.outputs.matrix != '[]'
+    name: ${{ matrix.branch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.advance.outputs.matrix) }}
+    uses: ./.github/workflows/agent.yml
+    permissions:
+      contents: read
+    secrets: inherit
+    with:
+      stage: ${{ matrix.stage }}
+      subject: ${{ matrix.subject }}
+      repository: ${{ matrix.repository }}
+      trigger: ${{ inputs.trigger }}
+      pull_request: ${{ matrix.pull_request }}

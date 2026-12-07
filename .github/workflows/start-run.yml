@@ -3,9 +3,10 @@
 # product's delivery skeleton, with the baseline, the derived CODEOWNERS and ruleset, team
 # access and the `agent` environment. Every refusal is found by `validate`, which holds no
 # secret, before anything is created. Only the operator gets past it, and only from `main`,
-# which is all the `provisioning` environment admits. The last job runs Planning through the
-# Claude Code adapter, which opens the Plan pull request in the new repository: no stage starts
-# on its own, and the first Work item of a Run has no earlier Gate to follow.
+# which is all the `provisioning` environment admits. Then Planning runs through the Claude Code
+# adapter, which opens the Plan pull request in the new repository: no stage starts on its own,
+# and the first Work item of a Run has no earlier Gate to follow. Like every run that publishes,
+# it ends with an evaluation of the Run.
 name: start-run
 
 on:
@@ -195,3 +196,14 @@ jobs:
       repository: ${{ needs.create.outputs.repository }}
       trigger: start-run dispatch
       canary: ${{ inputs.canary }}
+
+  evaluate:
+    needs: [validate, create, planning]
+    if: needs.validate.outputs.operator == github.actor && needs.validate.outputs.operator == github.triggering_actor
+    uses: ./.github/workflows/evaluate.yml
+    permissions:
+      contents: read
+    secrets: inherit
+    with:
+      delivery: ${{ needs.create.outputs.repository }}
+      trigger: the end of Planning in the start-run dispatch

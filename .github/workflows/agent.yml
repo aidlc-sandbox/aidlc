@@ -1,6 +1,7 @@
 # The Claude Code adapter (ADR-0007, ADR-0012): runs one Agent on one Work item and opens its pull
-# request, or revises it. Called by start-run for Planning, and by the reusable workflow `aidlc`
-# for a Revision when a "Request changes" review arrives; later Stages call it too.
+# request, or revises it. Called by start-run for Planning, by the reusable workflow `evaluate`
+# for each Work item an evaluation claims, and by `aidlc` for a Revision when a "Request changes"
+# review arrives. A Stage with no Agent in the adapter yet fails in `guard`, keeping its claim.
 #
 # - `guard` holds no secret: it reads the Agent definition and the environment file, and names
 #   the logins admitted: the operator, and for a review the Proxy reviewers.
@@ -21,13 +22,17 @@ name: agent
 
 on:
   workflow_call:
+    outputs:
+      published:
+        description: "The number of the pull request opened or revised; empty when nothing was published"
+        value: ${{ jobs.publish.outputs.pull_request }}
     inputs:
       stage:
-        description: "The Stage: planning"
+        description: "The Stage, the first part of the Work item's branch aidlc/<stage>/<subject>"
         type: string
         required: true
       subject:
-        description: "The Work item's subject: the Bounded context code for Planning"
+        description: "The Work item's subject, the rest of its branch: the Bounded context code for Planning and Architecture"
         type: string
         required: true
       repository:
@@ -342,6 +347,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+    outputs:
+      pull_request: ${{ steps.publish.outputs.pull_request }}
     env:
       STAGE: ${{ inputs.stage }}
       SUBJECT: ${{ inputs.subject }}
@@ -414,6 +421,7 @@ jobs:
           permission-pull-requests: write
 
       - name: Commit, push the Work item's branch and open the pull request, or reply to the reviews
+        id: publish
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
