@@ -37,6 +37,7 @@ secret and no environment. The ruleset of `main` requires it.
 | Documents for people | A file under `product/` that links to or names the Product documentation, the Adoption guide or the Roadmap |
 | Configuration schemas | A `product.yaml`, environment file or Agent definition that breaks its JSON Schema under `product/schemas/`; a missing environment file; an Agent definition whose `name` is not its file name or that names a missing Skill |
 | Reference page | A [reference page](reference.md) that differs from what `product/` renders |
+| Derived ownership | A golden file of CODEOWNERS or ruleset under `checks/golden/` that differs from what `product/` derives, is missing or is derived from nothing |
 
 ```mermaid
 flowchart LR
@@ -50,14 +51,17 @@ flowchart LR
   checks --> docs[Documents for people]
   checks --> config[Configuration schemas]
   checks --> ref[Reference page]
+  checks --> own[Derived ownership]
 ```
 
 Run the same locally with `npm ci`, then `npm run typecheck`, `npm test` and `npm run check`.
 
 ## Generated files
 
-The reference page is generated, never written by hand. After a change to `product/`,
-`npm run generate` writes it again, and the pull request carries both. The schema of the
+The reference page and the golden files of the [ownership](ownership.md) generators are
+generated, never written by hand. After a change to `product/`, `npm run generate` writes them
+again, and the pull request carries both. The golden files use the real `product.yaml` and the
+sandbox environment file, one CODEOWNERS and one ruleset per kind of repository. The schema of the
 repository manifest has no file to check in the home repository; its tests check it on
 fixtures, and provisioning validates each Delivery repository's manifest against it.
 

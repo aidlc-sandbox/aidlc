@@ -1,0 +1,36 @@
+# Derived from the Approval matrix of product.yaml and the environment's Role-to-team mapping.
+# Never edited by hand: the last matching line wins.
+
+# Everything else
+* @fabio-vitali
+
+# Plan
+/docs/plan.md @aidlc-sandbox/product-manager
+
+# Stories
+/docs/stories/ @aidlc-sandbox/product-manager
+
+# Epics
+/docs/epics/ @aidlc-sandbox/product-manager @aidlc-sandbox/functional-expert
+
+# Architecture decisions
+/docs/adr/ @aidlc-sandbox/architect @aidlc-sandbox/security @aidlc-sandbox/devops
+
+# Contracts
+/docs/contracts/ @aidlc-sandbox/architect @aidlc-sandbox/security @aidlc-sandbox/devops
+
+# Repository manifest
+/docs/repositories.yaml @aidlc-sandbox/devops
+
+# Design proposals
+/docs/designs/ @aidlc-sandbox/ui-ux
+
+# Specification
+/docs/specification.md @fabio-vitali
+/docs/specification.index.md @fabio-vitali
+
+# Run scope
+/docs/run.yaml @fabio-vitali
+
+# Workflows
+/.github/ @fabio-vitali

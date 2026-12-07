@@ -10,8 +10,10 @@ value.
 ## Reading order
 
 1. [Overview](overview.md): a Run, the five Stages, Artifacts, Roles and Gates.
-2. [Testing](testing.md): how the Product itself is tested.
-3. [Reference](reference.md): every configured value (the Approval matrix, the baseline, the
+2. [Who approves what in a new repository](ownership.md): CODEOWNERS and rulesets derived
+   from the Approval matrix.
+3. [Testing](testing.md): how the Product itself is tested.
+4. [Reference](reference.md): every configured value (the Approval matrix, the baseline, the
    Agent definition fields and both environments), generated from the Product configuration.
 
 More pages are added as each mechanism is built: the repositories, starting a Run and "next
