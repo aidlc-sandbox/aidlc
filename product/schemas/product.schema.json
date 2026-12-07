@@ -1,0 +1,290 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "product.schema.json",
+  "title": "product.yaml",
+  "description": "What does not change between environments (ADR-0010).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "approval_matrix",
+    "baseline",
+    "protected_paths",
+    "revision_limit",
+    "jira_mirror"
+  ],
+  "properties": {
+    "approval_matrix": {
+      "description": "Who approves what, per kind of repository.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "delivery",
+        "service",
+        "app"
+      ],
+      "properties": {
+        "delivery": {
+          "$ref": "#/$defs/ownership"
+        },
+        "service": {
+          "$ref": "#/$defs/ownership"
+        },
+        "app": {
+          "$ref": "#/$defs/ownership"
+        }
+      }
+    },
+    "baseline": {
+      "description": "Settings applied to a new repository, per kind.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "delivery",
+        "service",
+        "app"
+      ],
+      "properties": {
+        "delivery": {
+          "$ref": "#/$defs/baseline"
+        },
+        "service": {
+          "$ref": "#/$defs/baseline"
+        },
+        "app": {
+          "$ref": "#/$defs/baseline"
+        }
+      }
+    },
+    "protected_paths": {
+      "description": "Globs never writable by any Agent (ADR-0012).",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/glob"
+      }
+    },
+    "revision_limit": {
+      "description": "Revisions of one Work item before it stops.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "jira_mirror": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label_prefix",
+        "global_id",
+        "mirrored_kinds"
+      ],
+      "properties": {
+        "label_prefix": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*-$"
+        },
+        "global_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mirrored_kinds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "epic",
+              "story",
+              "task"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "owner": {
+      "description": "A Role, or `operator`: the login that the environment file names.",
+      "enum": [
+        "architect",
+        "security",
+        "devops",
+        "product-manager",
+        "functional-expert",
+        "ui-ux",
+        "tech-lead",
+        "operator"
+      ]
+    },
+    "glob": {
+      "description": "A path glob relative to the repository root.",
+      "type": "string",
+      "minLength": 1,
+      "not": {
+        "pattern": "^/|^\\./|\\\\"
+      }
+    },
+    "ownership": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "default_owner",
+        "rules"
+      ],
+      "properties": {
+        "default_owner": {
+          "$ref": "#/$defs/owner"
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "artifact",
+              "paths",
+              "owners"
+            ],
+            "properties": {
+              "artifact": {
+                "type": "string",
+                "minLength": 1
+              },
+              "paths": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "$ref": "#/$defs/glob"
+                }
+              },
+              "owners": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "$ref": "#/$defs/owner"
+                }
+              },
+              "required_reviewers": {
+                "description": "Each owner Role gets its own required_reviewers rule, so every one of them must approve.",
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    "baseline": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role_team_access",
+        "ruleset",
+        "agent_environment",
+        "actions_retention_days",
+        "collaborators_only"
+      ],
+      "properties": {
+        "role_team_access": {
+          "enum": [
+            "read",
+            "write"
+          ]
+        },
+        "ruleset": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "require_code_owner_review",
+            "required_checks",
+            "dismiss_stale_reviews_on_push",
+            "allowed_merge_methods",
+            "bypass_actors"
+          ],
+          "properties": {
+            "require_code_owner_review": {
+              "type": "boolean"
+            },
+            "required_checks": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "dismiss_stale_reviews_on_push": {
+              "type": "boolean"
+            },
+            "allowed_merge_methods": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "merge",
+                  "squash",
+                  "rebase"
+                ]
+              }
+            },
+            "bypass_actors": {
+              "type": "array",
+              "maxItems": 0
+            }
+          }
+        },
+        "agent_environment": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "deployment_branches"
+          ],
+          "properties": {
+            "deployment_branches": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "actions_retention_days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 400
+        },
+        "collaborators_only": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "pull_request_creation_policy",
+            "has_wiki",
+            "has_projects",
+            "has_discussions"
+          ],
+          "properties": {
+            "pull_request_creation_policy": {
+              "enum": [
+                "all",
+                "collaborators_only"
+              ]
+            },
+            "has_wiki": {
+              "type": "boolean"
+            },
+            "has_projects": {
+              "type": "boolean"
+            },
+            "has_discussions": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    }
+  }
+}

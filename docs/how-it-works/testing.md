@@ -35,6 +35,8 @@ secret and no environment. The ruleset of `main` requires it.
 | Workflow invariants | An Agent job outside the `agent` environment, without the login guard or with more than read permissions; `pull_request_target`; an action or another repository's reusable workflow not pinned by SHA, also inside local composite actions; a skeleton stub that does not pass `secrets: inherit` |
 | Skill structure | A Skill without numbered steps, a linked template or a self-check |
 | Documents for people | A file under `product/` that links to or names the Product documentation, the Adoption guide or the Roadmap |
+| Configuration schemas | A `product.yaml`, environment file or Agent definition that breaks its JSON Schema under `product/schemas/`; a missing environment file; an Agent definition whose `name` is not its file name or that names a missing Skill |
+| Reference page | A [reference page](reference.md) that differs from what `product/` renders |
 
 ```mermaid
 flowchart LR
@@ -46,9 +48,18 @@ flowchart LR
   checks --> inv[Workflow invariants]
   checks --> skills[Skill structure]
   checks --> docs[Documents for people]
+  checks --> config[Configuration schemas]
+  checks --> ref[Reference page]
 ```
 
 Run the same locally with `npm ci`, then `npm run typecheck`, `npm test` and `npm run check`.
+
+## Generated files
+
+The reference page is generated, never written by hand. After a change to `product/`,
+`npm run generate` writes it again, and the pull request carries both. The schema of the
+repository manifest has no file to check in the home repository; its tests check it on
+fixtures, and provisioning validates each Delivery repository's manifest against it.
 
 ## What is not tested here
 

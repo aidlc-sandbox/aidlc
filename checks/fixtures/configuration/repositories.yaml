@@ -1,0 +1,13 @@
+targets:
+  - id: depreciation-service
+    kind: service
+    repository: depreciation-service
+    scaffolder: service-template
+    consumes: [asset-register]
+    decision: DEP-AD-002
+  - id: depreciation-app
+    kind: app
+    repository: depreciation-app
+    scaffolder: app-template
+    consumes: [depreciation-service]
+    decision: DEP-AD-003

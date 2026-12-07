@@ -1,0 +1,100 @@
+# What does not change between environments (ADR-0010). Owners are Role names or `operator`,
+# never team handles: the environment file maps each Role to a team and names the operator.
+# Paths are globs relative to the repository root; `**` matches any depth.
+# Validated by product/schemas/product.schema.json.
+
+approval_matrix:
+  delivery:
+    default_owner: operator
+    rules:
+      - artifact: Plan
+        paths: [docs/plan.md]
+        owners: [product-manager]
+      - artifact: Stories
+        paths: [docs/stories/**]
+        owners: [product-manager]
+      - artifact: Epics
+        paths: [docs/epics/**]
+        owners: [product-manager, functional-expert]
+        required_reviewers: true
+      - artifact: Architecture decisions
+        paths: [docs/adr/**]
+        owners: [architect, security, devops]
+        required_reviewers: true
+      - artifact: Contracts
+        paths: [docs/contracts/**]
+        owners: [architect, security, devops]
+        required_reviewers: true
+      - artifact: Repository manifest
+        paths: [docs/repositories.yaml]
+        owners: [devops]
+        required_reviewers: true
+      - artifact: Design proposals
+        paths: [docs/designs/**]
+        owners: [ui-ux]
+      - artifact: Specification
+        paths: [docs/specification.md, docs/specification.index.md]
+        owners: [operator]
+      - artifact: Run scope
+        paths: [docs/run.yaml]
+        owners: [operator]
+      - artifact: Workflows
+        paths: [.github/**]
+        owners: [operator]
+  service:
+    default_owner: tech-lead
+    rules:
+      - artifact: Workflows
+        paths: [.github/**]
+        owners: [operator]
+  app:
+    default_owner: tech-lead
+    rules:
+      - artifact: Workflows
+        paths: [.github/**]
+        owners: [operator]
+
+# Applied by start-run and provisioning when they create a repository. The visibility of new
+# repositories is in the environment file. Every Role that owns a path of the kind gets
+# `role_team_access` on the repository, so that its team counts as code owner there.
+# Required checks are added by the tickets that build them.
+baseline:
+  delivery: &baseline
+    role_team_access: write
+    ruleset:
+      require_code_owner_review: true
+      required_checks: []
+      dismiss_stale_reviews_on_push: true
+      allowed_merge_methods: [merge]
+      bypass_actors: []
+    agent_environment:
+      deployment_branches: [main, refs/pull/*/merge]
+    actions_retention_days: 90
+    collaborators_only:
+      pull_request_creation_policy: collaborators_only
+      has_wiki: false
+      has_projects: false
+      has_discussions: false
+  service: *baseline
+  app: *baseline
+
+# Never writable by any Agent, whatever its definition's `writes` says (ADR-0012). The CI
+# overlay of a Target lives under `.github/`; contract copies under `contracts/`.
+protected_paths:
+  - .github/**
+  - contracts/**
+  - docs/specification.md
+  - docs/run.yaml
+  - "**/.claude/**"
+  - "**/.mcp.json"
+  - "**/CLAUDE.md"
+  - "**/AGENTS.md"
+  - .github/copilot-instructions.md
+
+# Revisions of one Work item before it stops.
+revision_limit: 5
+
+jira_mirror:
+  label_prefix: aidlc-
+  global_id: "aidlc:<repo>:<id>:<kind>[:<target>]"
+  mirrored_kinds: [epic, story, task]

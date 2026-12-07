@@ -1,0 +1,276 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "environment.schema.json",
+  "title": "Environment file",
+  "description": "sandbox.yaml and corporate.yaml, selected by AIDLC_ENVIRONMENT (ADR-0010). Every key is present; a value not yet known is null.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "runtime",
+    "engine",
+    "versions",
+    "threat_detection",
+    "github",
+    "roles",
+    "jira"
+  ],
+  "properties": {
+    "runtime": {
+      "description": "The Runtime adapter (ADR-0013).",
+      "enum": [
+        "claude-code",
+        "gh-aw",
+        null
+      ]
+    },
+    "engine": {
+      "description": "The gh-aw engine.",
+      "enum": [
+        "claude",
+        "copilot",
+        null
+      ]
+    },
+    "versions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "claude_code_cli",
+        "gh_aw"
+      ],
+      "properties": {
+        "claude_code_cli": {
+          "$ref": "#/$defs/version"
+        },
+        "gh_aw": {
+          "$ref": "#/$defs/version"
+        }
+      }
+    },
+    "threat_detection": {
+      "description": "gh-aw threat detection.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "github": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "organization",
+        "reference_repository",
+        "reference_tag",
+        "new_repository_visibility",
+        "operator"
+      ],
+      "properties": {
+        "organization": {
+          "$ref": "#/$defs/login"
+        },
+        "reference_repository": {
+          "description": "A repository of the organization.",
+          "$ref": "#/$defs/repository"
+        },
+        "reference_tag": {
+          "description": "The pinned tag of the Reference repository, also the scaffolders' version.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "new_repository_visibility": {
+          "enum": [
+            "public",
+            "private",
+            "internal",
+            null
+          ]
+        },
+        "operator": {
+          "description": "The operator's login, for the actor guard.",
+          "$ref": "#/$defs/login"
+        }
+      }
+    },
+    "roles": {
+      "description": "Per Role: its team, the Jira account ids of its holders and its Proxy reviewer's login. Every Role of the Approval matrix, and no other.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "architect",
+        "security",
+        "devops",
+        "product-manager",
+        "functional-expert",
+        "ui-ux",
+        "tech-lead"
+      ],
+      "properties": {
+        "architect": {
+          "$ref": "#/$defs/role_holders"
+        },
+        "security": {
+          "$ref": "#/$defs/role_holders"
+        },
+        "devops": {
+          "$ref": "#/$defs/role_holders"
+        },
+        "product-manager": {
+          "$ref": "#/$defs/role_holders"
+        },
+        "functional-expert": {
+          "$ref": "#/$defs/role_holders"
+        },
+        "ui-ux": {
+          "$ref": "#/$defs/role_holders"
+        },
+        "tech-lead": {
+          "$ref": "#/$defs/role_holders"
+        }
+      }
+    },
+    "jira": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "site",
+        "cloud_id",
+        "project_key",
+        "authentication",
+        "issue_types",
+        "required_field_defaults"
+      ],
+      "properties": {
+        "site": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-z0-9.-]+$"
+        },
+        "cloud_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "project_key": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[A-Z][A-Z0-9]+$"
+        },
+        "authentication": {
+          "enum": [
+            "basic",
+            "bearer",
+            null
+          ]
+        },
+        "issue_types": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "epic",
+            "story",
+            "task",
+            "review"
+          ],
+          "properties": {
+            "epic": {
+              "$ref": "#/$defs/jira_id"
+            },
+            "story": {
+              "$ref": "#/$defs/jira_id"
+            },
+            "task": {
+              "$ref": "#/$defs/jira_id"
+            },
+            "review": {
+              "$ref": "#/$defs/jira_id"
+            }
+          }
+        },
+        "required_field_defaults": {
+          "description": "Field id to the value sent when creating an issue.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "propertyNames": {
+            "pattern": "^customfield_[0-9]+$"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "version": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^v?[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "login": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$"
+    },
+    "repository": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[A-Za-z0-9._-]+$"
+    },
+    "jira_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9]+$"
+    },
+    "role_holders": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "team",
+        "jira_account_ids",
+        "proxy_reviewer"
+      ],
+      "properties": {
+        "team": {
+          "description": "Team slug.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-z0-9][a-z0-9-]*$"
+        },
+        "jira_account_ids": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "The Jira account ids of the holders who decide from Jira; empty when none does."
+        },
+        "proxy_reviewer": {
+          "description": "The login that records the Jira decisions of the Role's holders; null when the Role has no Jira holders, or when not known yet.",
+          "$ref": "#/$defs/login"
+        }
+      }
+    }
+  }
+}

@@ -11,10 +11,12 @@ value.
 
 1. [Overview](overview.md): a Run, the five Stages, Artifacts, Roles and Gates.
 2. [Testing](testing.md): how the Product itself is tested.
+3. [Reference](reference.md): every configured value (the Approval matrix, the baseline, the
+   Agent definition fields and both environments), generated from the Product configuration.
 
 More pages are added as each mechanism is built: the repositories, starting a Run and "next
 work", what happens at a Gate, Amendments, Jira, Agents and Runtimes, guardrails and audit,
-measuring, and a reference page generated from the Product configuration.
+and measuring.
 
 ## Portability
 

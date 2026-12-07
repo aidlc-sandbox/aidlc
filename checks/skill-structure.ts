@@ -8,8 +8,8 @@
 //   with a Markdown link;
 // - a "## Self-check" section with at least one list item.
 
-import { parse as parseYaml } from "yaml";
-import { isRecord, type FileEntry, type Finding } from "./snapshot.ts";
+import { splitFrontMatter } from "./front-matter.ts";
+import type { FileEntry, Finding } from "./snapshot.ts";
 
 const SKILLS = "product/skills/";
 
@@ -58,18 +58,6 @@ function checkSkill(name: string, files: readonly FileEntry[]): Finding[] {
     findings.push(finding("skill-self-check", 'needs a "## Self-check" section with at least one item'));
   }
   return findings;
-}
-
-function splitFrontMatter(text: string): { frontMatter: Record<string, unknown> | null; body: string } {
-  const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
-  if (!match) return { frontMatter: null, body: text };
-  let frontMatter: unknown;
-  try {
-    frontMatter = parseYaml(match[1]!);
-  } catch {
-    frontMatter = null;
-  }
-  return { frontMatter: isRecord(frontMatter) ? frontMatter : null, body: text.slice(match[0].length) };
 }
 
 /** The targets of the Markdown links in `body`, outside code blocks, without `./`. */
