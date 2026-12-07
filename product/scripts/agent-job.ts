@@ -317,7 +317,8 @@ function check(home: string, tree: string, changes: string): void {
       "not-a-regular-file": "not a regular file",
     };
     summary(["### Path check failed: nothing is published", "", ...violations.map((v) => `- \`${v.path}\`: ${reasons[v.reason]}`)].join("\n"));
-    fail(`the Agent changed ${violations.length} path${violations.length === 1 ? "" : "s"} it may not change: ${violations.map((v) => v.path).join(", ")}`);
+    const paths = [...new Set(violations.map((v) => v.path))];
+    fail(`the Agent changed ${paths.length} path${paths.length === 1 ? "" : "s"} it may not change: ${paths.join(", ")}`);
   }
   summary(`- path check: ${changed.length} changed files, all inside \`writes\` and outside the protected paths`);
 }
