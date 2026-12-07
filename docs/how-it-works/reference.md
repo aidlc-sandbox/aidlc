@@ -55,7 +55,7 @@ visibility of new repositories is a setting of the environment.
 | --- | --- | --- | --- |
 | `role_team_access` | `write` | `write` | `write` |
 | `ruleset.require_code_owner_review` | yes | yes | yes |
-| `ruleset.required_checks` | `checks / specification-index`, `checks / plan-coverage` | none | none |
+| `ruleset.required_checks` | `checks / specification-index`, `checks / plan-coverage`, `checks / architecture-decisions`, `checks / catalog-consultation`, `checks / repository-manifest` | none | none |
 | `ruleset.dismiss_stale_reviews_on_push` | yes | yes | yes |
 | `ruleset.allowed_merge_methods` | `merge` | `merge` | `merge` |
 | `ruleset.bypass_actors` | none | none | none |
@@ -114,6 +114,7 @@ a definition with `commands` must list `execute` in `tools`.
 
 | Agent | `description` | `model` | `effort` | `skills` | `tools` | `commands` | `reads` | `writes` | `timeout` | `max_turns` |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| [`architecture`](../../product/agents/architecture.md) | Proposes the architecture decisions of a Run, each microservice's Contract and the repository manifest. | `opus` | `high` | `architecture-decision`, `contract` | `read`, `search`, `edit`, `execute` | `node` | `standards`, `catalog.capabilities`, `devkit.index` | `docs/adr/<code>-AD-*.md`, `docs/contracts/**`, `docs/repositories.yaml` | `30` | `100` |
 | [`planning`](../../product/agents/planning.md) | Proposes the Plan of a Run and its epics from the Bounded context's functional specification. | `opus` | `high` | `plan-and-epics` | `read`, `search`, `edit`, `execute` | `node` |  | `docs/plan.md`, `docs/epics/<code>-E*.md` | `30` | `100` |
 
 ## Environments

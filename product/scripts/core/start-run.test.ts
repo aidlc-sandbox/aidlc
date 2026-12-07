@@ -155,7 +155,13 @@ test("the ruleset is the derived one and requires the index-freshness and Plan c
   const ruleset = plan(planStartRun(snapshot())).ruleset;
   const checks = ruleset.rules.find((r) => r.type === "required_status_checks");
   assert.ok(checks && checks.type === "required_status_checks");
-  assert.deepEqual(checks.parameters.required_status_checks, [{ context: "checks / specification-index" }, { context: "checks / plan-coverage" }]);
+  assert.deepEqual(checks.parameters.required_status_checks, [
+    { context: "checks / specification-index" },
+    { context: "checks / plan-coverage" },
+    { context: "checks / architecture-decisions" },
+    { context: "checks / catalog-consultation" },
+    { context: "checks / repository-manifest" },
+  ]);
   const pr = ruleset.rules.find((r) => r.type === "pull_request");
   assert.ok(pr && pr.type === "pull_request");
   assert.equal(pr.parameters.require_code_owner_review, true);

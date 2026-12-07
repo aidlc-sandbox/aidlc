@@ -98,6 +98,15 @@
           },
           {
             "context": "checks / plan-coverage"
+          },
+          {
+            "context": "checks / architecture-decisions"
+          },
+          {
+            "context": "checks / catalog-consultation"
+          },
+          {
+            "context": "checks / repository-manifest"
           }
         ]
       }

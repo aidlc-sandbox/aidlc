@@ -1,0 +1,58 @@
+# docs/contracts/<target>/openapi.yaml: the operations of <target>.
+openapi: 3.1.0
+info:
+  title: <Target name> API
+  version: 1.0.0
+  description: <What the service owns, in one sentence, citing the decision that motivates it.>
+servers:
+  - url: /api/v1
+paths:
+  /<resources>:
+    get:
+      operationId: list<Resources>
+      summary: <What a consumer does, in a few words>
+      description: <The rules and user functions it serves, as <code>-BR-nnn and <code>-UF-nn.>
+      parameters:
+        - name: <field>
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: <What comes back>
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/<Resource>"
+  /<resources>/{<resourceId>}:
+    get:
+      operationId: get<Resource>
+      summary: <...>
+      description: <...>
+      parameters:
+        - name: <resourceId>
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: <...>
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/<Resource>"
+        "404":
+          description: <When it is not found, in the error format the integration Standards give>
+components:
+  schemas:
+    <Resource>:
+      type: object
+      required: [<field>]
+      properties:
+        <field>:
+          type: string
+          description: <The specification's meaning of the field, citing its section>

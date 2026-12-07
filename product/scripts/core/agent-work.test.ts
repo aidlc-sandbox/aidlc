@@ -35,8 +35,33 @@ test("the Planning Work item is the Run, on aidlc/planning/<code>, and fills <co
   assert.deepEqual(workOf(input).writes, ["docs/plan.md", "docs/epics/DEP-E*.md"]);
 });
 
+test("the Architecture Work item is the Run too, on aidlc/architecture/<code>, run by the architecture Agent with the Reference material it reads", () => {
+  const item = workItemOf("architecture", "DEP");
+  assert.equal(branchOf(item), "aidlc/architecture/DEP");
+  assert.equal(subjectOf(item), "Run `DEP`");
+  const architecture: FullAgentDefinition = {
+    ...planning,
+    name: "architecture",
+    skills: ["architecture-decision", "contract"],
+    reads: ["standards", "catalog.capabilities", "devkit.index"],
+    writes: ["docs/adr/<code>-AD-*.md", "docs/contracts/**", "docs/repositories.yaml"],
+  };
+  const work = workOf({ ...input, item, definition: architecture });
+  assert.equal(work.stage, "architecture");
+  assert.equal(work.work_item, "aidlc/architecture/DEP");
+  assert.deepEqual(work.writes, ["docs/adr/DEP-AD-*.md", "docs/contracts/**", "docs/repositories.yaml"]);
+  assert.equal(work.folders.reference, "/home/runner/work/_temp/aidlc/reference");
+  const inputs = recordInputs({ work, referencePaths: ["catalog/index.yaml"], reference: { repository: "aidlc-sandbox/reference", tag: "v0.1.0" }, trigger: { event: "push to `main`", actor: "fabio-vitali" } });
+  assert.deepEqual(
+    inputs.filter((i) => i.origin.startsWith("this repository")).map((i) => i.input),
+    ["`docs/specification.md`", "`docs/specification.index.md`", "`docs/plan.md`", "`docs/epics/`"],
+  );
+  assert.ok(inputs.some((i) => i.input === "`catalog/index.yaml`" && i.origin === "`aidlc-sandbox/reference` at `v0.1.0`"));
+  assert.throws(() => workOf({ ...input, item, definition: planning }), /Architecture Work item runs the `architecture` Agent, not `planning`/);
+});
+
 test("a Stage without a Work item in the adapter, or a subject that is not a code, is refused", () => {
-  assert.throws(() => workItemOf("architecture", "DEP"), /"architecture" has no Work item/);
+  assert.throws(() => workItemOf("stories", "DEP-E01"), /"stories" has no Work item/);
   for (const code of ["dep", "DEP/x", "D", ""]) assert.throws(() => workItemOf("planning", code), /not a Bounded context code/, code);
 });
 

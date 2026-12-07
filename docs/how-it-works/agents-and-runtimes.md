@@ -32,8 +32,29 @@ This page starts with what an Agent is made of and how the Claude Code adapter r
 The static checks of the `test` workflow refuse a definition that its schema refuses, that
 names a Skill that does not exist, a command prefix that cannot become an allow rule, a
 `writes` glob the path check cannot read, or a kind of Reference material that no index file of
-the Reference repository defines at its pinned tag. They also check that every Skill has
-steps, a template it links and a self-check ([Testing](testing.md)).
+the Reference repository defines at its pinned tag, and a Planning or Stories definition that
+reads any kind of the Catalog
+([ADR-0009](../adr/0009-a-stage-sees-only-the-reference-material-it-is-entitled-to.md)). They
+also check that every Skill has steps, a template it links and a self-check
+([Testing](testing.md)).
+
+### What an Agent reads of the Reference repository
+
+A definition's `reads` names kinds of Reference material, and the Reference repository's three
+index files, at the tag the environment file pins, say which files each kind is. The adapter
+copies only those files into the Agent's view. A kind that reads a family's entries also reads
+its index file, because an Agent finds an entry through the index.
+
+| Kind | Files |
+| --- | --- |
+| `standards`, `standards.<group>`, `standards.<group>.<area>` | every Standards file, those of a group, or one |
+| `catalog.capabilities` | every Catalog entry's `capabilities.md` |
+| `catalog.integration` | every Catalog entry's `integration.md` |
+| `catalog.integration.approved` | computed: the `integration.md` of the entries the approved decisions reuse for the Agent's Target |
+| `devkit`, `devkit.<id>` | every Devkit library and scaffolder, or one |
+| `standards.index`, `catalog.index`, `devkit.index` | only the family's index file: the list, readable even before it has an entry |
+
+Each definition's `reads` is on the [reference page](reference.md#agent-definitions).
 
 ## How the Claude Code adapter runs an Agent
 
@@ -42,8 +63,8 @@ The reusable workflow `agent` of the home repository runs one Agent on one
 calls it for Planning ([The repositories of a Run](repositories.md#starting-a-run)), the
 reusable workflow `evaluate` for each Work item an evaluation claims
 ([The Run and "next work"](run-and-next-work.md#the-evaluations-jobs)), and the reusable
-workflow `aidlc` for a [Revision](#a-revision). The adapter runs only the Planning Agent so far:
-any other Stage fails in `guard`. It has four jobs:
+workflow `aidlc` for a [Revision](#a-revision). The adapter runs the Planning and Architecture
+Agents so far: any other Stage fails in `guard`. It has four jobs:
 
 1. **`guard`** holds no secret. It reads the Agent definition and the environment file, and
    names the logins it admits, the limits, the pinned CLI version and the Reference
