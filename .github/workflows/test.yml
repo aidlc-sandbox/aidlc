@@ -56,5 +56,5 @@ jobs:
       - name: actionlint on every home workflow
         run: actionlint -color
 
-      - name: Workflow invariants, Skill structure, documents for people
+      - name: Static checks (workflow invariants, Skills, documents for people, configuration, reference page)
         run: npm run check

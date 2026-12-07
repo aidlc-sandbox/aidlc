@@ -4,17 +4,25 @@
 
 import { readTree } from "./files.ts";
 import type { Finding } from "./snapshot.ts";
+import { checkConfiguration } from "./configuration.ts";
 import { checkDocumentsForPeople } from "./documents-for-people.ts";
+import { checkReferencePage, REFERENCE_PAGE } from "./reference-page.ts";
 import { checkSkillStructure } from "./skill-structure.ts";
 import { checkWorkflowInvariants } from "./workflow-invariants.ts";
 
 const root = process.argv[2] ?? ".";
-const files = [...readTree(root, "product"), ...readTree(root, ".github")];
+const files = [
+  ...readTree(root, "product"),
+  ...readTree(root, ".github"),
+  ...readTree(root, "docs/how-it-works").filter((f) => f.path === REFERENCE_PAGE),
+];
 
 const checks: Array<[string, (f: typeof files) => Finding[]]> = [
   ["workflow invariants", checkWorkflowInvariants],
   ["Skill structure", checkSkillStructure],
   ["documents for people", checkDocumentsForPeople],
+  ["configuration schemas", checkConfiguration],
+  ["reference page", checkReferencePage],
 ];
 
 let failed = false;

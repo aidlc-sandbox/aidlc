@@ -1,0 +1,67 @@
+# The sandbox: GitHub organization `aidlc-sandbox` on Free, Jira Cloud Free, the Claude
+# subscription. Selected when the home repository's variable AIDLC_ENVIRONMENT is `sandbox`.
+# Validated by product/schemas/environment.schema.json. The organization-level settings that
+# no product script applies are in setup-checklist.md, next to this file.
+
+runtime: claude-code
+engine: claude
+versions:
+  claude_code_cli: 2.1.332
+  gh_aw: v1.2.2
+threat_detection: true
+
+github:
+  organization: aidlc-sandbox
+  reference_repository: reference
+  # Also the version of the scaffolders.
+  reference_tag: v0.1.0
+  new_repository_visibility: public
+  # Admitted by the actor guard; owns what the Approval matrix gives to `operator`.
+  operator: fabio-vitali
+
+roles:
+  architect:
+    team: architect
+    jira_account_ids: []
+    proxy_reviewer: null
+  security:
+    team: security
+    jira_account_ids: []
+    proxy_reviewer: null
+  devops:
+    team: devops
+    jira_account_ids: []
+    proxy_reviewer: null
+  product-manager:
+    team: product-manager
+    jira_account_ids: []
+    proxy_reviewer: null
+  functional-expert:
+    team: functional-expert
+    # Functional Expert (sandbox).
+    jira_account_ids: ["712020:76c95afb-a9e6-43db-855e-3b27bcea318b"]
+    proxy_reviewer: aidlc-proxy-reviewer
+  ui-ux:
+    team: ui-ux
+    jira_account_ids: []
+    proxy_reviewer: null
+  tech-lead:
+    team: tech-lead
+    jira_account_ids: []
+    proxy_reviewer: null
+
+jira:
+  site: aidlc-sandbox.atlassian.net
+  cloud_id: 9f2387f2-7465-4fb2-a00c-80c5d073bfde
+  project_key: AIDLC
+  # basic: an account's scoped API token; bearer: a service account's token.
+  authentication: basic
+  issue_types:
+    epic: "10000"
+    story: "10002"
+    # Sub-task: a Task sits under its story.
+    task: "10001"
+    review: "10005"
+  required_field_defaults:
+    # Delivery Team: Asset Accounting.
+    customfield_10042: { id: "10020" }

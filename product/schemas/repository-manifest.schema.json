@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "repository-manifest.schema.json",
+  "title": "Repository manifest",
+  "description": "docs/repositories.yaml of a Delivery repository: the Target repositories provisioning creates. It names no permission, team or ruleset.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["targets"],
+  "properties": {
+    "targets": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind", "repository", "scaffolder", "consumes", "decision"],
+        "properties": {
+          "id": { "description": "The Target's identifier, kebab-case.", "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$" },
+          "kind": { "enum": ["service", "app"] },
+          "repository": { "description": "The new repository's name.", "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$" },
+          "scaffolder": { "description": "An identifier of the Devkit index.", "type": "string", "minLength": 1 },
+          "consumes": {
+            "description": "The Targets whose Contracts it consumes.",
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$" }
+          },
+          "decision": { "description": "The motivating architecture decision.", "type": "string", "pattern": "^[A-Z][A-Z0-9]*-AD-[0-9]{3}$" }
+        }
+      }
+    }
+  }
+}

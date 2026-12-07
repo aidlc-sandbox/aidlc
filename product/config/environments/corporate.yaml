@@ -1,0 +1,60 @@
+# The corporate environment: GitHub Enterprise Cloud, the company's Jira, Copilot.
+# Selected when the home repository's variable AIDLC_ENVIRONMENT is `corporate`.
+# Release 1 fills only the sandbox: every value not yet known here is null.
+# Validated by product/schemas/environment.schema.json, the same schema as sandbox.yaml.
+
+runtime: gh-aw
+engine: copilot
+versions:
+  claude_code_cli: null
+  gh_aw: null
+threat_detection: null
+
+github:
+  organization: null
+  reference_repository: null
+  reference_tag: null
+  new_repository_visibility: private
+  operator: null
+
+roles:
+  architect:
+    team: null
+    jira_account_ids: null
+    proxy_reviewer: null
+  security:
+    team: null
+    jira_account_ids: null
+    proxy_reviewer: null
+  devops:
+    team: null
+    jira_account_ids: null
+    proxy_reviewer: null
+  product-manager:
+    team: null
+    jira_account_ids: null
+    proxy_reviewer: null
+  functional-expert:
+    team: null
+    jira_account_ids: null
+    proxy_reviewer: null
+  ui-ux:
+    team: null
+    jira_account_ids: null
+    proxy_reviewer: null
+  tech-lead:
+    team: null
+    jira_account_ids: null
+    proxy_reviewer: null
+
+jira:
+  site: null
+  cloud_id: null
+  project_key: null
+  authentication: null
+  issue_types:
+    epic: null
+    story: null
+    task: null
+    review: null
+  required_field_defaults: null

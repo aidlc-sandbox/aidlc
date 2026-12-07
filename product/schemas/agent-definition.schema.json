@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "agent-definition.schema.json",
+  "title": "Agent definition front matter",
+  "description": "The front matter of product/agents/<name>.md; the body is the job.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "description", "model", "skills", "tools", "reads", "writes", "timeout", "max_turns"],
+  "properties": {
+    "name": { "description": "Identity; equal to the file name.", "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+    "description": { "description": "Identity: what the Agent proposes.", "type": "string", "minLength": 1 },
+    "model": { "description": "Model family alias.", "enum": ["opus", "sonnet"] },
+    "effort": { "description": "Reasoning effort; medium when absent.", "enum": ["low", "medium", "high"], "default": "medium" },
+    "skills": {
+      "description": "Skill names under product/skills/.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }
+    },
+    "tools": {
+      "description": "Abstract tools, mapped per Runtime in product/runtime-mapping.md.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "enum": ["read", "edit", "search", "execute"] }
+    },
+    "commands": {
+      "description": "Command prefixes that `execute` may run.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "reads": {
+      "description": "Kinds of Reference material, resolved against the Reference repository's index files; catalog.integration.approved is computed.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z]+(\\.[a-z0-9-]+)*$" }
+    },
+    "writes": {
+      "description": "Path globs, with placeholders resolved from the Work item's identity.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1, "not": { "pattern": "^/|^\\./|\\\\" } }
+    },
+    "timeout": { "description": "Minutes, the job's timeout-minutes.", "type": "integer", "minimum": 1, "maximum": 360 },
+    "max_turns": { "description": "Turn limit.", "type": "integer", "minimum": 1 }
+  },
+  "if": { "required": ["commands"], "properties": { "commands": { "type": "array", "minItems": 1 } } },
+  "then": { "properties": { "tools": { "type": "array", "contains": { "const": "execute" } } } }
+}
