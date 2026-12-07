@@ -5,6 +5,7 @@
 import { readTree } from "./files.ts";
 import type { Finding } from "./snapshot.ts";
 import { checkConfiguration } from "./configuration.ts";
+import { checkDerivedOwnership, GOLDEN_DIRECTORY } from "./derived-ownership.ts";
 import { checkDocumentsForPeople } from "./documents-for-people.ts";
 import { checkReferencePage, REFERENCE_PAGE } from "./reference-page.ts";
 import { checkSkillStructure } from "./skill-structure.ts";
@@ -15,6 +16,7 @@ const files = [
   ...readTree(root, "product"),
   ...readTree(root, ".github"),
   ...readTree(root, "docs/how-it-works").filter((f) => f.path === REFERENCE_PAGE),
+  ...readTree(root, GOLDEN_DIRECTORY),
 ];
 
 const checks: Array<[string, (f: typeof files) => Finding[]]> = [
@@ -23,6 +25,7 @@ const checks: Array<[string, (f: typeof files) => Finding[]]> = [
   ["documents for people", checkDocumentsForPeople],
   ["configuration schemas", checkConfiguration],
   ["reference page", checkReferencePage],
+  ["derived ownership", checkDerivedOwnership],
 ];
 
 let failed = false;
