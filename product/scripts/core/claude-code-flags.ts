@@ -1,0 +1,97 @@
+// The Claude Code adapter's translation of an Agent definition into the arguments, environment
+// and job timeout of `claude -p` (ADR-0007, ADR-0012). The definition keeps the Agent on its
+// task; it is not the sandbox. What no definition can lift is fixed here: the denial of MCP,
+// subagents, web fetch and web search, the empty MCP configuration and `dontAsk` mode. The
+// executor passes the prompt itself, before these arguments.
+//
+// `dontAsk` denies every call that no allow rule names, Edit and Write included, so each tool
+// of the definition is also an allow rule, except Bash: it is allowed only per command prefix.
+// Under CLAUDE_CODE_SUBPROCESS_ENV_SCRUB the CLI turns `dontAsk` into `default`; in `-p` that
+// still denies, and records, every call no rule allows (seen on Claude Code 2.1.337).
+
+export const ABSTRACT_TOOLS = ["read", "search", "edit", "execute"] as const;
+export type AbstractTool = (typeof ABSTRACT_TOOLS)[number];
+
+/** The front matter fields of an Agent definition that the translation reads. */
+export type AgentDefinition = {
+  name: string;
+  model: "opus" | "sonnet";
+  effort?: "low" | "medium" | "high";
+  tools: readonly AbstractTool[];
+  commands?: readonly string[];
+  timeout: number;
+  max_turns: number;
+};
+
+/** Where the executor placed the read-only product view, outside the working tree. */
+export type ProductPaths = {
+  /** The Product instruction file. */
+  instructionFile: string;
+  /** The folder holding the product's sparse view and the Skills the definition names. */
+  productView: string;
+};
+
+export type ClaudeCodeInvocation = {
+  args: string[];
+  env: Record<string, string>;
+  /** The agent job's `timeout-minutes`. */
+  timeoutMinutes: number;
+};
+
+/** product/runtime-mapping.md, in the order Claude Code lists them. */
+const CLAUDE_CODE_TOOLS: Readonly<Record<AbstractTool, readonly string[]>> = {
+  read: ["Read"],
+  search: ["Glob", "Grep"],
+  edit: ["Edit", "Write"],
+  execute: ["Bash"],
+};
+
+/** Denied to every Agent, whatever its definition says: MCP, web fetch, web search, subagents. */
+export const FIXED_DENIALS = ["mcp__*", "WebFetch", "WebSearch", "Task"] as const;
+
+const ENVIRONMENT = {
+  CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1",
+  CLAUDE_CODE_DISABLE_BUNDLED_SKILLS: "1",
+  CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1",
+};
+
+// A prefix becomes `Bash(<prefix> *)`: a wildcard, a parenthesis or a line break in it would
+// change the rule, and a leading or trailing space would make it match something else.
+const COMMAND_PREFIX = /^[^\s()*\\][^()*\\\n\r]*(?<!\s)$/;
+
+/** True when a `commands` entry can become a `Bash(<prefix> *)` rule; for the static check too. */
+export function isCommandPrefix(prefix: string): boolean {
+  return COMMAND_PREFIX.test(prefix);
+}
+
+export function claudeCodeInvocation(definition: AgentDefinition, paths: ProductPaths): ClaudeCodeInvocation {
+  for (const tool of definition.tools) {
+    if (!(ABSTRACT_TOOLS as readonly string[]).includes(tool)) throw new Error(`${definition.name}: the tool "${tool}" has no Claude Code form`);
+  }
+  const commands = definition.commands ?? [];
+  if (commands.length > 0 && !definition.tools.includes("execute")) {
+    throw new Error(`${definition.name}: \`commands\` without \`execute\``);
+  }
+  for (const prefix of commands) {
+    if (!isCommandPrefix(prefix)) throw new Error(`${definition.name}: the command prefix ${JSON.stringify(prefix)} cannot be an allow rule`);
+  }
+
+  const tools = ABSTRACT_TOOLS.filter((tool) => definition.tools.includes(tool)).flatMap((tool) => CLAUDE_CODE_TOOLS[tool]);
+  const allowed = [...tools.filter((tool) => tool !== "Bash"), ...commands.map((prefix) => `Bash(${prefix} *)`)];
+  const args = [
+    "--permission-mode", "dontAsk",
+    "--model", definition.model,
+    "--effort", definition.effort ?? "medium",
+    "--max-turns", String(definition.max_turns),
+    "--tools", ...tools,
+    ...(allowed.length > 0 ? ["--allowedTools", ...allowed] : []),
+    "--disallowedTools", ...FIXED_DENIALS,
+    "--strict-mcp-config",
+    "--append-system-prompt-file", paths.instructionFile,
+    "--add-dir", paths.productView,
+    "--output-format", "stream-json",
+    "--verbose",
+    "--no-session-persistence",
+  ];
+  return { args, env: { ...ENVIRONMENT }, timeoutMinutes: definition.timeout };
+}

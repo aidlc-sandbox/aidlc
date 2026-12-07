@@ -5,13 +5,17 @@
 // - product/config/product.yaml validates against product.schema.json;
 // - both environment files exist and validate against environment.schema.json;
 // - every Agent definition's front matter validates against agent-definition.schema.json,
-//   its `name` is its file name and every Skill it names exists under product/skills/.
+//   its `name` is its file name, every Skill it names exists under product/skills/, every
+//   command prefix can become a Claude Code allow rule and every `writes` glob can be read by
+//   the adapter's path check.
 //
 // The repository manifest lives in Delivery repositories; its schema is exercised by the
 // tests through validateAgainst().
 
 import { Ajv2020, type ErrorObject, type ValidateFunction } from "ajv/dist/2020.js";
 import { parse as parseYaml } from "yaml";
+import { isCommandPrefix } from "../product/scripts/core/claude-code-flags.ts";
+import { writesProblems } from "../product/scripts/core/path-check.ts";
 import { splitFrontMatter } from "./front-matter.ts";
 import type { FileEntry, Finding } from "./snapshot.ts";
 
@@ -58,6 +62,7 @@ export function checkConfiguration(files: readonly FileEntry[]): Finding[] {
   }
   for (const env of environments) validateYamlFile(env.path, "environment.schema.json");
 
+  const protectedPaths = protectedPathsOf(byPath.get(PRODUCT_YAML));
   for (const agent of files.filter((f) => isAgentDefinition(f.path))) {
     const { frontMatter } = splitFrontMatter(agent.text);
     if (!frontMatter) {
@@ -75,8 +80,28 @@ export function checkConfiguration(files: readonly FileEntry[]): Finding[] {
         findings.push({ path: agent.path, rule: "agent-skills", message: `names the Skill "${skill}", which has no ${SKILLS}${skill}/SKILL.md` });
       }
     }
+    for (const prefix of strings(frontMatter["commands"])) {
+      if (!isCommandPrefix(prefix)) {
+        findings.push({ path: agent.path, rule: "agent-commands", message: `the command prefix ${JSON.stringify(prefix)} cannot become a \`Bash(<prefix> *)\` rule` });
+      }
+    }
+    for (const glob of strings(frontMatter["writes"])) {
+      for (const problem of writesProblems(glob, protectedPaths)) findings.push({ path: agent.path, rule: "agent-writes", message: `\`writes\` "${glob}" ${problem}` });
+    }
   }
   return findings;
+}
+
+/** product.yaml's protected paths, or none when it does not parse (reported above). */
+function protectedPathsOf(file: FileEntry | undefined): string[] {
+  if (!file) return [];
+  const parsed = parseYamlText(file.text);
+  if ("error" in parsed || typeof parsed.value !== "object" || parsed.value === null) return [];
+  return strings((parsed.value as Record<string, unknown>)["protected_paths"]);
+}
+
+function strings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 }
 
 /** Validates `value` against the schema `schema` (its file name) of the snapshot; returns the error messages. */

@@ -1,0 +1,108 @@
+# Guardrails and audit
+
+An [Agent](../../GLOSSARY.md#language) runs build tools that run code it wrote itself, so no
+list of allowed commands can hold it. The Product therefore limits what an Agent can reach,
+not what it can run ([ADR-0012](../adr/0012-guardrails-limit-what-an-agent-can-reach-not-what-it-can-run.md)):
+no secret in its process, its inputs and the Product as read-only folders outside the working
+tree, a check of every path it changed before anything is published, and the Gate. The
+[Agent definition](../../GLOSSARY.md#language) keeps the Agent on its task and makes it
+portable; it is not the sandbox.
+
+This page describes the deterministic core of the Claude Code
+[Runtime adapter](../../GLOSSARY.md#language)
+([ADR-0007](../adr/0007-the-claude-code-adapter-runs-the-cli-in-the-shape-of-gh-aw.md)): what
+it decides from a definition, a checkout, a diff and a transcript. The job that runs it is
+built with the first Stage and described here when it exists.
+
+```mermaid
+flowchart LR
+  checkout[/working tree/] --> refuse{agent configuration?}
+  refuse -- yes --> stop[fail, start nothing]
+  refuse -- no --> flags[definition to flags] --> agent[claude -p]
+  agent --> transcript[/stream-json transcript/] --> record[Agent record]
+  agent --> diff[/changed paths/] --> check{path check}
+  check -- violation --> fail[fail, list the files, publish nothing]
+  check -- clean --> publish[mint the App token, publish]
+```
+
+## Before the Agent: agent configuration
+
+A Delivery or Target repository holds no agent configuration
+([ADR-0008](../adr/0008-runs-live-outside-the-home-repository.md)): no file that a Runtime
+would load as instructions, Skills or tools from its working tree, such as `CLAUDE.md`,
+`AGENTS.md`, `.claude/`, `.mcp.json` or `.github/copilot-instructions.md`. The adapter looks at
+every path of the checkout, at any depth, and refuses to start the Agent when it finds one,
+listing the files. Start-run uses the same test on the skeleton of a new Delivery repository.
+The list of names is in
+[`agent-configuration.ts`](../../product/scripts/core/agent-configuration.ts).
+
+## The definition becomes the command line
+
+The adapter turns the definition's front matter (fields on the [reference page](reference.md#agent-definitions))
+into the arguments of `claude -p`, in
+[`claude-code-flags.ts`](../../product/scripts/core/claude-code-flags.ts):
+
+- each abstract tool becomes its Claude Code tools, as
+  [`product/runtime-mapping.md`](../../product/runtime-mapping.md) maps them, and each of them
+  but Bash is also an allow rule, because in `dontAsk` mode a call that no rule allows is
+  denied;
+- each command prefix becomes one `Bash(<prefix> *)` allow rule, and Bash is never allowed
+  whole; a prefix that would change the rule (a wildcard, a parenthesis, a line break, a
+  leading or trailing space) is refused, by the static check of the definitions and again by
+  the adapter;
+- `model`, `effort` and `max_turns` become their flags, and `timeout` the job's
+  `timeout-minutes`;
+- some arguments are the same for every Agent, and no definition can change them: `dontAsk`
+  mode, the denial of MCP, subagents, web fetch and web search, an empty MCP configuration,
+  the Product instruction file appended to the system prompt, the Product's read-only view as
+  an added folder, and the `stream-json` transcript;
+- the environment turns off project instruction files and bundled Skills, and scrubs the
+  subscription token from the Agent's shell.
+
+Under the scrub the CLI runs in `default` mode instead of `dontAsk`. Without a terminal to ask,
+it still denies, and records, every call that no rule allows.
+
+## After the Agent: the path check
+
+Every path the Agent changed is checked in
+[`path-check.ts`](../../product/scripts/core/path-check.ts) before any token is minted:
+
+1. the definition's `writes` globs have their placeholders filled from the Work item's
+   identity: `<code>`, `<epic>`, `<story>` and `<target>`. A placeholder the Work item has no
+   value for, or a value that is not a plain identifier, stops the check, so a glob cannot
+   widen;
+2. a path inside a [protected path](reference.md#protected-paths) is a violation, whatever
+   `writes` says;
+3. a path that is agent configuration is a violation, even where no protected path names it;
+4. a path outside every `writes` glob is a violation.
+
+A changed path that is not in the plain form git reports, relative and with no `.` or `..`
+segment, is a violation too, rather than a guess. On any violation the job fails, lists each
+file with its reason and publishes nothing. Git does not report what the Agent wrote under
+`.git/`, such as a hook, so the adapter commits with hooks and the repository's own
+configuration ignored. In the
+globs, `*` and `?` match within one folder and `**` as a whole segment matches any depth; any
+other glob syntax, and a `writes` glob that lies inside a protected path and so never takes
+effect, is refused by the static check of the definitions.
+
+## The Agent record
+
+The Agent record ([glossary](../../GLOSSARY.md#language)) goes into the pull request body and
+each Revision reply. Its measured part is read from the transcript in
+[`agent-record.ts`](../../product/scripts/core/agent-record.ts): the model, how the execution ended,
+duration, turns, tokens, the permission denials, and the subscription's five-hour and seven-day
+utilization with their reset times from the last `rate_limit_event`. That event is not
+documented: when the CLI writes none the utilization stays empty and nothing fails. A
+transcript cut short by the timeout keeps what it holds. The adapter adds what it knew before
+the Agent started: the Product SHA, every input with its origin and the transcript link. The full
+transcript is kept as an Actions artifact for a short time; the pull request keeps the record.
+
+## Portability
+
+The cores on this page belong to the Claude Code adapter, which runs only in the sandbox; its
+checks of the changed paths and its publishing are what `gh-aw` provides itself, so they are
+not ported ([ADR-0007](../adr/0007-the-claude-code-adapter-runs-the-cli-in-the-shape-of-gh-aw.md)).
+On `gh-aw` ([ADR-0013](../adr/0013-release-1-builds-both-runtime-adapters.md)) the same
+definition is compiled into a workflow instead, and the Agent record holds only what is known
+before the Agent starts, plus a link to the workflow run. The refusal of agent configuration, the protected paths and
+the fixed denials do not depend on the Runtime.

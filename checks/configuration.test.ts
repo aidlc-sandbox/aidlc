@@ -127,6 +127,15 @@ test("Agent definition: name is the file name and every Skill exists", () => {
   assert.deepEqual(checkConfiguration(files).map((f) => f.rule), ["agent-skills"]);
 });
 
+test("Agent definition: every command prefix becomes an allow rule and every writes glob is readable by the path check", () => {
+  const commands = checkConfiguration(withAgent(fixture("stories.md").replace("commands: [node product/scripts/coverage.ts]", 'commands: ["npm *"]')));
+  assert.deepEqual(commands.map((f) => f.rule), ["agent-commands"]);
+  const placeholder = checkConfiguration(withAgent(fixture("stories.md").replace("<epic>-S*", "<stage>-S*")));
+  assert.deepEqual(placeholder.map((f) => f.message), ['`writes` "docs/stories/<stage>-S*-*.md" names the unknown placeholder <stage>']);
+  const braces = checkConfiguration(withAgent(fixture("stories.md").replace("-S*-*.md", "-S*-*.{md,yaml}")));
+  assert.deepEqual(braces.map((f) => f.rule), ["agent-writes"]);
+});
+
 test("Agent definition: an unknown field or no front matter is refused", () => {
   const extra = checkConfiguration(withAgent(fixture("stories.md").replace("model: sonnet", "model: sonnet\nallowedTools: [Bash]")));
   assert.deepEqual(extra.map((f) => f.message), ["the file has the unknown key `allowedTools`"]);

@@ -17,13 +17,15 @@ test("agent configuration is found at the root and at any depth", () => {
     ".github/agents/planner.md",
     ".github/skills/x/SKILL.md",
     ".github/instructions/x.instructions.md",
+    "web/.github/copilot-instructions.md",
+    "web/.github/agents/planner.md",
   ]) {
     assert.equal(isAgentConfiguration(path), true, path);
   }
 });
 
 test("workflows, documents and look-alikes are not agent configuration", () => {
-  for (const path of [".github/workflows/aidlc.yml", ".github/CODEOWNERS", "README.md", "docs/claude.md", "docs/AGENTS-guide.md", "src/claude/x.ts"]) {
+  for (const path of [".github/workflows/aidlc.yml", ".github/CODEOWNERS", "README.md", "docs/claude.md", "docs/AGENTS-guide.md", "src/claude/x.ts", ".github/copilot-instructions.md.bak", "web/.github/workflows/ci.yml"]) {
     assert.equal(isAgentConfiguration(path), false, path);
   }
 });
