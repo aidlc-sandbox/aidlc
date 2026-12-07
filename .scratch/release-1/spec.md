@@ -638,6 +638,8 @@ three documents for people.
 - **One Markdown file per Artifact.** YAML front matter carries everything scripts read. The
   body is prose for the reviewer.
   - Common fields: `id`, `covers`, `epic`, `decisions`, `targets`.
+  - The Plan also carries `excludes`: the rules left out of the Run, each with `rule` and
+    `reason`.
   - Stories also list their Tasks, each with `id`, `target` and `operations`.
   - Architecture decisions also carry `status`, `reuses`, `standards`, `deviates-from`, and in
     exactly one decision per Run a `consultation` list (`entry`, `outcome`, `cites`). Their
