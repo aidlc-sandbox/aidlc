@@ -7,8 +7,10 @@
 // a path in any other form is a violation rather than a guess.
 //
 // Git does not report what the Agent wrote under `.git/`, such as a hook or `core.hooksPath`,
-// so the check cannot see it: the executor must commit with hooks and the repository's own
-// configuration ignored, since it holds the App token by then.
+// so the check cannot see it. The adapter therefore never publishes from the Agent's checkout:
+// it carries the change as a patch to a fresh checkout on another runner, and checks the paths
+// and modes that `git diff --cached --raw -z` reports there. Only regular files are published:
+// a symbolic link or a submodule is a violation whatever its path.
 
 import { isAgentConfiguration } from "./agent-configuration.ts";
 
@@ -19,7 +21,15 @@ export type Placeholder = (typeof PLACEHOLDERS)[number];
 /** The Bounded context code, and the epic, story or Target the Work item is about. */
 export type WorkItemIdentity = Partial<Record<Placeholder, string>>;
 
-export type PathViolation = { path: string; reason: "not-canonical" | "protected" | "agent-configuration" | "outside-writes" };
+export type PathViolation = {
+  path: string;
+  reason: "not-canonical" | "protected" | "agent-configuration" | "outside-writes" | "not-a-regular-file";
+};
+
+/** A path of a staged change and the mode it ends with (`000000` when deleted). */
+export type ChangedFile = { path: string; mode: string };
+
+const REGULAR_OR_DELETED = new Set(["100644", "100755", "000000"]);
 
 const PLACEHOLDER = /<([^<>]*)>/g;
 // Identifiers and Target names: a value with a slash, a wildcard or a space would widen the glob.
@@ -78,6 +88,38 @@ export function checkChangedPaths(input: {
     else if (!writes.some((glob) => matchesGlob(path, glob))) violations.push({ path, reason: "outside-writes" });
   }
   return violations;
+}
+
+/** The output of `git diff --cached --raw -z`: every path it names, both of a rename or copy. */
+export function changedFilesOfRawDiff(raw: string): ChangedFile[] {
+  const fields = raw.split("\0");
+  const files: ChangedFile[] = [];
+  let i = 0;
+  while (i < fields.length) {
+    const header = fields[i]!;
+    if (header === "") {
+      i += 1;
+      continue;
+    }
+    const match = header.match(/^:(\d{6}) (\d{6}) [0-9a-f]+ [0-9a-f]+ ([A-Z])\d*$/);
+    if (!match) throw new Error(`not a line of git diff --raw -z: ${JSON.stringify(header)}`);
+    const [, from, to, status] = match as unknown as [string, string, string, string];
+    const paths = status === "R" || status === "C" ? 2 : 1;
+    const named = fields.slice(i + 1, i + 1 + paths);
+    if (named.length < paths || named.some((path) => path === "")) throw new Error(`git diff --raw -z ends inside the entry ${JSON.stringify(header)}`);
+    if (paths === 2) files.push({ path: named[0]!, mode: status === "R" ? "000000" : from }, { path: named[1]!, mode: to });
+    else files.push({ path: named[0]!, mode: to });
+    i += 1 + paths;
+  }
+  return files;
+}
+
+/** The changed paths that do not end as a regular file or a deletion: a symbolic link, a submodule. */
+export function notRegularFiles(files: readonly ChangedFile[]): PathViolation[] {
+  return files
+    .filter((file) => !REGULAR_OR_DELETED.has(file.mode))
+    .map((file) => ({ path: file.path, reason: "not-a-regular-file" as const }))
+    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
 /** The agent configuration in a checkout, sorted; the adapter refuses to start when any. */

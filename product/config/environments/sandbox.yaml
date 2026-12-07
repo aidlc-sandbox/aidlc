@@ -6,7 +6,7 @@
 runtime: claude-code
 engine: claude
 versions:
-  claude_code_cli: 2.1.332
+  claude_code_cli: 2.1.337
   gh_aw: v1.2.2
 threat_detection: true
 

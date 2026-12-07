@@ -65,7 +65,7 @@ baseline:
     ruleset:
       require_code_owner_review: true
       # Named as GitHub names a check of a called workflow: "<stub job> / <check job>".
-      required_checks: [checks / specification-index]
+      required_checks: [checks / specification-index, checks / plan-coverage]
       dismiss_stale_reviews_on_push: true
       allowed_merge_methods: [merge]
       bypass_actors: []

@@ -5,6 +5,8 @@
 // team handles: the environment turns a Role into `@<organization>/<team>` and `operator`
 // into the operator's login.
 
+import { matchesGlob } from "./path-check.ts";
+
 export const REPOSITORY_KINDS = ["delivery", "service", "app"] as const;
 export type RepositoryKind = (typeof REPOSITORY_KINDS)[number];
 
@@ -78,6 +80,21 @@ export type Ruleset = {
   conditions: { ref_name: { include: string[]; exclude: string[] } };
   rules: Rule[];
 };
+
+/**
+ * The owners of a change: for each path the owners of the last rule of the matrix that matches
+ * it, as in CODEOWNERS, or the default owner; each owner once, in the order of the matrix.
+ * The head line of a pull request names them.
+ */
+export function ownersOfPaths(paths: readonly string[], ownership: Ownership): string[] {
+  const owners = new Set<string>();
+  for (const path of paths) {
+    const rule = ownership.rules.findLast((r) => r.paths.some((glob) => matchesGlob(path, glob)));
+    for (const owner of rule ? rule.owners : [ownership.default_owner]) owners.add(owner);
+  }
+  const order = [...ownership.rules.flatMap((r) => r.owners), ownership.default_owner];
+  return [...owners].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+}
 
 /** The repository's `.github/CODEOWNERS`. The default owner comes first: in CODEOWNERS the last match wins. */
 export function deriveCodeowners(ownership: Ownership, environment: OwnershipEnvironment): string {

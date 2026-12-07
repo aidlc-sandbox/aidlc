@@ -95,6 +95,9 @@
         "required_status_checks": [
           {
             "context": "checks / specification-index"
+          },
+          {
+            "context": "checks / plan-coverage"
           }
         ]
       }

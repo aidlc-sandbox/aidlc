@@ -7,6 +7,7 @@ import {
   deriveCodeowners,
   deriveRuleset,
   ownershipInputs,
+  ownersOfPaths,
   withTeamIds,
   type Ownership,
   type OwnershipEnvironment,
@@ -212,4 +213,13 @@ test("a glob CODEOWNERS cannot express is refused", () => {
   for (const glob of ["!docs/plan.md", "docs/[ab].md", "docs/a b.md", "docs/#x"]) {
     assert.throws(() => codeownersPattern(glob), /no CODEOWNERS equivalent/);
   }
+});
+
+test("the owners of a change are those of the last matching rule of each path, in the order of the matrix", () => {
+  const { ownership } = ownershipInputs(product, environment, "delivery");
+  assert.deepEqual(ownersOfPaths(["docs/epics/DEP-E01-a.md", "docs/plan.md", "docs/epics/DEP-E02-b.md"], ownership), ["product-manager", "functional-expert"]);
+  assert.deepEqual(ownersOfPaths(["docs/plan.md"], ownership), ["product-manager"]);
+  assert.deepEqual(ownersOfPaths(["docs/adr/DEP-AD-001-a.md", "docs/repositories.yaml"], ownership), ["architect", "security", "devops"]);
+  assert.deepEqual(ownersOfPaths(["README.md", "docs/plan.md"], ownership), ["product-manager", "operator"]);
+  assert.deepEqual(ownersOfPaths([], ownership), []);
 });

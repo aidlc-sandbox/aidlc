@@ -48,7 +48,9 @@ They are not a sandbox.
     `.github/copilot-instructions.md`).
 - **When the check fails.** The adapter refuses to start an agent on a checkout that holds
   agent configuration. After the agent it fails the job, and publishes nothing, if one changed
-  path falls outside `writes` or inside a protected path.
+  path falls outside `writes` or inside a protected path. The check runs on the agent's change
+  applied to a fresh checkout on another runner (ADR-0007), and also refuses a symbolic link or
+  a submodule wherever it is (amended on 2026-12-07).
 - **Limits on length.** Each agent definition gains `timeout` (minutes, the job's
   `timeout-minutes`) and `max_turns`.
 - **Two records of an agent's work.**

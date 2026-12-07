@@ -1,0 +1,14 @@
+# Shaped like standards/index.yaml of aidlc-sandbox/reference at v0.1.0, cut to three rows.
+entries:
+  - area: coding
+    group: backend
+    file: standards/coding.md
+    prefix: COD
+  - area: security
+    group: backend
+    file: standards/security.md
+    prefix: SEC
+  - area: coding
+    group: frontend
+    file: standards/frontend/coding.md
+    prefix: FCO

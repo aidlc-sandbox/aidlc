@@ -53,6 +53,15 @@ The walking skeleton ("Gate loop walking skeleton") ran this loop end to end.
 - No GitHub token reaches the agent: the job that runs an agent mints the App token only
   after the agent has finished. The token that claims a work item's branch is minted in a
   separate job that runs no agent (ADR-0011).
+  - Amended on 2026-12-07: the App token is minted in a `publish` job on a fresh runner, never
+    on the runner the agent used. The agent job carries the agent's change out as a patch; the
+    publish job applies it to a fresh checkout at the same commit, runs the path check and then
+    publishes, as `gh-aw` runs `safe-outputs` in a job of their own. A process the agent left
+    running, or a git hook or configuration it wrote under `.git/`, cannot reach the token.
+- Amended on 2026-12-07: Skills reach the agent as files of its read-only view, named in its
+  prompt, and `--disable-slash-commands` empties the CLI's own list of Skills. A Skill the CLI
+  would find elsewhere (a working tree, a user folder, a built-in plugin) is neither listed nor
+  callable, which is the same shape as `gh-aw` inlining the Skills into its prompt.
 - The adapter does by hand what `gh-aw` provides:
   - collecting the reviewer's comments;
   - checking the changed paths against the agent's `writes` and the protected paths, which

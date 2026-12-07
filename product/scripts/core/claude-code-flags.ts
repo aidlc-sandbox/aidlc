@@ -1,8 +1,13 @@
 // The Claude Code adapter's translation of an Agent definition into the arguments, environment
 // and job timeout of `claude -p` (ADR-0007, ADR-0012). The definition keeps the Agent on its
 // task; it is not the sandbox. What no definition can lift is fixed here: the denial of MCP,
-// subagents, web fetch and web search, the empty MCP configuration and `dontAsk` mode. The
-// executor passes the prompt itself, before these arguments.
+// subagents, web fetch and web search, the empty MCP configuration, no Skill or slash command
+// and `dontAsk` mode. The executor passes the prompt itself, before these arguments.
+//
+// Skills reach the Agent as files of its read-only view, named in its prompt, not as Claude Code
+// Skills: `--disable-slash-commands` empties the CLI's Skill list, so a Skill the CLI found
+// anywhere else (a working tree, a user folder, a built-in plugin) is neither listed nor
+// callable, and the `init` event's empty `skills` proves it (seen on Claude Code 2.1.337).
 //
 // `dontAsk` denies every call that no allow rule names, Edit and Write included, so each tool
 // of the definition is also an allow rule, except Bash: it is allowed only per command prefix.
@@ -23,11 +28,11 @@ export type AgentDefinition = {
   max_turns: number;
 };
 
-/** Where the executor placed the read-only product view, outside the working tree. */
+/** Where the executor placed the Agent's view, outside the working tree. */
 export type ProductPaths = {
   /** The Product instruction file. */
   instructionFile: string;
-  /** The folder holding the product's sparse view and the Skills the definition names. */
+  /** The folder the Agent may read besides its working tree: the product's sparse view, the Skills the definition names, the Reference material and the Work item's inputs. */
   productView: string;
 };
 
@@ -87,6 +92,7 @@ export function claudeCodeInvocation(definition: AgentDefinition, paths: Product
     ...(allowed.length > 0 ? ["--allowedTools", ...allowed] : []),
     "--disallowedTools", ...FIXED_DENIALS,
     "--strict-mcp-config",
+    "--disable-slash-commands",
     "--append-system-prompt-file", paths.instructionFile,
     "--add-dir", paths.productView,
     "--output-format", "stream-json",

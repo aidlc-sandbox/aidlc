@@ -8,21 +8,30 @@ tree, a check of every path it changed before anything is published, and the Gat
 [Agent definition](../../GLOSSARY.md#language) keeps the Agent on its task and makes it
 portable; it is not the sandbox.
 
-This page describes the deterministic core of the Claude Code
+This page describes what the Claude Code
 [Runtime adapter](../../GLOSSARY.md#language)
-([ADR-0007](../adr/0007-the-claude-code-adapter-runs-the-cli-in-the-shape-of-gh-aw.md)): what
-it decides from a definition, a checkout, a diff and a transcript. The job that runs it is
-built with the first Stage and described here when it exists.
+([ADR-0007](../adr/0007-the-claude-code-adapter-runs-the-cli-in-the-shape-of-gh-aw.md))
+decides from a definition, a checkout, a diff and a transcript, and where it does it. The
+reusable workflow `agent` that runs it, and what the Agent is given, are on
+[Agents and Runtimes](agents-and-runtimes.md).
 
 ```mermaid
 flowchart LR
-  checkout[/working tree/] --> refuse{agent configuration?}
-  refuse -- yes --> stop[fail, start nothing]
-  refuse -- no --> flags[definition to flags] --> agent[claude -p]
-  agent --> transcript[/stream-json transcript/] --> record[Agent record]
-  agent --> diff[/changed paths/] --> check{path check}
-  check -- violation --> fail[fail, list the files, publish nothing]
-  check -- clean --> publish[mint the App token, publish]
+  subgraph agentjob [agent job: the subscription token, no App key in reach]
+    checkout[/working tree/] --> refuse{agent configuration?}
+    refuse -- yes --> stop[fail, start nothing]
+    refuse -- no --> flags[definition to flags] --> agent[claude -p]
+    agent --> transcript[/stream-json transcript/] --> record[Agent record]
+    agent --> patch[/the change as a patch/]
+  end
+  subgraph publishjob [publish job: a fresh runner]
+    fresh[/fresh checkout at the same commit/] --> apply[apply the patch]
+    apply --> check{path check}
+    check -- violation --> fail[fail, list the files, publish nothing]
+    check -- clean --> publish[mint the App token, commit, open the pull request]
+  end
+  patch --> apply
+  record --> publish
 ```
 
 ## Before the Agent: agent configuration
@@ -53,9 +62,10 @@ into the arguments of `claude -p`, in
 - `model`, `effort` and `max_turns` become their flags, and `timeout` the job's
   `timeout-minutes`;
 - some arguments are the same for every Agent, and no definition can change them: `dontAsk`
-  mode, the denial of MCP, subagents, web fetch and web search, an empty MCP configuration,
-  the Product instruction file appended to the system prompt, the Product's read-only view as
-  an added folder, and the `stream-json` transcript;
+  mode, the denial of MCP, subagents, web fetch and web search, an empty MCP configuration, no
+  Skill or slash command of the CLI's own, the Product instruction file appended to the system
+  prompt, the Agent's read-only view as an added folder, and the `stream-json` transcript. The
+  Agent reads its Skills as files of that view, named in its prompt;
 - the environment turns off project instruction files and bundled Skills, and scrubs the
   subscription token from the Agent's shell.
 
@@ -64,8 +74,13 @@ it still denies, and records, every call that no rule allows.
 
 ## After the Agent: the path check
 
-Every path the Agent changed is checked in
-[`path-check.ts`](../../product/scripts/core/path-check.ts) before any token is minted:
+The Agent's runner is never trusted again once the Agent has run: a process it left behind
+could wait there for a token, and it could have written git hooks or configuration under
+`.git/`, which no diff shows. So the `agent` job only carries the change out, as a binary patch
+of everything in the working tree, and the `publish` job, on a fresh runner, applies it to a
+fresh checkout at the commit the Agent started from. There every path the change touches is
+checked in [`path-check.ts`](../../product/scripts/core/path-check.ts) before any token is
+minted:
 
 1. the definition's `writes` globs have their placeholders filled from the Work item's
    identity: `<code>`, `<epic>`, `<story>` and `<target>`. A placeholder the Work item has no
@@ -77,10 +92,9 @@ Every path the Agent changed is checked in
 4. a path outside every `writes` glob is a violation.
 
 A changed path that is not in the plain form git reports, relative and with no `.` or `..`
-segment, is a violation too, rather than a guess. On any violation the job fails, lists each
-file with its reason and publishes nothing. Git does not report what the Agent wrote under
-`.git/`, such as a hook, so the adapter commits with hooks and the repository's own
-configuration ignored. In the
+segment, is a violation too, rather than a guess, and so is a symbolic link or a submodule,
+wherever it is: only regular files are published. On any violation the job fails, lists each
+file with its reason in its summary and publishes nothing. In the
 globs, `*` and `?` match within one folder and `**` as a whole segment matches any depth; any
 other glob syntax, and a `writes` glob that lies inside a protected path and so never takes
 effect, is refused by the static check of the definitions.
@@ -94,8 +108,19 @@ duration, turns, tokens, the permission denials, and the subscription's five-hou
 utilization with their reset times from the last `rate_limit_event`. That event is not
 documented: when the CLI writes none the utilization stays empty and nothing fails. A
 transcript cut short by the timeout keeps what it holds. The adapter adds what it knew before
-the Agent started: the Product SHA, every input with its origin and the transcript link. The full
-transcript is kept as an Actions artifact for a short time; the pull request keeps the record.
+the Agent started: the Product SHA, every input with its origin and the transcript link.
+
+The record is rendered in
+[`pull-request-body.ts`](../../product/scripts/core/pull-request-body.ts) as a collapsed
+section of the pull request body. The full transcript, with what the CLI wrote to its error
+output, is the Actions artifact `transcript-<Stage>-<subject>-<attempt>`, kept for a limited time; the
+pull request keeps the record as long as it exists. Both come from the Agent's own runner, so
+they are as trustworthy as that runner: the record is an account of the execution, and the Gate
+is the control.
+
+When the Agent does not end successfully (its `max_turns`, the job's time limit, the usage
+limit or a crash) the job writes the cause into its summary, keeps the transcript and publishes
+nothing.
 
 ## Portability
 

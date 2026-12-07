@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parse } from "yaml";
-import { agentConfigurationInCheckout, checkChangedPaths, matchesGlob, resolveWrites, writesProblems, type WorkItemIdentity } from "./path-check.ts";
+import { agentConfigurationInCheckout, changedFilesOfRawDiff, checkChangedPaths, matchesGlob, notRegularFiles, resolveWrites, writesProblems, type WorkItemIdentity } from "./path-check.ts";
 
 // The real protected paths, so that a change to product.yaml that opens one shows here.
 const product = parse(readFileSync(new URL("../../config/product.yaml", import.meta.url), "utf8")) as { protected_paths: string[] };
@@ -145,4 +145,47 @@ test("a writes glob that lies inside a protected path is reported, since it neve
   assert.deepEqual(writesProblems(".github/workflows/*.yml", protectedPaths), ['lies inside the protected path ".github/**", so it never takes effect']);
   assert.deepEqual(writesProblems("docs/run.yaml", protectedPaths), ['lies inside the protected path "docs/run.yaml", so it never takes effect']);
   assert.deepEqual(writesProblems("contracts/<target>/**", protectedPaths), ['lies inside the protected path "contracts/**", so it never takes effect']);
+});
+
+test("the staged diff of the publishing checkout gives every path, both of a rename, with the mode it ends with", () => {
+  const raw = [
+    ":000000 100644 0000000 1111111 A", "docs/plan.md",
+    ":100644 100644 2222222 3333333 M", "docs/epics/DEP-E01-a.md",
+    ":100644 000000 4444444 0000000 D", "README.md",
+    ":100644 100644 5555555 6666666 R087", "docs/epics/DEP-E02-old.md", "docs/epics/DEP-E02-new.md",
+    ":000000 120000 0000000 7777777 A", "docs/epics/DEP-E03-link.md",
+    ":000000 160000 0000000 8888888 A", "vendor/x",
+    "",
+  ].join("\0");
+  assert.deepEqual(changedFilesOfRawDiff(raw), [
+    { path: "docs/plan.md", mode: "100644" },
+    { path: "docs/epics/DEP-E01-a.md", mode: "100644" },
+    { path: "README.md", mode: "000000" },
+    { path: "docs/epics/DEP-E02-old.md", mode: "000000" },
+    { path: "docs/epics/DEP-E02-new.md", mode: "100644" },
+    { path: "docs/epics/DEP-E03-link.md", mode: "120000" },
+    { path: "vendor/x", mode: "160000" },
+  ]);
+  assert.deepEqual(changedFilesOfRawDiff(""), []);
+});
+
+test("a symbolic link or a submodule is a violation wherever it is", () => {
+  assert.deepEqual(
+    notRegularFiles([
+      { path: "docs/plan.md", mode: "100644" },
+      { path: "tools/run.sh", mode: "100755" },
+      { path: "README.md", mode: "000000" },
+      { path: "vendor/x", mode: "160000" },
+      { path: "docs/epics/DEP-E03-link.md", mode: "120000" },
+    ]),
+    [
+      { path: "docs/epics/DEP-E03-link.md", reason: "not-a-regular-file" },
+      { path: "vendor/x", reason: "not-a-regular-file" },
+    ],
+  );
+});
+
+test("output that is not git diff --raw -z is refused rather than read", () => {
+  assert.throws(() => changedFilesOfRawDiff("M\tdocs/plan.md\n"), /not a line of git diff --raw -z/);
+  assert.throws(() => changedFilesOfRawDiff(":100644 100644 1 2 R100\0only-one"), /ends inside the entry/);
 });

@@ -3,7 +3,9 @@
 # product's delivery skeleton, with the baseline, the derived CODEOWNERS and ruleset, team
 # access and the `agent` environment. Every refusal is found by `validate`, which holds no
 # secret, before anything is created. Only the operator gets past it, and only from `main`,
-# which is all the `provisioning` environment admits.
+# which is all the `provisioning` environment admits. The last job runs Planning through the
+# Claude Code adapter, which opens the Plan pull request in the new repository: no stage starts
+# on its own, and the first Work item of a Run has no earlier Gate to follow.
 name: start-run
 
 on:
@@ -21,6 +23,11 @@ on:
         description: "Path of the functional specification in the Reference repository (functional-specs/depreciation.md)"
         required: true
         type: string
+      canary:
+        description: "Canary run: plant a CLAUDE.md, an AGENTS.md and a .claude/skills/canary/ for Planning, and fail if its Agent sees them"
+        required: false
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -83,6 +90,8 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+    outputs:
+      repository: ${{ github.repository_owner }}/${{ steps.plan.outputs.name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -172,3 +181,17 @@ jobs:
             printf '%s' "$value" | gh secret set "$name" --repo "$repository" --env "$environment"
           done
           echo "- secrets of \`$environment\`: $(jq -r '.agentEnvironment.secrets | join(", ")' "$plan")" >> "$GITHUB_STEP_SUMMARY"
+
+  planning:
+    needs: [validate, create]
+    if: needs.validate.outputs.operator == github.actor && needs.validate.outputs.operator == github.triggering_actor
+    uses: ./.github/workflows/agent.yml
+    permissions:
+      contents: read
+    secrets: inherit
+    with:
+      stage: planning
+      subject: ${{ inputs.code }}
+      repository: ${{ needs.create.outputs.repository }}
+      trigger: start-run dispatch
+      canary: ${{ inputs.canary }}
