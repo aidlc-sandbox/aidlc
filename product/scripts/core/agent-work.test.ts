@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { agentPrompt, artifactNames, branchOf, canaryProblems, identityOf, recordInputs, subjectOf, viewPaths, workItemOf, workOf, type FullAgentDefinition } from "./agent-work.ts";
+import { agentPrompt, artifactNames, branchOf, canaryProblems, failureCause, identityOf, recordInputs, subjectOf, viewPaths, workItemOf, workOf, type FullAgentDefinition } from "./agent-work.ts";
 
 const planning: FullAgentDefinition = {
   name: "planning",
@@ -88,7 +88,7 @@ test("the prompt points at work.json and every Skill, then carries the definitio
 test("the Agent record's inputs name who started it, what it read from its repository, the Reference and the product", () => {
   const work = workOf(input);
   assert.deepEqual(recordInputs({ work, referencePaths: [], reference: null, trigger: { event: "start-run dispatch", actor: "fabio-vitali" } }), [
-    { input: "start-run dispatch", origin: "@fabio-vitali" },
+    { input: "start-run dispatch", origin: "GitHub `fabio-vitali`" },
     { input: "`docs/specification.md`", origin: "this repository, `main` at `abc1234`" },
     { input: "`docs/specification.index.md`", origin: "this repository, `main` at `abc1234`" },
     { input: "the `planning` Agent definition and the Product instruction file", origin: "product at `0123456`" },
@@ -118,4 +118,11 @@ test("a listed Skill or slash command, a marker in the Agent's text or a missing
     "the Agent wrote the canary marker CANARY-MD-1",
   ]);
   assert.deepEqual(canaryProblems(said("hello"), []), ["the transcript has no init event"]);
+});
+
+test("an Agent that did not end successfully publishes nothing, and the cause says why", () => {
+  assert.equal(failureCause("success"), null);
+  assert.match(failureCause("error_max_turns")!, /max_turns\. Nothing is published\.$/);
+  assert.match(failureCause(null)!, /time limit, the usage limit or a crash/);
+  assert.match(failureCause("error_during_execution")!, /ended with `error_during_execution`/);
 });

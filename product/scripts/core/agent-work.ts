@@ -175,6 +175,18 @@ export function agentPrompt(work: Work, definitionBody: string): string {
 
 export type RecordInput = { input: string; origin: string };
 
+/** Why an Agent that did not end successfully publishes nothing; null when it did end successfully. */
+export function failureCause(outcome: string | null): string | null {
+  if (outcome === "success") return null;
+  const cause =
+    outcome === "error_max_turns"
+      ? "the Agent reached its max_turns"
+      : outcome === null
+        ? "the Agent ended without a result: the job's time limit, the usage limit or a crash; the transcript says which. After the usage limit, re-run after the reset"
+        : `the Agent ended with \`${outcome}\``;
+  return `${cause}. Nothing is published.`;
+}
+
 /** Every input of the execution with its origin, for the Agent record. */
 export function recordInputs(input: {
   work: Work;
@@ -186,7 +198,7 @@ export function recordInputs(input: {
   const product = `product at \`${work.product.sha.slice(0, 7)}\``;
   const reference = input.reference ? `\`${input.reference.repository}\` at \`${input.reference.tag}\`` : "";
   return [
-    { input: input.trigger.event, origin: `@${input.trigger.actor}` },
+    { input: input.trigger.event, origin: `GitHub \`${input.trigger.actor}\`` },
     ...STAGES[work.stage].inputs.map((path) => ({ input: `\`${path}\``, origin: `this repository, \`main\` at \`${work.base.slice(0, 7)}\`` })),
     ...input.referencePaths.map((path) => ({ input: `\`${path}\``, origin: reference })),
     { input: `the \`${work.agent}\` Agent definition and the Product instruction file`, origin: product },

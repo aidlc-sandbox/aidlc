@@ -4,8 +4,8 @@
 # access and the `agent` environment. Every refusal is found by `validate`, which holds no
 # secret, before anything is created. Only the operator gets past it, and only from `main`,
 # which is all the `provisioning` environment admits. The last job runs Planning through the
-# Claude Code adapter, which opens the Plan pull request in the new repository: events made by
-# an App wake nothing, so nothing else would start it.
+# Claude Code adapter, which opens the Plan pull request in the new repository: no stage starts
+# on its own, and the first Work item of a Run has no earlier Gate to follow.
 name: start-run
 
 on:

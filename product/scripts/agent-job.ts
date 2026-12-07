@@ -13,7 +13,7 @@
 //     Refuses a working tree that holds agent configuration. Builds the Agent's view from the
 //     home checkout (and the Reference checkout when the definition reads anything) and writes
 //     work.json there; writes the prompt, the CLI's arguments and environment under <run>.
-//   plant-canary <tree> <run> | remove-canary <tree> <run>
+//   plant-canary <tree> <run> | remove-canary <tree>
 //     The canary run: plants a CLAUDE.md, an AGENTS.md and a .claude/skills/canary/ after the
 //     refusal, and removes them before the patch.
 //   record <run>
@@ -34,12 +34,12 @@ import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readdirSync, 
 import { dirname, join, relative, sep } from "node:path";
 import { parse } from "yaml";
 import { readEnvironments, readProduct } from "./configuration.ts";
-import { agentPrompt, artifactNames, branchOf, canaryProblems, identityOf, recordInputs, STAGES, subjectOf, viewPaths, workItemOf, workOf, type FullAgentDefinition, type Work } from "./core/agent-work.ts";
+import { agentPrompt, artifactNames, branchOf, canaryProblems, failureCause, identityOf, recordInputs, STAGES, subjectOf, viewPaths, workItemOf, workOf, type FullAgentDefinition, type Work } from "./core/agent-work.ts";
 import { agentRecord, type AgentRecord } from "./core/agent-record.ts";
 import { claudeCodeInvocation } from "./core/claude-code-flags.ts";
 import { ownersOfPaths, type Ownership } from "./core/ownership.ts";
 import { agentConfigurationInCheckout, changedFilesOfRawDiff, checkChangedPaths, notRegularFiles, type PathViolation } from "./core/path-check.ts";
-import { agentRecordSection, pullRequestBody, readAgentBody, type LinkTarget } from "./core/pull-request-body.ts";
+import { agentRecordSection, proxyReviewersOf, pullRequestBody, readAgentBody, type LinkTarget } from "./core/pull-request-body.ts";
 import { REFERENCE_INDEXES, referenceIndexes, resolveReads } from "./core/reference-reads.ts";
 import { environmentForOrganization } from "./core/stub-dispatches.ts";
 import { call } from "./github.ts";
@@ -266,15 +266,8 @@ function record(run: string): void {
       `- denied: ${result.permissionDenials.length === 0 ? "none" : result.permissionDenials.map((d) => `\`${d.tool}(${d.input.slice(0, 80)})\``).join(", ")}`,
     ].join("\n"),
   );
-  if (result.outcome !== "success") {
-    const cause =
-      result.outcome === "error_max_turns"
-        ? "the Agent reached its max_turns"
-        : result.outcome === null
-          ? "the Agent ended without a result: the job's time limit, the usage limit or a crash; the transcript says which. After the usage limit, re-run after the reset"
-          : `the Agent ended with \`${result.outcome}\``;
-    fail(`${cause}. Nothing is published.`);
-  }
+  const cause = failureCause(result.outcome);
+  if (cause !== null) fail(cause);
 }
 
 function canary(run: string): void {
@@ -358,7 +351,6 @@ async function publish(home: string, tree: string, changes: string): Promise<voi
 
   const record = JSON.parse(readFileSync(join(changes, CHANGES_FILES.record), "utf8")) as AgentRecord;
   const runUrl = `${server}/${required("GITHUB_REPOSITORY")}/actions/runs/${required("GITHUB_RUN_ID")}`;
-  const names = artifactNames(c.item, Number(process.env["GITHUB_RUN_ATTEMPT"] ?? "1"));
   const recordSection = agentRecordSection(record, {
     agent: c.definition.name,
     definitionUrl: `${server}/${productRepository}/blob/${productSha}/product/agents/${c.definition.name}.md`,
@@ -374,13 +366,9 @@ async function publish(home: string, tree: string, changes: string): Promise<voi
       reference: c.reference,
       trigger: { event: required("TRIGGER"), actor: required("ACTOR") },
     }),
-    transcript: { artifact: names.transcript, runUrl, retentionDays: TRANSCRIPT_RETENTION_DAYS },
+    transcript: { artifact: required("TRANSCRIPT"), runUrl, retentionDays: TRANSCRIPT_RETENTION_DAYS },
   });
-  const proxyReviewers = Object.fromEntries(
-    Object.entries(c.environment.roles)
-      .filter(([, role]) => role.jira_account_ids.length > 0 && role.proxy_reviewer !== null)
-      .map(([name, role]) => [name, role.proxy_reviewer!]),
-  );
+  const proxyReviewers = proxyReviewersOf(c.environment.roles);
   const ownership = c.product.approval_matrix[c.stage.repository]!;
   const bodyOf = (links: LinkTarget) =>
     pullRequestBody({

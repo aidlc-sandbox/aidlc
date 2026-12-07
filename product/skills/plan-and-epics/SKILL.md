@@ -1,11 +1,11 @@
 ---
 name: plan-and-epics
-description: Break a functional specification into the Plan of a Run and its epics, each a vertical slice covering its rules.
+description: Break a functional specification into the Plan of a Run and its epics, each a usable increment covering its rules.
 ---
 
 # Plan and epics
 
-An **epic** is a vertical slice: at its end someone can do or verify something the specification
+An **epic** is a usable increment: at its end someone can do or verify something the specification
 asks for, through every screen, service and store it needs. It is never a layer ("the data
 model", "the screens"). The **Plan** is the index of the Run: the epics in delivery order, what
 each needs, and every rule of the specification either covered by an epic or excluded with a
@@ -16,7 +16,7 @@ reason. The Plan carries no estimate, date, technology or Target; Architecture d
 1. **Read.** Read the specification index, then the whole specification. Note the actors and
    user functions, the business objects and their states, the out-of-scope section and every
    rule. Done when you can say, for each section, what someone does with it.
-2. **Slice.** Group the rules by the behaviour they constrain, and shape each group into an
+2. **Group.** Group the rules by the behaviour they constrain, and shape each group into an
    epic that ends with something usable or verifiable on its own. A rule that constrains many
    behaviours, such as an access rule or a four-eyes rule, goes into every epic it constrains.
    Prefer fewer, larger epics over many thin ones: an epic is approved and built as one unit.

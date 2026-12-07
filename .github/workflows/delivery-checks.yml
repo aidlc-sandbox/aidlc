@@ -73,8 +73,13 @@ jobs:
 
       - name: Every rule is covered by an epic or excluded in the Plan
         working-directory: delivery
+        env:
+          HEAD_REF: ${{ github.head_ref }}
         run: |
           if [ ! -f docs/plan.md ]; then
+            case "$HEAD_REF" in
+              aidlc/planning/*) echo "::error::a Planning pull request without docs/plan.md"; exit 1 ;;
+            esac
             echo "No Plan yet: nothing to check." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi

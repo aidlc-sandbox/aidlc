@@ -61,7 +61,8 @@ non-zero. They need the Product's dependencies installed, because they parse YAM
 
 - The Plan's coverage is the required check `plan-coverage` of every Delivery repository, run by
   its `checks` stub from the reusable workflow `delivery-checks` on every pull request and push
-  to `main`. Until the Plan exists it has nothing to check and passes.
+  to `main`. Until the Plan exists it has nothing to check and passes, except on a Planning
+  pull request, which fails without one.
 - The Skill `plan-and-epics` runs the same command in its self-check, so the Planning Agent
   finds an uncovered rule before its pull request opens.
 - The epic-level coverage and the consultation become required checks with the Stages that

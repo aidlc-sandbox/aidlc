@@ -91,8 +91,8 @@ token, which sees private repositories too, then:
 **`planning`** runs last. It calls the Claude Code adapter, the reusable workflow `agent`, in the
 home repository's own `agent` environment, and the Planning Agent opens the Plan pull request
 in the new repository ([Agents and Runtimes](agents-and-runtimes.md)). Start-run runs it itself
-because events made by an App wake nothing, so the two commits that `create` pushed start no
-workflow that could.
+because the first Work item of a Run follows no Gate: every later one is started by the
+merge of the one before.
 
 Both commits are pushed before the ruleset exists, because the ruleset has no bypass. The
 values the baseline applies are on the [reference page](reference.md#baseline-per-kind-of-repository). If `create`

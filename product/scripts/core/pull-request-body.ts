@@ -100,6 +100,15 @@ export type HeadLine = {
   proxyReviewers: Readonly<Record<string, string>>;
 };
 
+/** Per Role whose holders decide in Jira: the Proxy reviewer whose review records their decision. */
+export function proxyReviewersOf(roles: Readonly<Record<string, { jira_account_ids: readonly string[]; proxy_reviewer: string | null }>>): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const [name, role] of Object.entries(roles)) {
+    if (role.jira_account_ids.length > 0 && role.proxy_reviewer !== null) result[name] = role.proxy_reviewer;
+  }
+  return result;
+}
+
 export function headLine(head: HeadLine): string {
   const owners = head.owners.map((role) => {
     const proxy = head.proxyReviewers[role];

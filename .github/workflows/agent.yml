@@ -321,4 +321,6 @@ jobs:
           REFERENCE_PATHS: ${{ needs.agent.outputs.reference_paths }}
           TRIGGER: ${{ inputs.trigger }}
           ACTOR: ${{ github.actor }}
+          # The name the agent job uploaded the transcript under, even when only publish is re-run.
+          TRANSCRIPT: ${{ needs.guard.outputs.transcript }}
         run: node home/product/scripts/agent-job.ts publish home "$GITHUB_WORKSPACE/work" "$RUNNER_TEMP/changes"

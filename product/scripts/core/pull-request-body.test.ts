@@ -6,6 +6,7 @@ import {
   agentRecordSection,
   footer,
   headLine,
+  proxyReviewersOf,
   pullRequestBody,
   readAgentBody,
   resolveLinks,
@@ -176,4 +177,15 @@ test("the body follows the template's order and ends with the footer", () => {
   assert.ok(!body.includes("blob:") && !body.includes("diff:"));
   assert.ok(body.endsWith(`${footer({ branch: "aidlc/planning/DEP", commit: "abc1234def", productSha: "0123456789abcdef" })}\n`));
   assert.match(body, /Work item <code>aidlc\/planning\/DEP<\/code> · proposal at <code>abc1234<\/code> · product <code>0123456<\/code>/);
+});
+
+test("only a Role whose holders decide in Jira, and that has a Proxy reviewer, gets one", () => {
+  assert.deepEqual(
+    proxyReviewersOf({
+      "functional-expert": { jira_account_ids: ["712020:x"], proxy_reviewer: "aidlc-proxy-reviewer" },
+      "product-manager": { jira_account_ids: [], proxy_reviewer: "aidlc-proxy-reviewer" },
+      architect: { jira_account_ids: ["712020:y"], proxy_reviewer: null },
+    }),
+    { "functional-expert": "aidlc-proxy-reviewer" },
+  );
 });
