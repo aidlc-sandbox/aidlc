@@ -40,20 +40,18 @@
 
 import { parseIdentifier } from "./identifiers.ts";
 import { revisionsMade } from "./revision.ts";
+import { branchOf as workItemBranch, type AmendableStage, type WorkItem } from "./work-items.ts";
+
+export type { AmendableStage } from "./work-items.ts";
 
 /** Marks the agent App's "Work item stopped" comment, posted after a failed or cancelled job. */
 export const WORK_ITEM_STOPPED_MARKER = "<!-- aidlc:work-item-stopped -->";
 
-/** A Work item's identity. Its branch is its claim (`branchOf`). */
+/** A Work item "next work" can start (work-items.ts), or a Revision, which claims nothing. */
 export type NextWorkItem =
-  | { kind: "architecture"; code: string }
-  | { kind: "stories"; epic: string }
-  | { kind: "design"; epic: string }
-  | { kind: "code"; story: string; target: string }
+  | Exclude<WorkItem, { kind: "planning" | "amendment" }>
   /** `gaps`: the open pull requests whose Gaps on the Artifact it takes. */
-  | { kind: "amendment"; stage: AmendableStage; artifact: string; n: number; gaps: readonly PullRequestRef[] }
-  /** Code on a Target that brings its copy of a changed Contract (named by its provider) in line. */
-  | { kind: "contract-code"; target: string; contract: string; n: number }
+  | (Extract<WorkItem, { kind: "amendment" }> & { gaps: readonly PullRequestRef[] })
   /** A Revision of an open pull request after the merge of the Amendments (numbers) it asked for. It claims nothing. */
   | { kind: "revision"; pullRequest: PullRequestRef; branch: string; amendments: readonly number[] };
 
@@ -77,7 +75,6 @@ export type PullRequest = {
 
 /** A Gap names the approved Artifact to amend and the Stage that owns it. */
 export type Gap = { stage: AmendableStage; artifact: string };
-export type AmendableStage = "planning" | "architecture" | "stories" | "design";
 export type PullRequestRef = { repository: string; number: number };
 
 /** One story on `main`, from its front matter. */
@@ -143,23 +140,9 @@ export type NextWork = {
 
 const WORK_ITEM_BRANCH = /^aidlc\/(planning|architecture|stories|design|code|amend)\//;
 
-/** The Work item's branch: its identity and its claim (spec, "Work items and branches"). */
+/** The branch of a Work item (work-items.ts); a Revision's is its pull request's. */
 export function branchOf(item: NextWorkItem): string {
-  switch (item.kind) {
-    case "architecture":
-      return `aidlc/architecture/${item.code}`;
-    case "stories":
-    case "design":
-      return `aidlc/${item.kind}/${item.epic}`;
-    case "code":
-      return `aidlc/code/${item.story}`;
-    case "amendment":
-      return `aidlc/amend/${item.stage}/${item.artifact}-${item.n}`;
-    case "contract-code":
-      return `aidlc/code/${item.target}/${item.contract}-${item.n}`;
-    case "revision":
-      return item.branch;
-  }
+  return item.kind === "revision" ? item.branch : workItemBranch(item);
 }
 
 /**

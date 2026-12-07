@@ -7,10 +7,13 @@
 // for a push, the changed paths from GitHub with the caller's read-only GH_TOKEN. Writes to
 // GITHUB_OUTPUT `dispatches` and `actors`, two JSON lists, for the `dispatch` job, and the
 // Revision to start (`revise_pull_request`, `revise_stage`, `revise_subject`; empty for none)
-// for the `revise` job (core: core/revision.ts).
+// for the `revise` job (core: core/revision.ts), and whether the event wakes an evaluation of
+// the Run (`evaluate`) of the Delivery repository (`delivery`) for the `evaluate` job (core:
+// core/advance.ts).
 
 import { appendFileSync, readFileSync } from "node:fs";
 import { readEnvironments } from "./configuration.ts";
+import { evaluates } from "./core/advance.ts";
 import { dispatchActors, environmentForOrganization, stubDispatches, type StubEvent } from "./core/stub-dispatches.ts";
 import { revisionToStart } from "./core/revision.ts";
 import { call, summary } from "./github.ts";
@@ -76,8 +79,10 @@ async function main(): Promise<void> {
     `dispatches=${JSON.stringify(dispatches)}`,
     `actors=${JSON.stringify(actors)}`,
     `revise_pull_request=${revision ? revision.pullRequest : ""}`,
-    `revise_stage=${revision ? revision.item.stage : ""}`,
+    `revise_stage=${revision ? revision.item.kind : ""}`,
     `revise_subject=${revision ? revision.item.code : ""}`,
+    `evaluate=${evaluates(event)}`,
+    `delivery=${event.delivery ?? repository}`,
     "",
   ].join("\n");
   if (output) appendFileSync(output, lines);
@@ -93,6 +98,7 @@ async function main(): Promise<void> {
             .map((d) => `\`${d.event_type}\` ${JSON.stringify(d.client_payload)}`)
             .join("; ")}.`,
       revision ? `A Revision of #${revision.pullRequest} (\`${event.pullRequest?.headRef}\`) is started.` : "No Revision.",
+      evaluates(event) ? `An evaluation of the Run of \`${event.delivery ?? repository}\` is started.` : "No evaluation.",
       "",
     ].join("\n"),
   );

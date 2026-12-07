@@ -88,11 +88,12 @@ token, which sees private repositories too, then:
 5. writes the `agent` environment's secrets: the Claude token and the agent App's credentials,
    which the `provisioning` environment holds for that purpose.
 
-**`planning`** runs last. It calls the Claude Code adapter, the reusable workflow `agent`, in the
-home repository's own `agent` environment, and the Planning Agent opens the Plan pull request
-in the new repository ([Agents and Runtimes](agents-and-runtimes.md)). Start-run runs it itself
-because the first Work item of a Run follows no Gate: every later one is started by the
-merge of the one before.
+**`planning`** then calls the Claude Code adapter, the reusable workflow `agent`, in the home
+repository's own `agent` environment, and the Planning Agent opens the Plan pull request in the
+new repository ([Agents and Runtimes](agents-and-runtimes.md)). Start-run runs it itself
+because the first Work item of a Run follows no Gate: every later one is started by an
+evaluation of the Run after a merge ([The Run and "next work"](run-and-next-work.md)).
+**`evaluate`** ends start-run with one such evaluation, as every run that publishes does.
 
 Both commits are pushed before the ruleset exists, because the ruleset has no bypass. The
 values the baseline applies are on the [reference page](reference.md#baseline-per-kind-of-repository). If `create`
@@ -108,7 +109,8 @@ its next event, and stubs are never migrated, so the events a stub listens to ar
 contract between a Run repository and the Product. The Delivery repository has two:
 
 - **`aidlc`** passes every event that can concern the Run to the reusable workflow `aidlc`: a
-  push to `main`, a dispatch with no inputs, pull request events, reviews and comments.
+  push to `main` and a dispatch with no inputs, which wake an
+  [evaluation of the Run](run-and-next-work.md), pull request events, reviews and comments.
 - **`checks`** runs the Delivery repository's required checks from the reusable workflow
   `delivery-checks`: the index-freshness check, which fails when the specification changed
   without its index, and the [coverage check](artifact-checks.md#coverage) of the Plan. GitHub
@@ -144,9 +146,8 @@ the `agent` environment. It admits the operator, the Proxy reviewers and the age
 because the App's own events (a pull request opened, a Revision pushed, a stopped Work item)
 are the ones the `review` workflow must hear about.
 
-The receivers and the evaluation of the Run are built after start-run. Until they are, the
-reusable workflow sends dispatches that nothing receives, and start-run ends with the Plan pull
-request open.
+The receivers are built after start-run. Until they are, the reusable workflow sends
+dispatches that nothing receives.
 
 ### Revisions
 

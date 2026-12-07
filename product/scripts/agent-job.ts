@@ -146,7 +146,7 @@ function context(home: string) {
   const item = workItemOf(required("STAGE"), required("SUBJECT"));
   const repository = required("REPOSITORY");
   if (repository.split("/")[0] !== github.organization) fail(`${repository} is not in the organization ${github.organization}`);
-  const stage = STAGES[item.stage];
+  const stage = STAGES[item.kind];
   const text = readFileSync(join(home, "product/agents", `${stage.agent}.md`), "utf8");
   const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
   if (!match) fail(`product/agents/${stage.agent}.md has no front matter`);

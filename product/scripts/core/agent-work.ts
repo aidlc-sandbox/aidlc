@@ -17,6 +17,9 @@
 import type { AgentDefinition } from "./claude-code-flags.ts";
 import { resolveWrites, type WorkItemIdentity } from "./path-check.ts";
 import type { RepositoryKind } from "./ownership.ts";
+import { branchOf, type WorkItem as AnyWorkItem } from "./work-items.ts";
+
+export { branchOf } from "./work-items.ts";
 
 /** The front matter of an Agent definition, as its schema checks it, and its body. */
 export type FullAgentDefinition = AgentDefinition & {
@@ -28,8 +31,8 @@ export type FullAgentDefinition = AgentDefinition & {
 
 export type Stage = "planning";
 
-/** One Work item; Planning's subject is the Run, named by its Bounded context code. */
-export type WorkItem = { stage: "planning"; code: string };
+/** A Work item the adapter runs an Agent for (work-items.ts); Planning's subject is the Run, named by its Bounded context code. */
+export type WorkItem = Extract<AnyWorkItem, { kind: Stage }>;
 
 type StageFacts = {
   /** As people name it, in the head line. */
@@ -50,12 +53,7 @@ const CODE = /^[A-Z][A-Z0-9]{1,9}$/;
 export function workItemOf(stage: string, subject: string): WorkItem {
   if (stage !== "planning") throw new Error(`the Stage "${stage}" has no Work item in the adapter yet`);
   if (!CODE.test(subject)) throw new Error(`"${subject}" is not a Bounded context code`);
-  return { stage, code: subject };
-}
-
-/** The Work item's branch: its identity and its claim (ADR-0011). */
-export function branchOf(item: WorkItem): string {
-  return `aidlc/${item.stage}/${item.code}`;
+  return { kind: stage, code: subject };
 }
 
 /** What fills the placeholders of the definition's `writes`. */
@@ -74,7 +72,7 @@ export function subjectOf(item: WorkItem): string {
  * re-running a failed job downloads what the attempt before it uploaded.
  */
 export function artifactNames(item: WorkItem, attempt: number): { transcript: string; changes: string; revisionInput: string } {
-  const suffix = `${item.stage}-${item.code}-${attempt}`;
+  const suffix = `${item.kind}-${item.code}-${attempt}`;
   return { transcript: `transcript-${suffix}`, changes: `changes-${suffix}`, revisionInput: `revision-${suffix}` };
 }
 
@@ -150,10 +148,10 @@ export type WorkInput = {
 
 export function workOf(input: WorkInput): Work {
   const paths = viewPaths(input.view);
-  const stage = STAGES[input.item.stage];
+  const stage = STAGES[input.item.kind];
   if (input.definition.name !== stage.agent) throw new Error(`the ${stage.name} Work item runs the \`${stage.agent}\` Agent, not \`${input.definition.name}\``);
   return {
-    stage: input.item.stage,
+    stage: input.item.kind,
     agent: input.definition.name,
     subject: input.item.code,
     code: input.item.code,

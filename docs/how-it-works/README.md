@@ -12,23 +12,24 @@ value.
 1. [Overview](overview.md): a Run, the five Stages, Artifacts, Roles and Gates.
 2. [The repositories of a Run](repositories.md): the four kinds of repository, starting a Run,
    stubs and their repository dispatches.
-3. [Who approves what in a new repository](ownership.md): CODEOWNERS and rulesets derived
+3. [The Run and "next work"](run-and-next-work.md): what wakes an evaluation, what starts each
+   Work item, branches as claims, stopped Work items and the ways on.
+4. [Who approves what in a new repository](ownership.md): CODEOWNERS and rulesets derived
    from the Approval matrix.
-4. [The functional specification and its index](specification.md): the format contract, the
+5. [The functional specification and its index](specification.md): the format contract, the
    Specification index and its freshness check.
-5. [Artifact checks](artifact-checks.md): `covers` coverage and the Catalog consultation.
-6. [Agents and Runtimes](agents-and-runtimes.md): what an Agent is made of, and how the Claude
+6. [Artifact checks](artifact-checks.md): `covers` coverage and the Catalog consultation.
+7. [Agents and Runtimes](agents-and-runtimes.md): what an Agent is made of, and how the Claude
    Code adapter runs one and opens its pull request.
-7. [What happens at a Gate](gate.md): the Gate loop, the pull request body and Revisions,
+8. [What happens at a Gate](gate.md): the Gate loop, the pull request body and Revisions,
    from the reviewer's side.
-8. [Guardrails and audit](guardrails-and-audit.md): what an Agent can reach, the path check
+9. [Guardrails and audit](guardrails-and-audit.md): what an Agent can reach, the path check
    and the Agent record.
-9. [Testing](testing.md): how the Product itself is tested.
-10. [Reference](reference.md): every configured value (the Approval matrix, the baseline, the
+10. [Testing](testing.md): how the Product itself is tested.
+11. [Reference](reference.md): every configured value (the Approval matrix, the baseline, the
     Agent definitions and both environments), generated from the Product configuration.
 
-More pages are added as each mechanism is built: the Run and "next work", Amendments, Jira and
-measuring.
+More pages are added as each mechanism is built: Amendments, Jira and measuring.
 
 ## Portability
 
