@@ -234,6 +234,8 @@ test("an environment with no operator or organization yet is refused", () => {
   const found = refusals(planStartRun(snapshot({ environment: unknown })));
   assert.ok(found.includes("the environment file has no value for github.organization yet"));
   assert.ok(found.includes("the environment file has no value for github.operator yet"));
+  const unpinned = { ...environment, github: { ...environment.github, reference_tag: null } };
+  assert.ok(refusals(planStartRun(snapshot({ environment: unpinned }))).includes("the environment file has no value for github.reference_tag yet"));
 });
 
 test("every refusal is reported at once", () => {

@@ -58,7 +58,8 @@ async function main(): Promise<void> {
             body: payload.comment.body ?? "",
           }
         : null,
-    changedPaths: name === "push" ? await changedPaths(repository, payload) : null,
+    // Only a Delivery repository's push can reach provisioning.
+    changedPaths: name === "push" && delivery === "" ? await changedPaths(repository, payload) : null,
   };
 
   const environment = environmentForOrganization(readEnvironments("."), required("GITHUB_REPOSITORY_OWNER"));

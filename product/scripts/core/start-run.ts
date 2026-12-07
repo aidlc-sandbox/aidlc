@@ -100,6 +100,11 @@ const CODE = /^[A-Z][A-Z0-9]*$/;
 const PLACEHOLDER = /__[A-Z][A-Z_]*__/g;
 const TEAM_PERMISSION: Record<string, "pull" | "push"> = { read: "pull", write: "push" };
 
+/** Whether a Bounded context can name a repository: kebab-case, lower-case letters and digits. */
+export function isRepositoryName(context: string): boolean {
+  return REPOSITORY_NAME.test(context);
+}
+
 /** Refusals of a specification path, before anything reads it. Empty when it is a plain relative path to a Markdown file. */
 export function specificationPathProblems(path: string): string[] {
   const parts = path.split("/");
@@ -145,7 +150,14 @@ export function planStartRun(snapshot: StartRunSnapshot): StartRunResult {
   const visibility = field(github, "new_repository_visibility");
   const reference = `${String(organization)}/${String(field(github, "reference_repository"))}@${String(field(github, "reference_tag"))}`;
 
-  for (const [key, value] of Object.entries({ organization, operator, new_repository_visibility: visibility })) {
+  const settings = {
+    organization,
+    operator,
+    new_repository_visibility: visibility,
+    reference_repository: field(github, "reference_repository"),
+    reference_tag: field(github, "reference_tag"),
+  };
+  for (const [key, value] of Object.entries(settings)) {
     if (value === null) refusals.push(`the environment file has no value for github.${key} yet`);
   }
   if (operator !== null && (snapshot.actor !== operator || snapshot.triggeringActor !== operator)) {
@@ -156,7 +168,7 @@ export function planStartRun(snapshot: StartRunSnapshot): StartRunResult {
   }
   if (snapshot.ref !== "refs/heads/main") refusals.push(`start-run runs from main only, not from ${snapshot.ref}`);
 
-  if (!REPOSITORY_NAME.test(request.context)) {
+  if (!isRepositoryName(request.context)) {
     refusals.push(`the Bounded context "${request.context}" must be kebab-case (lower-case letters and digits, single hyphens): it names the Delivery repository`);
   } else if (snapshot.repositoryExists) {
     refusals.push(`${String(organization)}/${request.context} already exists: start-run only creates a repository, it never overwrites one`);

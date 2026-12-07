@@ -25,7 +25,7 @@ import { dirname, join, relative, sep } from "node:path";
 import { parse } from "yaml";
 import { readEnvironment, readProduct } from "./configuration.ts";
 import { withTeamIds } from "./core/ownership.ts";
-import { planStartRun, specificationPathProblems, STANDARDS_INDEX, type StartRunPlan, type SnapshotFile } from "./core/start-run.ts";
+import { isRepositoryName, planStartRun, specificationPathProblems, STANDARDS_INDEX, type StartRunPlan, type SnapshotFile } from "./core/start-run.ts";
 import { call, github, summary } from "./github.ts";
 
 const SKELETON = "product/skeletons/delivery";
@@ -100,7 +100,7 @@ async function plan(referenceRoot: string, planFile: string): Promise<void> {
     standardsIndex: parse(readFileSync(join(referenceRoot, STANDARDS_INDEX), "utf8")),
     specificationText,
     skeleton: readFolder(SKELETON),
-    repositoryExists: /^[a-z0-9-]+$/.test(request.context) && (await repositoryExists(required("GH_TOKEN"), organization, request.context)),
+    repositoryExists: isRepositoryName(request.context) && (await repositoryExists(required("GH_TOKEN"), organization, request.context)),
   });
 
   if ("refusals" in result) {

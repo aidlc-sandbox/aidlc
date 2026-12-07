@@ -102,14 +102,6 @@ jobs:
           AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
         run: node product/scripts/start-run.ts environment
 
-      - name: Check out the Reference repository at its pinned tag
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ steps.environment.outputs.reference_repository }}
-          ref: ${{ steps.environment.outputs.reference_tag }}
-          path: .reference
-          persist-credentials: false
-
       - name: Mint the provisioning App token for the organization
         id: organization-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -118,7 +110,16 @@ jobs:
           private-key: ${{ secrets.PROVISIONING_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
 
-      # Again, now that the App sees every repository of the organization, private ones included.
+      - name: Check out the Reference repository at its pinned tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.environment.outputs.reference_repository }}
+          ref: ${{ steps.environment.outputs.reference_tag }}
+          path: .reference
+          token: ${{ steps.organization-token.outputs.token }}
+          persist-credentials: false
+
+      # Again, with the App's token, which sees every repository of the organization.
       - name: Validate the request and plan the Delivery repository
         id: plan
         env:

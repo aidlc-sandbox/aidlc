@@ -3,7 +3,8 @@
 // Claude Code CLI reads CLAUDE.md and .claude/, gh-aw and Copilot read AGENTS.md, .agents/ and
 // .github/{agents,skills,copilot-instructions.md}, and either may start an MCP server from
 // .mcp.json. Start-run refuses a skeleton that holds one; the adapter's path check (ticket 48)
-// refuses a checkout that holds one.
+// refuses a checkout that holds one. The protected paths of product.yaml cover the same files,
+// so that no Agent can write one either.
 
 const AT_ANY_DEPTH_FILES = new Set(["CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".mcp.json"]);
 const AT_ANY_DEPTH_FOLDERS = new Set([".claude", ".agents"]);

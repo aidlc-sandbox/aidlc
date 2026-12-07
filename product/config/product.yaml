@@ -100,8 +100,10 @@ protected_paths:
   - docs/specification.index.md
   - docs/run.yaml
   - "**/.claude/**"
+  - "**/.agents/**"
   - "**/.mcp.json"
   - "**/CLAUDE.md"
+  - "**/CLAUDE.local.md"
   - "**/AGENTS.md"
   - .github/copilot-instructions.md
 

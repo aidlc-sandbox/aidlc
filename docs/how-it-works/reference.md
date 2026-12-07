@@ -76,8 +76,10 @@ Never writable by any Agent, whatever its definition's `writes` says ([ADR-0012]
 - `docs/specification.index.md`
 - `docs/run.yaml`
 - `**/.claude/**`
+- `**/.agents/**`
 - `**/.mcp.json`
 - `**/CLAUDE.md`
+- `**/CLAUDE.local.md`
 - `**/AGENTS.md`
 - `.github/copilot-instructions.md`
 

@@ -55,7 +55,7 @@ and an executor that applies it.
 
 **`validate`** holds no secret. It reads the environment file that the home repository's
 `AIDLC_ENVIRONMENT` names, checks out the Reference repository at its pinned tag and refuses
-the Run, listing every reason at once and creating nothing, when:
+the Run, listing every reason it finds and creating nothing, when:
 
 - the dispatch does not come from the operator, as actor and as triggering actor, or not from
   `main`;
@@ -66,21 +66,22 @@ the Run, listing every reason at once and creating nothing, when:
   the Standards and an Artifact of the Run;
 - the specification path leaves the Reference repository, or holds no file at the pinned tag;
 - the specification breaks the [format contract](specification.md#the-format-contract): each
-  problem is reported with its line;
+  problem is reported with its line. The contract is checked under an accepted code only,
+  because under a refused one every rule would be refused too;
 - the delivery skeleton holds agent configuration, which no Run repository may carry.
 
 **`create`** runs only for the operator, in the `provisioning` environment, which admits only
-`main`. It plans again with the provisioning App's view of the organization, which sees
-private repositories too, then:
+`main`. It checks out the Reference repository and plans again with the provisioning App's
+token, which sees private repositories too, then:
 
-1. creates the repository with the visibility of the environment file, merge commits only and
-   the baseline's collaborator-only settings;
+1. creates the repository with the visibility of the environment file, the baseline's merge
+   methods and its collaborator-only settings;
 2. pushes the first commit: the delivery skeleton (`product/skeletons/delivery/`, with the
    home repository's name filled in) and the CODEOWNERS derived from the Approval matrix
    ([Who approves what](ownership.md));
 3. pushes the second commit: the specification, unchanged, and its Specification index,
    together, so that every identifier cited later refers to one exact text;
-4. gives write access to the team of every Role that owns a path of the delivery kind, applies
+4. gives the baseline's access to the team of every Role that owns a path of the delivery kind, applies
    the derived `main` ruleset, creates the `agent` environment with its branch policy and
    Actions retention;
 5. writes the `agent` environment's secrets: the Claude token and the agent App's credentials,
@@ -145,5 +146,7 @@ In the corporate environment Run repositories are private and one organization r
 targeted by a custom property, replaces the ruleset that start-run creates in each repository;
 the visibility comes from the corporate environment file. A private caller needs the home
 repository's Actions access setting opened to the organization before its stubs can call the
-reusable workflows. The organization of the corporate environment file must be the one the
+reusable workflows, and a private home repository must also be readable by the callers' tokens
+for the reusable workflows to check out the product's scripts; `validate` must check out a
+private Reference repository with a token that can read it. The organization of the corporate environment file must be the one the
 Run repositories live in, because called workflows choose their environment file by it.
