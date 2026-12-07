@@ -5,7 +5,8 @@ the Delivery repository, never split and never summarised
 ([ADR-0009](../adr/0009-a-stage-sees-only-the-reference-material-it-is-entitled-to.md)).
 Next to it sits its [Specification index](../../GLOSSARY.md#language),
 `docs/specification.index.md`: a list derived mechanically from the specification, which
-Stages read to find the sections they need and which checks read to know every rule. One
+Stages read to find the sections they need and which the
+[coverage check](artifact-checks.md#coverage) reads to know every rule. One
 script, `product/scripts/specification-index.ts`, validates the format contract and writes the
 index.
 
