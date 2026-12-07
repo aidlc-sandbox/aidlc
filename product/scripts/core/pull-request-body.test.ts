@@ -106,10 +106,36 @@ test("the head line names the Stage, subject, Agent and owners, and how a Role d
   assert.deepEqual(["ui-ux", "tech-lead", "operator", "new-role"].map(roleName), ["UI/UX", "Tech Lead", "the operator", "New Role"]);
 });
 
-test("the WARNING callout appears only with Gaps or Open questions, and counts them", () => {
-  assert.equal(statusCallout({ gaps: 0, openQuestions: 0 }), null);
-  assert.match(statusCallout({ gaps: 0, openQuestions: 1 })!, /^> \[!WARNING\]\n> \*\*1 Open question\.\*\* /);
-  assert.match(statusCallout({ gaps: 2, openQuestions: 3 })!, /\*\*2 Gaps upstream and 3 Open questions\.\*\*/);
+test("the WARNING callout appears only with Gaps or Open questions left, and counts them", () => {
+  assert.equal(statusCallout({ gaps: 0, openQuestions: 0, decided: 0 }), null);
+  assert.match(statusCallout({ gaps: 0, openQuestions: 1, decided: 0 })!, /^> \[!WARNING\]\n> \*\*1 Open question\.\*\* /);
+  assert.match(statusCallout({ gaps: 2, openQuestions: 3, decided: 1 })!, /\*\*2 Gaps upstream and 3 Open questions\.\*\*/);
+});
+
+test("once every Open question is decided the callout becomes a NOTE", () => {
+  assert.match(statusCallout({ gaps: 0, openQuestions: 0, decided: 2 })!, /^> \[!NOTE\]\n> \*\*All 2 Open questions are decided\.\*\* /);
+  assert.match(statusCallout({ gaps: 0, openQuestions: 0, decided: 1 })!, /\*\*The Open question is decided\.\*\*/);
+});
+
+test("a question a Revision answered keeps its heading and counts as decided, not open", () => {
+  const body = readAgentBody(
+    [
+      "## Open questions",
+      "",
+      "### Q1 · Where do low-value assets go?",
+      "**Decided** by @fabio-vitali (Product Manager): in DEP-E01.",
+      "→ [Line 35 of DEP-E01](diff:docs/epics/DEP-E01-profile.md#L35)",
+      "",
+      "### Q2 · Are stored projections planned?",
+      "**Assumed:** no.",
+      "**Alternative:** a sixth epic.",
+      "",
+      "## What is proposed",
+      "",
+      "**Decided** outside the section counts for nothing.",
+    ].join("\n"),
+  );
+  assert.deepEqual([body.openQuestions, body.decided, body.gaps], [1, 1, 0]);
 });
 
 const record: AgentRecord = {

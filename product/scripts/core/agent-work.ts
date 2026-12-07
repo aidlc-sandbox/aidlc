@@ -7,8 +7,9 @@
 //   product/   the Product instruction file, the product's scripts and schemas
 //   skills/    only the Skills the definition names
 //   reference/ only the Reference material the definition `reads` (absent when it reads none)
-//   input/     work.json, and the review and checks of a Revision
-//   output/    the one writable folder: the pull request body file
+//   input/     work.json, and the reviews a Revision answers (review.md)
+//   output/    the one writable folder: the pull request body file and, for a Revision, the
+//              reply file
 // Everything but `output/` is made read-only before the Agent starts.
 //
 // Release 1 builds the Planning Work item here; later Stages add theirs.
@@ -67,11 +68,18 @@ export function subjectOf(item: WorkItem): string {
   return `Run \`${item.code}\``;
 }
 
-/** The names of the two artifacts an execution uploads; an artifact name holds no slash. */
-export function artifactNames(item: WorkItem, attempt: number): { transcript: string; changes: string } {
+/**
+ * The names of the artifacts an execution uploads; an artifact name holds no slash. They carry
+ * the attempt in which the guard ran, so that re-running the whole workflow uploads afresh and
+ * re-running a failed job downloads what the attempt before it uploaded.
+ */
+export function artifactNames(item: WorkItem, attempt: number): { transcript: string; changes: string; revisionInput: string } {
   const suffix = `${item.stage}-${item.code}-${attempt}`;
-  return { transcript: `transcript-${suffix}`, changes: `changes-${suffix}` };
+  return { transcript: `transcript-${suffix}`, changes: `changes-${suffix}`, revisionInput: `revision-${suffix}` };
 }
+
+/** Which Revision an execution is, of which pull request. */
+export type RevisionNumber = { number: number; limit: number; pullRequest: number };
 
 export type ViewPaths = {
   view: string;
@@ -81,8 +89,10 @@ export type ViewPaths = {
   reference: string;
   input: string;
   workFile: string;
+  reviewFile: string;
   output: string;
   pullRequestBody: string;
+  revisionReply: string;
 };
 
 /** The layout of the Agent's view under `view`, an absolute folder outside the working tree. */
@@ -96,8 +106,10 @@ export function viewPaths(view: string): ViewPaths {
     reference: `${view}/reference`,
     input: `${view}/input`,
     workFile: `${view}/input/work.json`,
+    reviewFile: `${view}/input/review.md`,
     output: `${view}/output`,
     pullRequestBody: `${view}/output/pull-request.md`,
+    revisionReply: `${view}/output/revision-reply.md`,
   };
 }
 
@@ -110,11 +122,16 @@ export type Work = {
   target: string | null;
   work_item: string;
   repository: string;
+  /** The commit the working tree holds: `main` for a proposal, the pull request's head for a Revision. */
   base: string;
+  /** `main`, or the Work item's branch for a Revision. */
+  base_ref: string;
   product: { repository: string; sha: string };
   writes: string[];
   folders: { working_tree: string; view: string; product_scripts: string; skills: string[]; reference: string | null };
   pull_request_body: string;
+  /** A Revision: its number, the pull request, the reviews it answers and the reply file; null for a proposal. */
+  revision: { number: number; limit: number; pull_request: number; review: string; reply: string } | null;
 };
 
 export type WorkInput = {
@@ -122,11 +139,13 @@ export type WorkInput = {
   definition: FullAgentDefinition;
   /** `owner/name` of the repository the Agent works in. */
   repository: string;
-  /** The commit of its `main` the working tree holds. */
+  /** The commit the working tree holds. */
   base: string;
   product: { repository: string; sha: string };
   workingTree: string;
   view: string;
+  /** Absent for a proposal. */
+  revision?: RevisionNumber;
 };
 
 export function workOf(input: WorkInput): Work {
@@ -142,6 +161,7 @@ export function workOf(input: WorkInput): Work {
     work_item: branchOf(input.item),
     repository: input.repository,
     base: input.base,
+    base_ref: input.revision ? branchOf(input.item) : "main",
     product: input.product,
     writes: resolveWrites(input.definition.writes, identityOf(input.item)),
     folders: {
@@ -152,6 +172,9 @@ export function workOf(input: WorkInput): Work {
       reference: input.definition.reads.length > 0 ? paths.reference : null,
     },
     pull_request_body: paths.pullRequestBody,
+    revision: input.revision
+      ? { number: input.revision.number, limit: input.revision.limit, pull_request: input.revision.pullRequest, review: paths.reviewFile, reply: paths.revisionReply }
+      : null,
   };
 }
 
@@ -166,8 +189,16 @@ export function agentPrompt(work: Work, definitionBody: string): string {
     "",
     ...work.folders.skills.map((skill) => `- \`${skill}\``),
     "",
-    "# Your job",
-    "",
+    ...(work.revision
+      ? [
+          `# This execution is Revision ${work.revision.number} of ${work.revision.limit}`,
+          "",
+          `Your pull request #${work.revision.pull_request} is open, and its owners asked for changes. Your working tree is its branch \`${work.base_ref}\`, and the body file already holds its current body. Read \`${work.revision.review}\` for what they wrote, and follow the Product instructions on Revisions: answer every review, change only what the reviews ask, update the body file to the current state and write the reply file \`${work.revision.reply}\`.`,
+          "",
+          "Your job, as first given:",
+          "",
+        ]
+      : ["# Your job", ""]),
     definitionBody.trim(),
     "",
   ].join("\n");
@@ -193,13 +224,18 @@ export function recordInputs(input: {
   referencePaths: readonly string[];
   reference: { repository: string; tag: string } | null;
   trigger: { event: string; actor: string };
+  /** A Revision's reviews and comments, each with its author. */
+  reviews?: ReadonlyArray<{ input: string; login: string }>;
 }): RecordInput[] {
   const { work } = input;
   const product = `product at \`${work.product.sha.slice(0, 7)}\``;
   const reference = input.reference ? `\`${input.reference.repository}\` at \`${input.reference.tag}\`` : "";
+  const tree = `this repository, \`${work.base_ref}\` at \`${work.base.slice(0, 7)}\``;
   return [
     { input: input.trigger.event, origin: `GitHub \`${input.trigger.actor}\`` },
-    ...STAGES[work.stage].inputs.map((path) => ({ input: `\`${path}\``, origin: `this repository, \`main\` at \`${work.base.slice(0, 7)}\`` })),
+    ...(input.reviews ?? []).map((review) => ({ input: review.input, origin: `GitHub \`${review.login}\`` })),
+    ...STAGES[work.stage].inputs.map((path) => ({ input: `\`${path}\``, origin: tree })),
+    ...(work.revision ? [{ input: "the Artifacts and the body of the pull request", origin: tree }] : []),
     ...input.referencePaths.map((path) => ({ input: `\`${path}\``, origin: reference })),
     { input: `the \`${work.agent}\` Agent definition and the Product instruction file`, origin: product },
     ...work.folders.skills.map((skill) => ({ input: `Skill \`${skill.split("/").at(-2)}\``, origin: product })),

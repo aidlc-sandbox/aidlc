@@ -2,9 +2,10 @@
 # It runs in the caller's context: `github.*`, the token and the `agent` environment are the
 # caller's, while `job.workflow_*` names this repository and the commit it runs from.
 #
-# For now it sends the stubs' repository dispatches. The evaluation of "next work", Revisions
-# and the "Work item stopped" notice are added to it by the work that builds them; the stubs
-# already pass every event they need.
+# It sends the stubs' repository dispatches, and starts a Revision when a "Request changes"
+# review arrives on a Work item's pull request. The evaluation of "next work" and the "Work item
+# stopped" notice are added to it by the work that builds them; the stubs already pass every
+# event they need.
 name: aidlc
 
 on:
@@ -28,6 +29,9 @@ jobs:
     outputs:
       dispatches: ${{ steps.read.outputs.dispatches }}
       actors: ${{ steps.read.outputs.actors }}
+      revise_pull_request: ${{ steps.read.outputs.revise_pull_request }}
+      revise_stage: ${{ steps.read.outputs.revise_stage }}
+      revise_subject: ${{ steps.read.outputs.revise_subject }}
     steps:
       - name: Check out the product at the commit this workflow runs from
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -91,3 +95,23 @@ jobs:
             gh api "repos/$HOME_REPOSITORY/dispatches" --method POST --input - <<<"$dispatch"
             echo "- sent \`$(jq -r .event_type <<<"$dispatch")\` to \`$HOME_REPOSITORY\`" >> "$GITHUB_STEP_SUMMARY"
           done
+
+  revise:
+    needs: guard
+    if: needs.guard.outputs.revise_pull_request != ''
+    # One queue per pull request: a Revision waits for the one before it, and reviews that arrive
+    # meanwhile are answered together by the one that runs next. A Revision that finds nothing
+    # newer than the Agent's last commit ends without an Agent.
+    concurrency:
+      group: revise-${{ github.repository }}-${{ needs.guard.outputs.revise_pull_request }}
+      cancel-in-progress: false
+    uses: ./.github/workflows/agent.yml
+    permissions:
+      contents: read
+    secrets: inherit
+    with:
+      stage: ${{ needs.guard.outputs.revise_stage }}
+      subject: ${{ needs.guard.outputs.revise_subject }}
+      repository: ${{ github.repository }}
+      trigger: '"Request changes" review'
+      pull_request: ${{ fromJSON(needs.guard.outputs.revise_pull_request) }}

@@ -3,8 +3,8 @@
 A [Gate](../../GLOSSARY.md#language) is an ordinary pull request review
 ([ADR-0001](../adr/0001-pr-review-is-the-only-approval-gate.md)): an Agent proposes, the
 owning [Roles](../../GLOSSARY.md#language) review with native gestures, and a person merges.
-This page follows the loop from the reviewer's side. It starts with the proposal and the body
-of the pull request; Revisions and decisions taken in Jira are added when they are built.
+This page follows the loop from the reviewer's side: the proposal and the body of the pull
+request, then what a review starts. Decisions taken in Jira are added when they are built.
 
 ## The Gate loop
 
@@ -60,9 +60,105 @@ To answer an Open question, comment on its marked line and submit **Request chan
 **Approve** accepts every assumption left unanswered. A **Comment** review, or a comment outside
 a review, starts nothing.
 
+## What a review starts
+
+| Gesture | What happens |
+| --- | --- |
+| **Request changes** with at least one line of text, plus any line comments | One [Revision](../../GLOSSARY.md#workflow): the Agent runs again on the pull request's branch and answers |
+| **Comment** review, or a comment outside a review | Nothing. The next Revision reads it |
+| **Approve** | Nothing. Every Open question you did not answer is accepted as assumed, with no other gesture |
+| Merge | Only by hand, once every owner approved and the required checks are green |
+
+GitHub itself refuses "Request changes" with no text. The decision is read by
+[`revision.ts`](../../product/scripts/core/revision.ts) from the pull request alone: nothing is
+stored anywhere else.
+
+### A Revision
+
+```mermaid
+sequenceDiagram
+  actor Owner as Owning Role
+  participant PR as Pull request
+  participant Stub as Run repository stub
+  participant Home as Home repository (aidlc, agent)
+  participant Agent as Agent
+  Owner->>PR: Request changes, with line comments
+  PR->>Stub: pull_request_review submitted
+  Stub->>Home: reusable workflow aidlc at main
+  Home->>Home: guard: a Request changes review on a Work item branch?
+  Note over Home: revise: one queue per pull request
+  Home->>PR: read job: reviews, line comments and comments newer than the Agent's last commit
+  alt nothing newer asks for changes
+    Home-->>Home: end, no Agent
+  else the Work item had revision_limit Revisions
+    Home->>PR: answer each new Request changes with the limit comment, no Agent
+  else
+    Home->>Agent: agent job: claude -p on the branch, with review.md and the current body
+    Agent-->>Home: changed Artifacts, the body file, the reply file
+    Home->>Home: publish job: patch, path check, then the App token
+    Home->>PR: push the Revision's commit: earlier approvals are dismissed
+    Home->>PR: reply comment, and the body rewritten to the current state
+  end
+  PR-->>Owner: notification of the reply
+```
+
+1. **What starts it.** A "Request changes" review on a pull request whose branch is a
+   [Work item](../../GLOSSARY.md#workflow) branch. The stub passes the review to the reusable
+   workflow `aidlc` of the home repository, whose `revise` job calls the
+   [Claude Code adapter](agents-and-runtimes.md#a-revision) with the pull request's number. It
+   admits the operator, and a [Proxy reviewer](../../GLOSSARY.md#language) for a review only,
+   since that is how a decision taken in Jira arrives.
+2. **Reviews close together are answered together.** Revisions of one pull request take turns:
+   one runs and at most one waits, and a newer one that arrives replaces the one waiting,
+   which GitHub shows as cancelled. Nothing is lost, because a Revision reads everything newer
+   than the Agent's last commit, up to the moment it starts reading, and its commit is dated
+   at that moment. Reviews submitted before a Revision starts reading are answered by it; those
+   that arrive while it runs are answered by the next one; and a Revision that finds no newer
+   "Request changes" ends without running the Agent. Two owners who request changes a few
+   seconds apart therefore get one Revision that answers both.
+3. **What the Agent reads.** Every review, line comment and comment newer than its last commit,
+   each under the name of its author and the Roles they review as: the owning Roles whose team
+   they are in, the Role a Proxy reviewer stands for, or the operator. Text by anyone who owns
+   no part of the pull request is left out and only counted, because anyone can comment on a
+   public repository. The Agent also gets the body as it stands, with its links turned back
+   into references to files and lines, so that they point at the new commit once published.
+4. **What the Agent does.** It changes only what the reviews ask, turns each answered Open
+   question into a decision, runs its Skill's self-check again, and updates the body to what
+   is proposed now. The rules are in the [Product instruction file](../../product/AGENTS.md).
+   The [path check](guardrails-and-audit.md#after-the-agent-the-path-check) applies as for a
+   proposal. A Revision that changes no file, because every request is answered in words,
+   still commits and replies.
+5. **The reply.** One comment of the agent App:
+   - "Revision n of `revision_limit`", for whose review and as which Role;
+   - one **You asked / Done / Where** table per review, written by the Agent; a review without
+     its table says so;
+   - **Not changed** and **Open questions left**;
+   - a note that the commit dismissed earlier approvals, which owners decide again, and that a
+     request for changes stays until its reviewer approves;
+   - the Revision's [Agent record](guardrails-and-audit.md#the-agent-record), collapsed, then
+     the commit and the product SHA it ran on.
+6. **The body is rewritten to the current state.** An answered question keeps its heading and
+   its link and reads "**Decided** by @reviewer (Role): …"; once every question is decided the
+   warning becomes a `NOTE`. The head line's owners are those of every file of the pull
+   request, and the Agent record and footer are the Revision's. History stays in the replies.
+7. **Approvals lapse.** The ruleset dismisses stale approvals on every push, so nobody's
+   approval covers a commit they have not seen. A "Request changes" review is not dismissed:
+   it stays until its reviewer approves.
+
+### When the Revisions run out
+
+A Work item has at most [`revision_limit`](reference.md#other-settings) Revisions, counted from
+the agent App's reply comments on the pull request. At the limit the Work item is stopped: no
+Agent runs, and each new "Request changes" review is answered once with a comment that says so
+and gives the ways on. The ways on are a push by hand to the branch followed by an approval,
+or closing the pull request, deleting its branch and dispatching the repository's `aidlc`
+workflow to start the Work item again from nothing.
+
 ## Portability
 
 GitHub Enterprise Cloud renders bodies, callouts and collapsed sections the same way, and its
-reviews and rulesets are the same gestures. On the `gh-aw` adapter the Agent writes the body
-through `safe-outputs`, and its Agent record holds only what is known before the run, plus a link
-to the run.
+reviews, stale-review dismissal and rulesets are the same gestures, so a Revision starts and
+answers the same way. In a private repository only collaborators can comment, which makes the
+leaving out of non-owners' text a second line of defence rather than the first. On the
+`gh-aw` adapter the Agent writes the body and the reply through `safe-outputs`, and its Agent
+record holds only what is known before the run, plus a link to the run.
