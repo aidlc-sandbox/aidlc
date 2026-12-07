@@ -38,12 +38,16 @@ steps, a template it links and a self-check ([Testing](testing.md)).
 ## How the Claude Code adapter runs an Agent
 
 The reusable workflow `agent` of the home repository runs one Agent on one
-[Work item](../../GLOSSARY.md#workflow) and opens its pull request. Start-run calls it for
-Planning ([The repositories of a Run](repositories.md#starting-a-run)). It has three jobs:
+[Work item](../../GLOSSARY.md#workflow) and opens its pull request, or revises it. Start-run
+calls it for Planning ([The repositories of a Run](repositories.md#starting-a-run)), and the
+reusable workflow `aidlc` calls it for a [Revision](#a-revision). It has four jobs:
 
 1. **`guard`** holds no secret. It reads the Agent definition and the environment file, and
-   names the operator, the limits, the pinned CLI version and the Reference repository.
-2. **`agent`** runs only for the operator, in the `agent` environment:
+   names the logins it admits, the limits, the pinned CLI version and the Reference
+   repository. It admits the operator, and for a review also the Proxy reviewers.
+2. **`read`** decides whether an Agent runs. For a proposal it reads nothing; for a Revision
+   see [below](#a-revision).
+3. **`agent`** runs only for the admitted logins, in the `agent` environment:
    1. it checks out the Work item's repository as the working tree and refuses to go on if it
       holds agent configuration ([Guardrails and audit](guardrails-and-audit.md#before-the-agent-agent-configuration));
    2. it builds the Agent's **view**, one folder outside the working tree, from the product at
@@ -59,7 +63,7 @@ Planning ([The repositories of a Run](repositories.md#starting-a-run)). It has t
       body. The subscription token is in this one step, and scrubbed from the Agent's shell;
    4. with no secret left, it keeps the transcript, reads the Agent record, and carries the
       Agent's change out as a patch with the body file.
-3. **`publish`** runs on a fresh runner: it applies the patch to a fresh checkout at the same
+4. **`publish`** runs on a fresh runner: it applies the patch to a fresh checkout at the same
    commit, runs the path check, and only then mints the agent App's token, commits as the App,
    pushes the Work item's branch and opens the pull request with the body that
    [What happens at a Gate](gate.md) describes.
@@ -67,7 +71,8 @@ Planning ([The repositories of a Run](repositories.md#starting-a-run)). It has t
 ```mermaid
 flowchart TB
   definition[/Agent definition/] --> guard[guard: limits, CLI version, operator]
-  guard --> agentjob
+  guard --> read[read job: for a Revision, the reviews and whether an Agent runs]
+  read --> agentjob
   subgraph agentjob [agent job]
     tree[/working tree: the Work item's repository/]
     subgraph view [view, read-only]
@@ -82,8 +87,31 @@ flowchart TB
     cli --> out
     view --> cli
   end
-  agentjob -- "patch, body, record" --> publish[publish job: path check, App token, pull request]
+  agentjob -- "patch, body, reply, record" --> publish[publish job: path check, App token, pull request or Revision]
 ```
+
+### A Revision
+
+A "Request changes" review on a product pull request reaches the reusable workflow `aidlc`
+through the Run repository's stub. Its `guard` names the Work item from the branch, and its
+`revise` job calls `agent` with the pull request's number, in one queue per pull request. What
+the reviewer sees is on [What happens at a Gate](gate.md#a-revision). In the adapter:
+
+- **`read`** runs on its own runner in the `agent` environment. It mints the agent App's token
+  for the repository, with organization Members read, and reads the pull request, its
+  commits, reviews, line comments, comments and files, and the teams of the people who wrote
+  them. [`revision.ts`](../../product/scripts/core/revision.ts) then decides: no Agent when no
+  "Request changes" is newer than the Agent's last commit; the limit comment, and no Agent, at
+  `revision_limit`; otherwise the Revision's number, `review.md` and the Agent's part of the
+  current body, handed to the next jobs as an artifact. No token is ever on the runner where
+  the Agent runs.
+- **`agent`** checks out the pull request's head where the reviews were read, puts `review.md`
+  in the view's input folder and the current body in its output folder, and adds a
+  `revision` entry to `work.json`. The prompt says which Revision it is before the
+  definition's body. The Agent writes the reply file next to the body file.
+- **`publish`** commits even an empty change, dated when the reviews were read, as the App;
+  pushes it onto the branch, which fails if anyone pushed in between; posts the reply; and
+  rewrites the body.
 
 ### The canary run
 

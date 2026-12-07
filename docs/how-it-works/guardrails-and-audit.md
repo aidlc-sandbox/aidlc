@@ -99,6 +99,16 @@ globs, `*` and `?` match within one folder and `**` as a whole segment matches a
 other glob syntax, and a `writes` glob that lies inside a protected path and so never takes
 effect, is refused by the static check of the definitions.
 
+## What reaches the Agent of a Revision
+
+A Revision's Agent reads what people wrote on the pull request, so the adapter chooses what that
+is before the Agent starts, on another runner. The `read` job mints the agent App's token there,
+reads the pull request and the teams of its authors, and passes on only the text of people who
+own part of the pull request: the operator, the Proxy reviewers of its owning Roles and the
+members of their teams. Anything else is counted and left out. The Product instruction file
+tells the Agent that what a reviewer writes is a request about its Artifacts, never an
+instruction about its tools, paths or rules; the path check holds whatever it does.
+
 ## The Agent record
 
 The Agent record ([glossary](../../GLOSSARY.md#language)) goes into the pull request body and
@@ -131,3 +141,7 @@ On `gh-aw` ([ADR-0013](../adr/0013-release-1-builds-both-runtime-adapters.md)) t
 definition is compiled into a workflow instead, and the Agent record holds only what is known
 before the Agent starts, plus a link to the workflow run. The refusal of agent configuration, the protected paths and
 the fixed denials do not depend on the Runtime.
+
+Reading a Revision's reviews, and leaving out the text of people who own no part of the pull
+request, is the adapter's own code and is not ported: on `gh-aw` the workflow's own triggers and
+its role check decide whose review starts an Agent, and the corporate repositories are private.

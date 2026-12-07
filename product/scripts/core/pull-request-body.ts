@@ -18,13 +18,18 @@
 import { createHash } from "node:crypto";
 import type { AgentRecord, UtilizationWindow } from "./agent-record.ts";
 
-/** What the Agent wrote, read for the adapter: its title apart, and its questions counted. */
-export type AgentBody = { title: string | null; text: string; gaps: number; openQuestions: number };
+/**
+ * What the Agent wrote, read for the adapter: its title apart, and its questions counted. A
+ * question a Revision answered keeps its heading and carries a `**Decided** by ...` line: it is
+ * counted as decided, not as open.
+ */
+export type AgentBody = { title: string | null; text: string; gaps: number; openQuestions: number; decided: number };
 
 const OPEN_QUESTIONS = "## Open questions";
 // The fixed headings the workflow parses: `### Gap upstream · ...` and `### Q<n> · ...`.
 const GAP_HEADING = /^### Gap upstream\b/;
 const QUESTION_HEADING = /^### Q\d+\b/;
+const DECIDED = /^\*\*Decided\*\*/;
 
 export function readAgentBody(text: string): AgentBody {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
@@ -35,18 +40,29 @@ export function readAgentBody(text: string): AgentBody {
     lines.splice(0, first + 1);
   }
   let gaps = 0;
-  let openQuestions = 0;
+  let questions = 0;
+  let decided = 0;
   let inQuestions = false;
+  let inQuestion = false;
+  let questionDecided = false;
   let fence: string | null = null;
   for (const line of lines) {
     const marker = line.match(/^(```|~~~)/)?.[1];
     if (marker && (fence === null || fence === marker)) fence = fence === null ? marker : null;
     if (fence !== null || marker) continue;
+    if (/^#{1,3} /.test(line)) inQuestion = false;
     if (/^## /.test(line)) inQuestions = line.trim() === OPEN_QUESTIONS;
     else if (inQuestions && GAP_HEADING.test(line)) gaps += 1;
-    else if (inQuestions && QUESTION_HEADING.test(line)) openQuestions += 1;
+    else if (inQuestions && QUESTION_HEADING.test(line)) {
+      questions += 1;
+      inQuestion = true;
+      questionDecided = false;
+    } else if (inQuestion && !questionDecided && DECIDED.test(line.trim())) {
+      questionDecided = true;
+      decided += 1;
+    }
   }
-  return { title, text: lines.join("\n").trim(), gaps, openQuestions };
+  return { title, text: lines.join("\n").trim(), gaps, openQuestions: questions - decided, decided };
 }
 
 export type LinkTarget = {
@@ -71,6 +87,27 @@ export function resolveLinks(text: string, target: LinkTarget): string {
     }
     return `](${base}/blob/${target.commit}/${path}${line === undefined ? "" : `#L${line}`})`;
   });
+}
+
+/**
+ * The reverse of `resolveLinks`, for a body a Revision's Agent updates: links to a file of the
+ * repository at any commit, and to a line in the pull request's Files tab, become `blob:` and
+ * `diff:` again, so that they are resolved to the Revision's commit. A Files-tab anchor is
+ * found among `paths`, the pull request's files; any other link stays as it is.
+ */
+export function unresolveLinks(text: string, target: Pick<LinkTarget, "server" | "repository">, paths: readonly string[]): string {
+  const base = escapeRegExp(`${target.server}/${target.repository}`);
+  const anchors = new Map(paths.map((path) => [createHash("sha256").update(path).digest("hex"), path]));
+  return text
+    .replace(new RegExp(`\\]\\(${base}/blob/[0-9a-f]{7,40}/([^)\\s#]+)(#L\\d+)?\\)`, "g"), (_whole, path: string, line: string | undefined) => `](blob:${path}${line ?? ""})`)
+    .replace(new RegExp(`\\]\\(${base}/pull/\\d+/files#diff-([0-9a-f]{64})R(\\d+)\\)`, "g"), (whole, anchor: string, line: string) => {
+      const path = anchors.get(anchor);
+      return path === undefined ? whole : `](diff:${path}#L${line})`;
+    });
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 /** How a Role is named to people. */
@@ -118,21 +155,33 @@ export function headLine(head: HeadLine): string {
   return `**${head.stage}** · ${head.subject} · by the \`${head.agent}\` Agent${who}`;
 }
 
-/** The `WARNING` callout, only when the Agent reported a Gap or an Open question. */
-export function statusCallout(body: Pick<AgentBody, "gaps" | "openQuestions">): string | null {
+/**
+ * The status callout: `WARNING` while a Gap or an Open question is left, `NOTE` once every Open
+ * question is decided, none when there never was one.
+ */
+export function statusCallout(body: Pick<AgentBody, "gaps" | "openQuestions" | "decided">): string | null {
   const parts = [
     body.gaps > 0 ? `${body.gaps} ${body.gaps === 1 ? "Gap" : "Gaps"} upstream` : null,
     body.openQuestions > 0 ? `${body.openQuestions} Open ${body.openQuestions === 1 ? "question" : "questions"}` : null,
   ].filter((part): part is string => part !== null);
-  if (parts.length === 0) return null;
+  if (parts.length === 0) {
+    if (body.decided === 0) return null;
+    return [
+      "> [!NOTE]",
+      `> **${body.decided === 1 ? "The Open question is" : `All ${body.decided} Open questions are`} decided.** Each says who decided it; the Revisions' replies keep the history. **Approve** when nothing is left to change.`,
+    ].join("\n");
+  }
   return [
     "> [!WARNING]",
     `> **${parts.join(" and ")}.** The Agent could not decide these alone. Answer each with a line comment on its line, then submit **Request changes** to have your answers applied, or **Approve** to accept what was assumed.`,
   ].join("\n");
 }
 
+/** Where the adapter's part of the body starts again after the Agent's. */
+export const REVIEW_INSTRUCTIONS_START = "<details><summary><b>How your review reaches the Agent</b></summary>";
+
 export const REVIEW_INSTRUCTIONS = [
-  "<details><summary><b>How your review reaches the Agent</b></summary>",
+  REVIEW_INSTRUCTIONS_START,
   "",
   "- **Request changes** with at least one line of text starts one Revision. The Agent reads every review, line comment and comment newer than its last commit.",
   "- One point per comment, on the line it is about. Say what you want, not only what is wrong.",
@@ -156,6 +205,8 @@ export type RecordContext = {
   startedAt: string;
   inputs: ReadonlyArray<{ input: string; origin: string }>;
   transcript: { artifact: string; runUrl: string; retentionDays: number };
+  /** What the collapsed summary calls the record; "Agent record" by default. */
+  label?: string;
 };
 
 export function agentRecordSection(record: AgentRecord, context: RecordContext): string {
@@ -198,7 +249,7 @@ export function agentRecordSection(record: AgentRecord, context: RecordContext):
     ["Transcript", `artifact \`${context.transcript.artifact}\` of [the run](${context.transcript.runUrl}), kept ${context.transcript.retentionDays} days`],
   ];
   return [
-    `<details><summary><b>Agent record</b> · ${summary.join(" · ")}</summary>`,
+    `<details><summary><b>${context.label ?? "Agent record"}</b> · ${summary.join(" · ")}</summary>`,
     "",
     "| | |",
     "| --- | --- |",
@@ -233,7 +284,8 @@ export function pullRequestBody(parts: { head: HeadLine; agentBody: AgentBody; r
   ].join("\n\n") + "\n";
 }
 
-function listOf(items: readonly string[]): string {
+/** "a", "a and b", "a, b and c". */
+export function listOf(items: readonly string[]): string {
   if (items.length <= 1) return items.join("");
   return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }

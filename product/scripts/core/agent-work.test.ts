@@ -31,7 +31,7 @@ test("the Planning Work item is the Run, on aidlc/planning/<code>, and fills <co
   assert.equal(branchOf(item), "aidlc/planning/DEP");
   assert.deepEqual(identityOf(item), { code: "DEP" });
   assert.equal(subjectOf(item), "Run `DEP`");
-  assert.deepEqual(artifactNames(item, 2), { transcript: "transcript-planning-DEP-2", changes: "changes-planning-DEP-2" });
+  assert.deepEqual(artifactNames(item, 2), { transcript: "transcript-planning-DEP-2", changes: "changes-planning-DEP-2", revisionInput: "revision-planning-DEP-2" });
   assert.deepEqual(workOf(input).writes, ["docs/plan.md", "docs/epics/DEP-E*.md"]);
 });
 
@@ -51,6 +51,7 @@ test("work.json names the working tree, the view's folders, the Skills and the b
     work_item: "aidlc/planning/DEP",
     repository: "aidlc-sandbox/depreciation",
     base: "abc1234def5678",
+    base_ref: "main",
     product: { repository: "aidlc-sandbox/aidlc", sha: "0123456789abcdef" },
     writes: ["docs/plan.md", "docs/epics/DEP-E*.md"],
     folders: {
@@ -61,6 +62,7 @@ test("work.json names the working tree, the view's folders, the Skills and the b
       reference: null,
     },
     pull_request_body: "/home/runner/work/_temp/aidlc/output/pull-request.md",
+    revision: null,
   });
   assert.equal(workOf({ ...input, definition: { ...planning, reads: ["standards.backend"] } }).folders.reference, "/home/runner/work/_temp/aidlc/reference");
 });
@@ -83,6 +85,44 @@ test("the prompt points at work.json and every Skill, then carries the definitio
   assert.match(prompt, /`\/home\/runner\/work\/_temp\/aidlc\/input\/work.json`/);
   assert.match(prompt, /- `\/home\/runner\/work\/_temp\/aidlc\/skills\/plan-and-epics\/SKILL.md`/);
   assert.ok(prompt.endsWith("# Your job\n\nPropose the Plan.\n"));
+});
+
+const revision = { ...input, revision: { number: 2, limit: 5, pullRequest: 1 } };
+
+test("a Revision works on the Work item's branch, and work.json names its reviews and its reply file", () => {
+  const work = workOf(revision);
+  assert.equal(work.base_ref, "aidlc/planning/DEP");
+  assert.deepEqual(work.revision, {
+    number: 2,
+    limit: 5,
+    pull_request: 1,
+    review: "/home/runner/work/_temp/aidlc/input/review.md",
+    reply: "/home/runner/work/_temp/aidlc/output/revision-reply.md",
+  });
+});
+
+test("a Revision's prompt says which Revision it is and where the reviews are, before the definition's body", () => {
+  const prompt = agentPrompt(workOf(revision), "Propose the Plan.");
+  assert.match(prompt, /# This execution is Revision 2 of 5\n\nYour pull request #1 is open/);
+  assert.match(prompt, /Read `\/home\/runner\/work\/_temp\/aidlc\/input\/review.md`/);
+  assert.match(prompt, /write the reply file `\/home\/runner\/work\/_temp\/aidlc\/output\/revision-reply.md`/);
+  assert.ok(prompt.endsWith("Your job, as first given:\n\nPropose the Plan.\n"));
+});
+
+test("a Revision's record names each review with its author, and the branch it read", () => {
+  const inputs = recordInputs({
+    work: workOf(revision),
+    referencePaths: [],
+    reference: null,
+    trigger: { event: "\"Request changes\" review", actor: "aidlc-proxy-reviewer" },
+    reviews: [{ input: "review R1 and its 2 line comments", login: "fabio-vitali" }],
+  });
+  assert.deepEqual(inputs.slice(0, 3), [
+    { input: "\"Request changes\" review", origin: "GitHub `aidlc-proxy-reviewer`" },
+    { input: "review R1 and its 2 line comments", origin: "GitHub `fabio-vitali`" },
+    { input: "`docs/specification.md`", origin: "this repository, `aidlc/planning/DEP` at `abc1234`" },
+  ]);
+  assert.ok(inputs.some((i) => i.input === "the Artifacts and the body of the pull request"));
 });
 
 test("the Agent record's inputs name who started it, what it read from its repository, the Reference and the product", () => {

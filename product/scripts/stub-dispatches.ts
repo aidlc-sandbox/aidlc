@@ -5,18 +5,22 @@
 // Reads the event (GITHUB_EVENT_NAME, GITHUB_EVENT_PATH, GITHUB_REF, GITHUB_REPOSITORY), the
 // Delivery repository a Target's stub names (DELIVERY, empty in a Delivery repository) and,
 // for a push, the changed paths from GitHub with the caller's read-only GH_TOKEN. Writes to
-// GITHUB_OUTPUT `dispatches` and `actors`, two JSON lists, for the `dispatch` job.
+// GITHUB_OUTPUT `dispatches` and `actors`, two JSON lists, for the `dispatch` job, and the
+// Revision to start (`revise_pull_request`, `revise_stage`, `revise_subject`; empty for none)
+// for the `revise` job (core: core/revision.ts).
 
 import { appendFileSync, readFileSync } from "node:fs";
 import { readEnvironments } from "./configuration.ts";
 import { dispatchActors, environmentForOrganization, stubDispatches, type StubEvent } from "./core/stub-dispatches.ts";
+import { revisionToStart } from "./core/revision.ts";
 import { call, summary } from "./github.ts";
 
 type Payload = {
   action?: string;
   before?: string;
   after?: string;
-  pull_request?: { number: number; merged?: boolean; head: { ref: string } };
+  pull_request?: { number: number; merged?: boolean; head: { ref: string; repo?: { full_name?: string } | null } };
+  review?: { state?: string };
   issue?: { number: number; pull_request?: unknown };
   comment?: { body?: string; user?: { type?: string } };
 };
@@ -65,9 +69,17 @@ async function main(): Promise<void> {
   const environment = environmentForOrganization(readEnvironments("."), required("GITHUB_REPOSITORY_OWNER"));
   const dispatches = stubDispatches(event);
   const actors = dispatchActors(environment.value);
+  const revision = revisionToStart({ ...event, reviewState: payload.review?.state ?? null, headRepository: payload.pull_request?.head.repo?.full_name ?? null });
 
   const output = process.env["GITHUB_OUTPUT"];
-  const lines = `dispatches=${JSON.stringify(dispatches)}\nactors=${JSON.stringify(actors)}\n`;
+  const lines = [
+    `dispatches=${JSON.stringify(dispatches)}`,
+    `actors=${JSON.stringify(actors)}`,
+    `revise_pull_request=${revision ? revision.pullRequest : ""}`,
+    `revise_stage=${revision ? revision.item.stage : ""}`,
+    `revise_subject=${revision ? revision.item.code : ""}`,
+    "",
+  ].join("\n");
   if (output) appendFileSync(output, lines);
   else console.log(lines);
   await summary(
@@ -80,6 +92,7 @@ async function main(): Promise<void> {
         : `Repository dispatches, sent if the actor is one of ${actors.map((a) => `\`${a}\``).join(", ")}: ${dispatches
             .map((d) => `\`${d.event_type}\` ${JSON.stringify(d.client_payload)}`)
             .join("; ")}.`,
+      revision ? `A Revision of #${revision.pullRequest} (\`${event.pullRequest?.headRef}\`) is started.` : "No Revision.",
       "",
     ].join("\n"),
   );

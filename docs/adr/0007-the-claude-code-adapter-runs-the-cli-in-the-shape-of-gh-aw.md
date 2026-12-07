@@ -58,6 +58,10 @@ The walking skeleton ("Gate loop walking skeleton") ran this loop end to end.
     publish job applies it to a fresh checkout at the same commit, runs the path check and then
     publishes, as `gh-aw` runs `safe-outputs` in a job of their own. A process the agent left
     running, or a git hook or configuration it wrote under `.git/`, cannot reach the token.
+  - Amended on 2026-12-07 (ticket 51): a Revision also mints the App token before its agent
+    runs, in a `read` job on a runner of its own that runs no agent. It reads the reviews, the
+    comments and the teams of their authors, and at `revision_limit` answers a review with a
+    comment. The agent's runner still never holds a token.
 - Amended on 2026-12-07: Skills reach the agent as files of its read-only view, named in its
   prompt, and `--disable-slash-commands` empties the CLI's own list of Skills. A Skill the CLI
   would find elsewhere (a working tree, a user folder, a built-in plugin) is neither listed nor

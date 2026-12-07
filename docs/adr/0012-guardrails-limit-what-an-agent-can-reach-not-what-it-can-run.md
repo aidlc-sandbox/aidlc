@@ -6,7 +6,8 @@ leave it, and Claude Code's deny rules match command text, not behaviour. So the
 security boundary is what an agent can reach:
 
 1. no secret in the agent's process: the subscription token is scrubbed from its shell and
-   the App token is minted only after it ends (ADR-0007);
+   the App token is minted only on runners where no agent runs, after it ends or, to read a
+   Revision's reviews, before it starts (ADR-0007, amended on 2026-12-07);
 2. its inputs, the reference material and the product are read-only folders outside the
    working tree (ADR-0009, ADR-0011);
 3. the runtime adapter checks the paths the agent changed before anything is published;

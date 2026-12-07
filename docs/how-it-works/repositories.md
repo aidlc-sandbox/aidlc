@@ -144,9 +144,18 @@ the `agent` environment. It admits the operator, the Proxy reviewers and the age
 because the App's own events (a pull request opened, a Revision pushed, a stopped Work item)
 are the ones the `review` workflow must hear about.
 
-The receivers, the evaluation of the Run and Revisions are built after start-run. Until they
-are, the reusable workflow sends dispatches that nothing receives, and start-run ends with the
-Plan pull request open.
+The receivers and the evaluation of the Run are built after start-run. Until they are, the
+reusable workflow sends dispatches that nothing receives, and start-run ends with the Plan pull
+request open.
+
+### Revisions
+
+The reusable workflow `aidlc` also starts a Revision, in its own `revise` job rather than
+through a dispatch: a "Request changes" review on a pull request whose branch is a Work item
+branch calls the Claude Code adapter in the Run repository's context, with its `agent`
+environment ([What happens at a Gate](gate.md#a-revision)). A review event runs on the pull
+request's merge ref, which is why that environment admits merge refs
+([baseline](reference.md#baseline-per-kind-of-repository)).
 
 ## Portability
 

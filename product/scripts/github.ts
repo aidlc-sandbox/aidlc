@@ -1,7 +1,8 @@
 // Executor helper: the GitHub REST API with a token, on github.com or the server that runs the
 // workflow (GITHUB_API_URL). Never logs the token.
 
-export type Response = { status: number; body: unknown };
+/** `date` is GitHub's clock at the answer, from its `Date` header. */
+export type Response = { status: number; body: unknown; date: string | null };
 
 export async function github(token: string, method: string, path: string, body?: unknown): Promise<Response> {
   const base = process.env["GITHUB_API_URL"] ?? "https://api.github.com";
@@ -23,7 +24,7 @@ export async function github(token: string, method: string, path: string, body?:
   } catch {
     // Not JSON: keep the text.
   }
-  return { status: response.status, body: parsed };
+  return { status: response.status, body: parsed, date: response.headers.get("date") };
 }
 
 /** Calls the API and throws, naming the call, unless the status is one of `expected`. */
