@@ -341,14 +341,14 @@ test("Code for a changed Contract waits for the Target's queue to be free", () =
   assert.deepEqual(branches(nextWork(run)), ["asset-api:aidlc/code/asset-api/asset-api-1"]);
 });
 
-test("Code for a changed Contract takes the next number, and has started while an earlier branch of it is not merged", () => {
+test("Code for a changed Contract takes the next number: a closed one ended, and a new claim takes a new branch", () => {
   const run = storied();
   run.delivery.main.contracts = { "asset-api": "v3" };
   run.targets["asset-api"]!.main = { contracts: { "asset-api": "v2" } };
   publish(run.targets["asset-api"], merged(5, "aidlc/code/asset-api/asset-api-1"));
   claim(run.targets["asset-web"], "aidlc/code/asset-web/asset-api-1");
   publish(run.targets["asset-web"], pr(5, "aidlc/code/asset-web/asset-api-1", { state: "closed" }));
-  assert.deepEqual(branches(nextWork(run)), ["asset-api:aidlc/code/asset-api/asset-api-2"]);
+  assert.deepEqual(branches(nextWork(run)), ["asset-api:aidlc/code/asset-api/asset-api-2", "asset-web:aidlc/code/asset-web/asset-api-2"]);
 });
 
 /** An Amendment of the Artifact, claimed and not yet published. */
@@ -416,4 +416,24 @@ test("removing an epic from the Run scope closes nothing already open; it only k
   assert.deepEqual(work.start, []);
   assert.deepEqual(work.stopped, []);
   assert.equal(work.runOver, false, "its pull request is still open");
+});
+
+test("a branch claimed again after its pull request was closed is open: the queue waits, the Run goes on, a failed proposal shows as stopped", () => {
+  const run = delivered();
+  run.delivery.main.contracts = { "asset-api": "v2" };
+  run.targets["asset-api"]!.main = { contracts: { "asset-api": "v2" } };
+  run.targets["asset-web"]!.pullRequests = run.targets["asset-web"]!.pullRequests.filter((p) => p.number !== 3);
+  claim(run.targets["asset-web"], "aidlc/code/DEP-E02-S01");
+  publish(run.targets["asset-web"], pr(3, "aidlc/code/DEP-E02-S01", { state: "closed" }));
+  const work = nextWork(run);
+  assert.deepEqual(work.start, []);
+  assert.deepEqual(work.stopped, [{ repository: "asset-web", branch: "aidlc/code/DEP-E02-S01", pullRequest: null, cause: "claimed-without-pull-request" }]);
+  assert.equal(work.runOver, false);
+});
+
+test("an Amendment of the Plan holds back Design and Code too", () => {
+  const designable = architected(["DEP-E01"]);
+  designable.delivery.main.stories = [story("DEP-E01-S01", ["asset-web"])];
+  assert.deepEqual(branches(nextWork(amending(designable, "planning", "DEP-PLAN"))), []);
+  assert.deepEqual(branches(nextWork(amending(storied(), "planning", "DEP-PLAN"))), []);
 });

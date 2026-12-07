@@ -8,16 +8,20 @@
 // - A Work item has started when its branch exists or its Artifact is on `main`: the manifest
 //   for Architecture, a story of the epic for Stories, the design proposal for Design. Code of a
 //   story is on `main` when a pull request from its branch was merged, since a merged branch may
-//   be deleted. Closing a pull request without deleting its branch leaves the Work item started.
-// - A Work item branch is open while its pull request is open, or while it is claimed and has no
-//   pull request. A Target's queue is busy while any `aidlc/code/*` branch is open there.
+//   be deleted.
+// - A Work item branch is open while its pull request is open, or while the branch exists and the
+//   Work item has not ended. A merged pull request ends it. A closed one ends only an Amendment
+//   or a Code Work item for a changed Contract, whose next claim takes the next number. Any other
+//   branch that exists with no open pull request is a claim: made again after "close, delete the
+//   branch and dispatch", or kept after a close. It is open, and stopped until a person acts.
+//   A Target's queue is busy while any `aidlc/code/*` branch is open there.
 // - An Amendment is open the same way; the Artifacts under it are `<stage>/<id>` from its branch.
 //   What depends on what:
 //   - Architecture on every planning Artifact;
 //   - Stories on their epic, the Plan and every architecture Artifact;
-//   - Design on its epic, its stories and every architecture Artifact;
-//   - Code of a story on the story, its epic, the decisions it cites, the Contracts its Target
-//     holds and, for an app, the epic's Design;
+//   - Design on its epic, the Plan, its stories and every architecture Artifact;
+//   - Code of a story on the story, its epic, the Plan, the decisions it cites, the Contracts its
+//     Target holds and, for an app, the epic's Design;
 //   - Code for a changed Contract on that Contract;
 //   - a Revision after an Amendment on every Artifact its pull request reports a Gap on.
 //   An Amendment depends on nothing but its own Artifact.
@@ -25,10 +29,16 @@
 //   Amendment was merged or closed. Gaps and the pull requests an Amendment answers come parsed
 //   from the bodies, by the executor (ticket 65 defines their format).
 // - A Revision started by a merged Amendment claims nothing. Its job checks again that the pull
-//   request's last commit is still older than the merge, since evaluations can find it twice.
+//   request's last commit is still older than the merge, since evaluations can find it twice,
+//   and always commits. A stopped pull request gets none: a failed Revision would otherwise start
+//   again at every evaluation.
+// - The Run scope holds back Design and Code of an epic left out, as it does Stories.
+// - The "Work item stopped" comment is recognised by `WORK_ITEM_STOPPED_MARKER`, which the
+//   comment's writer (ticket 64) must include.
 // - "Nothing is open" counts every open pull request and claim on an `aidlc/` branch, so a pull
 //   request of the Run scope keeps the Run going.
 
+import { parseIdentifier } from "./identifiers.ts";
 import { revisionsMade } from "./revision.ts";
 
 /** Marks the agent App's "Work item stopped" comment, posted after a failed or cancelled job. */
@@ -114,8 +124,8 @@ export type Start = { item: NextWorkItem; repository: string; branch: string };
 
 /**
  * A Work item whose Agent will not run again until a person acts outside the review, read from
- * state: its proposal failed (a claim with no pull request), its last Revision failed (a "Work
- * item stopped" comment newer than the last review), or it had `revision_limit` Revisions.
+ * state: its first job failed (a claim with no open pull request), its last Revision failed (a
+ * "Work item stopped" comment newer than the last review), or it had `revision_limit` Revisions.
  */
 export type Stopped = {
   repository: string;
@@ -152,10 +162,26 @@ export function branchOf(item: NextWorkItem): string {
   }
 }
 
-/** A Work item branch is open while its pull request is, or while it is claimed and has none. */
+/**
+ * Branches whose name carries a number: a closed pull request ends their Work item, and the next
+ * claim takes the next number.
+ */
+const NUMBERED_BRANCH = /^aidlc\/(amend|code\/[^/]+)\//;
+
+/**
+ * A Work item branch is open while its pull request is open, or while the branch exists and its
+ * Work item has not ended. A closed pull request ends only a numbered Work item: another branch
+ * of fixed name that exists is a claim, whether made again after the close or kept since.
+ */
 function isOpen(repository: RepositorySnapshot, branch: string): boolean {
   const pulls = repository.pullRequests.filter((p) => p.headRef === branch);
-  return pulls.some((p) => p.state === "open") || (pulls.length === 0 && repository.branches.includes(branch));
+  if (pulls.some((p) => p.state === "open")) return true;
+  if (!repository.branches.includes(branch) || pulls.some((p) => p.mergedAt !== null)) return false;
+  return !(NUMBERED_BRANCH.test(branch) && pulls.length > 0);
+}
+
+function sameRef(a: PullRequestRef, b: PullRequestRef): boolean {
+  return a.repository === b.repository && a.number === b.number;
 }
 
 function isMerged(repository: RepositorySnapshot, branch: string): boolean {
@@ -176,11 +202,9 @@ function headsOf(repository: RepositorySnapshot): string[] {
 }
 
 function stoppedIn(name: string, repository: RepositorySnapshot, snapshot: NextWorkSnapshot): Stopped[] {
-  return repository.branches.filter((b) => WORK_ITEM_BRANCH.test(b)).flatMap((branch): Stopped[] => {
-    const pulls = repository.pullRequests.filter((p) => p.headRef === branch);
-    if (pulls.length === 0) return [{ repository: name, branch, pullRequest: null, cause: "claimed-without-pull-request" }];
-    const pull = pulls.find((p) => p.state === "open");
-    if (!pull) return [];
+  return repository.branches.filter((b) => WORK_ITEM_BRANCH.test(b) && isOpen(repository, b)).flatMap((branch): Stopped[] => {
+    const pull = repository.pullRequests.find((p) => p.headRef === branch && p.state === "open");
+    if (!pull) return [{ repository: name, branch, pullRequest: null, cause: "claimed-without-pull-request" }];
     if (revisionsMade(pull, snapshot.appLogin) >= snapshot.revisionLimit) return [{ repository: name, branch, pullRequest: pull.number, cause: "revision-limit" }];
     const lastReview = Math.max(-Infinity, ...pull.reviews.map((r) => Date.parse(r.submittedAt)));
     const failed = pull.comments.some((c) => c.login === snapshot.appLogin && c.body.includes(WORK_ITEM_STOPPED_MARKER) && Date.parse(c.createdAt) > lastReview);
@@ -193,9 +217,10 @@ function storyNumber(id: string): number {
   return Number(id.match(/-S(\d+)$/)?.[1] ?? Number.NaN);
 }
 
-/** The epic a story or Task identifier belongs to: `DEP-E01-S03` gives `DEP-E01`. */
-function epicOf(id: string): string {
-  return id.match(/^[A-Z][A-Z0-9]*-E\d+/)?.[0] ?? id;
+/** The epic of a story: `DEP-E01-S03` gives `DEP-E01`; null for anything else. */
+function epicOf(id: string): string | null {
+  const identifier = parseIdentifier(id);
+  return identifier?.kind === "story" ? identifier.epic : null;
 }
 
 export function nextWork(snapshot: NextWorkSnapshot): NextWork {
@@ -241,7 +266,7 @@ export function nextWork(snapshot: NextWorkSnapshot): NextWork {
   for (const epic of scope) {
     const item: NextWorkItem = { kind: "design", epic };
     const namesAnApp = storiesOf(epic).some((s) => s.tasks.some((t) => manifest.find((m) => m.id === t.target)?.kind === "app"));
-    const blocked = architectureAmended || underAmendment((a) => a === `planning/${epic}` || a.startsWith(`stories/${epic}-`));
+    const blocked = architectureAmended || underAmendment((a) => a === `planning/${epic}` || a === `planning/${snapshot.code}-PLAN` || a.startsWith(`stories/${epic}-`));
     if (namesAnApp && !main.designs.includes(epic) && !claimed(item) && !blocked) add(item, delivery.name);
   }
 
@@ -254,18 +279,18 @@ export function nextWork(snapshot: NextWorkSnapshot): NextWork {
     const changed = contracts.find((c) => main.contracts[c] !== undefined && main.contracts[c] !== repository.main.contracts[c]);
     if (changed !== undefined) {
       const earlier = numbered(repository, `aidlc/code/${target.id}/${changed}-`);
-      const started = earlier.some((e) => repository.branches.includes(e.branch) && !isMerged(repository, e.branch));
-      if (!started && !underAmendment((a) => a === `architecture/${changed}`)) {
+      if (!underAmendment((a) => a === `architecture/${changed}`)) {
         add({ kind: "contract-code", target: target.id, contract: changed, n: Math.max(0, ...earlier.map((e) => e.n)) + 1 }, target.repository);
       }
       continue;
     }
     const story = nextStory(target, repository);
     if (!story) continue;
-    const epic = epicOf(story.id);
+    const epic = epicOf(story.id)!;
     const depends = [
       `stories/${story.id}`,
       `planning/${epic}`,
+      `planning/${snapshot.code}-PLAN`,
       ...story.decisions.map((d) => `architecture/${d}`),
       ...contracts.map((c) => `architecture/${c}`),
       ...(target.kind === "app" ? [`design/${epic}`] : []),
@@ -289,7 +314,7 @@ export function nextWork(snapshot: NextWorkSnapshot): NextWork {
     if (amended.includes(key)) continue;
     const earlier = numbered(delivery, `aidlc/amend/${key}-`);
     const answered = delivery.pullRequests.filter((p) => earlier.some((a) => a.branch === p.headRef)).flatMap((p) => p.answers);
-    const gaps = from.filter((ref) => !answered.some((a) => a.repository === ref.repository && a.number === ref.number));
+    const gaps = from.filter((ref) => !answered.some((a) => sameRef(a, ref)));
     if (gaps.length > 0) add({ kind: "amendment", stage: gap.stage, artifact: gap.artifact, n: Math.max(0, ...earlier.map((a) => a.n)) + 1, gaps }, delivery.name);
   }
 
@@ -303,7 +328,7 @@ export function nextWork(snapshot: NextWorkSnapshot): NextWork {
       if (stopped.some((s) => s.repository === name && s.pullRequest === pull.number)) continue;
       if (underAmendment((a) => pull.gaps.some((g) => a === `${g.stage}/${g.artifact}`))) continue;
       const amendments = mergedAmendments
-        .filter((a) => a.answers.some((r) => r.repository === name && r.number === pull.number) && Date.parse(pull.lastCommitAt) < Date.parse(a.mergedAt!))
+        .filter((a) => a.answers.some((r) => sameRef(r, { repository: name, number: pull.number })) && Date.parse(pull.lastCommitAt) < Date.parse(a.mergedAt!))
         .map((a) => a.number);
       if (amendments.length > 0) add({ kind: "revision", pullRequest: { repository: name, number: pull.number }, branch: pull.headRef, amendments }, name);
     }
