@@ -1,0 +1,18 @@
+# The required checks of a Delivery repository, written by start-run from the product's
+# delivery skeleton. A stub with no logic: the checks themselves run in the home repository's
+# reusable workflow at main, so a fixed check reaches every Run at its next pull request.
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  checks:
+    uses: __HOME_REPOSITORY__/.github/workflows/delivery-checks.yml@main
+    secrets: inherit
+    permissions:
+      contents: read

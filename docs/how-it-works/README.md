@@ -10,16 +10,17 @@ value.
 ## Reading order
 
 1. [Overview](overview.md): a Run, the five Stages, Artifacts, Roles and Gates.
-2. [Who approves what in a new repository](ownership.md): CODEOWNERS and rulesets derived
+2. [The repositories of a Run](repositories.md): the four kinds of repository, starting a Run,
+   stubs and their repository dispatches.
+3. [Who approves what in a new repository](ownership.md): CODEOWNERS and rulesets derived
    from the Approval matrix.
-3. [The functional specification and its index](specification.md): the format contract, the
+4. [The functional specification and its index](specification.md): the format contract, the
    Specification index and its freshness check.
-4. [Testing](testing.md): how the Product itself is tested.
-5. [Reference](reference.md): every configured value (the Approval matrix, the baseline, the
+5. [Testing](testing.md): how the Product itself is tested.
+6. [Reference](reference.md): every configured value (the Approval matrix, the baseline, the
    Agent definition fields and both environments), generated from the Product configuration.
 
-More pages are added as each mechanism is built: the repositories, starting a Run and "next
-work", what happens at a Gate, Amendments, Jira, Agents and Runtimes, guardrails and audit,
+More pages are added as each mechanism is built: the Run and "next work", what happens at a Gate, Amendments, Jira, Agents and Runtimes, guardrails and audit,
 and measuring.
 
 ## Portability
