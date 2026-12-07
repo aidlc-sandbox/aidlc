@@ -349,3 +349,14 @@ test("the Revision's record names each review with its line comments, and each a
     { input: "1 comment outside a review", login: "pm-holder" },
   ]);
 });
+
+test("a reviewer who requested changes twice is named once in the reply's heading", () => {
+  const p = revise(
+    snapshot({
+      reviews: [review(11, OPERATOR, "CHANGES_REQUESTED", "Q1: keep it.", "2026-12-07T11:00:00Z"), review(12, OPERATOR, "CHANGES_REQUESTED", "Q2: the alternative.", "2026-12-07T11:00:06Z")],
+    }),
+  );
+  const text = revisionReply({ number: 1, limit: 5, reviews: p.reviews, reply: readAgentReply(""), owners: context.owners, commit: "beef000", productSha: "0123456", record: "", links: (t) => t });
+  assert.match(text, /^### Revision 1 of 5 · for the reviews of @fabio-vitali as Product Manager and Functional Expert\n/);
+  assert.equal(text.match(/^#### /gm)?.length, 2);
+});

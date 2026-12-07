@@ -296,8 +296,10 @@ export function revisionReply(input: {
   /** Resolves the Agent's `blob:` and `diff:` links. */
   links: (text: string) => string;
 }): string {
-  const whose = input.reviews.filter((r) => r.state === "CHANGES_REQUESTED").map((r) => reviewerName(r.login, r.roles));
-  const lines = [`### Revision ${input.number} of ${input.limit} · for the review${whose.length === 1 ? "" : "s"} of ${listOf(whose)}`];
+  const requests = input.reviews.filter((r) => r.state === "CHANGES_REQUESTED");
+  // A reviewer who requested changes twice is named once.
+  const whose = [...new Set(requests.map((r) => reviewerName(r.login, r.roles)))];
+  const lines = [`### Revision ${input.number} of ${input.limit} · for the review${requests.length === 1 ? "" : "s"} of ${listOf(whose)}`];
   for (const review of input.reviews) {
     lines.push("", `#### ${reviewerName(review.login, review.roles)} · [${STATE_NAMES[review.state]}](${review.url})`, "");
     lines.push(input.reply.byReview[review.ref] ? input.links(input.reply.byReview[review.ref]!) : "_The Agent wrote no table for this review: read the commit._");
