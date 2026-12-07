@@ -9,6 +9,7 @@ import { checkDerivedOwnership, GOLDEN_DIRECTORY } from "./derived-ownership.ts"
 import { checkDocumentsForPeople } from "./documents-for-people.ts";
 import { checkReferencePage, REFERENCE_PAGE } from "./reference-page.ts";
 import { checkSkillStructure } from "./skill-structure.ts";
+import { checkSpecificationIndex, SPECIFICATION_FIXTURE, SPECIFICATION_GOLDEN } from "./specification-index.ts";
 import { checkWorkflowInvariants } from "./workflow-invariants.ts";
 
 const root = process.argv[2] ?? ".";
@@ -17,6 +18,7 @@ const files = [
   ...readTree(root, ".github"),
   ...readTree(root, "docs/how-it-works").filter((f) => f.path === REFERENCE_PAGE),
   ...readTree(root, GOLDEN_DIRECTORY),
+  ...readTree(root, "checks").filter((f) => f.path === SPECIFICATION_FIXTURE || f.path === SPECIFICATION_GOLDEN),
 ];
 
 const checks: Array<[string, (f: typeof files) => Finding[]]> = [
@@ -26,6 +28,7 @@ const checks: Array<[string, (f: typeof files) => Finding[]]> = [
   ["configuration schemas", checkConfiguration],
   ["reference page", checkReferencePage],
   ["derived ownership", checkDerivedOwnership],
+  ["Specification index", checkSpecificationIndex],
 ];
 
 let failed = false;
