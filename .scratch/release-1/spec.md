@@ -774,7 +774,9 @@ three documents for people.
   - `--permission-mode dontAsk`, `--model`, `--effort`, `--max-turns`.
   - `--tools` from `tools`: `read` to Read, `search` to Glob and Grep, `edit` to Edit and
     Write, `execute` to Bash.
-  - `--allowedTools "Bash(<prefix> *)"` per command prefix.
+  - `--allowedTools "Bash(<prefix> *)"` per command prefix, plus every other tool of `tools`,
+    because `dontAsk` denies Edit and Write unless a rule names them (ADR-0012, amended on
+    2026-12-07).
   - The fixed `--disallowedTools "mcp__*" WebFetch WebSearch Task`.
   - `--strict-mcp-config` with no servers.
   - `--append-system-prompt-file` with the Product instruction file, and `--add-dir` on the

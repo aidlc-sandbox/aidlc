@@ -16,11 +16,13 @@ value.
    from the Approval matrix.
 4. [The functional specification and its index](specification.md): the format contract, the
    Specification index and its freshness check.
-5. [Testing](testing.md): how the Product itself is tested.
-6. [Reference](reference.md): every configured value (the Approval matrix, the baseline, the
+5. [Guardrails and audit](guardrails-and-audit.md): what an Agent can reach, the path check
+   and the Agent record.
+6. [Testing](testing.md): how the Product itself is tested.
+7. [Reference](reference.md): every configured value (the Approval matrix, the baseline, the
    Agent definition fields and both environments), generated from the Product configuration.
 
-More pages are added as each mechanism is built: the Run and "next work", what happens at a Gate, Amendments, Jira, Agents and Runtimes, guardrails and audit,
+More pages are added as each mechanism is built: the Run and "next work", what happens at a Gate, Amendments, Jira, Agents and Runtimes,
 and measuring.
 
 ## Portability

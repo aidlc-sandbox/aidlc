@@ -32,6 +32,8 @@ They are not a sandbox.
 - **Translating the definition.** The adapter runs every agent in `dontAsk` mode:
   - `tools` become `--tools`;
   - `commands` become `Bash(<prefix> *)` allow rules;
+  - every other tool of `tools` is an allow rule too, because `dontAsk` denies Edit and Write
+    unless a rule names them; Bash is never allowed whole (amended on 2026-12-07);
   - a product-wide denial that no definition can lift removes MCP, subagents, web fetch and
     web search.
 - **What an agent may write.** Each agent definition gains `writes`: path globs with
