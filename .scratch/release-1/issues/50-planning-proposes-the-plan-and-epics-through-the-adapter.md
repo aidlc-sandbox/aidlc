@@ -16,3 +16,12 @@
 - [ ] Canary run: a planted `CLAUDE.md` and `.claude/skills/canary/` do not appear in the transcript; only the definition's Skills are visible
 - [ ] The "start-run running Planning against a repository it has just created" unverified item is settled and recorded here
 - [ ] Product documentation: the "agents and runtimes" page started, and the Gate loop sequence (diagram 2)
+
+## Comments
+
+**2026-12-07, from ticket 47.** Start-run works (PR #17). Dispatch it with
+`gh workflow run start-run.yml -f context=depreciation -f code=DEP -f specification=functional-specs/depreciation.md`.
+`aidlc-sandbox/depreciation` was deleted after its verification, so the first run of this
+ticket creates it again. The Planning job goes after `create` in `.github/workflows/start-run.yml`;
+the repository's name is the output `name` of `create`'s step `plan` (expose it as a job output). The App's own pushes wake the stubs, but
+their `dispatch` job skips them.
