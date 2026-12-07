@@ -153,12 +153,6 @@ export function deriveRuleset(ownership: Ownership, baseline: BaselineRuleset, e
   };
 }
 
-/** The Roles of a kind's matrix: each gets team access on the repository, so that its team counts as code owner. */
-export function ownerRoles(ownership: Ownership): string[] {
-  const owners = [ownership.default_owner, ...ownership.rules.flatMap((rule) => rule.owners)];
-  return [...new Set(owners.filter((owner) => owner !== OPERATOR))];
-}
-
 /**
  * The API body: each `required_reviewers` team slug replaced by the team's id, which the executor
  * reads from GitHub (`GET /orgs/{org}/teams/{slug}`). Throws when an id is missing.

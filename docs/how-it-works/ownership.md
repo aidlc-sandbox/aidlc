@@ -28,7 +28,8 @@ flowchart LR
 - **One `required_reviewers` entry per Role** of the rows that ask for it. A CODEOWNERS line
   with several teams is satisfied by one of them; the entry makes each Role approve. GitHub
   refuses the same team twice in one ruleset, so a Role that owns several such rows gets one
-  entry with all their paths.
+  entry with all their paths. A row with a single owner Role, such as the repository manifest,
+  keeps its own CODEOWNERS line, and its paths sit in that Role's entry.
 
 The ruleset names teams by slug. The executor reads each team's id from GitHub and puts it in
 place of the slug just before it creates the ruleset. A Role that has no team in the

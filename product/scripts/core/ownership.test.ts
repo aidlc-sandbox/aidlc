@@ -6,7 +6,6 @@ import {
   codeownersPattern,
   deriveCodeowners,
   deriveRuleset,
-  ownerRoles,
   ownershipInputs,
   withTeamIds,
   type Ownership,
@@ -196,12 +195,6 @@ test("the API body carries team ids in place of slugs", () => {
   const reviewers = pullRequest(body).required_reviewers as unknown;
   assert.deepEqual(reviewers, [{ file_patterns: ["docs/repositories.yaml"], minimum_approvals: 1, reviewer: { id: 42, type: "Team" } }]);
   assert.throws(() => withTeamIds(deriveRuleset(rows, baseline, env), {}), /no id for the team ops/);
-});
-
-test("every Role of a kind's matrix gets team access; the operator is a login, not a team", () => {
-  const inputs = ownershipInputs(product, environment, "delivery");
-  assert.deepEqual(ownerRoles(inputs.ownership), ["product-manager", "functional-expert", "architect", "security", "devops", "ui-ux"]);
-  assert.deepEqual(ownerRoles(ownershipInputs(product, environment, "service").ownership), ["tech-lead"]);
 });
 
 // Globs to CODEOWNERS patterns.
