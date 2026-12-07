@@ -1,0 +1,17 @@
+name: stage
+on: workflow_dispatch
+jobs:
+  route:
+    if: github.actor == 'operator' && github.triggering_actor == 'operator'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo route
+  agent:
+    needs: route
+    if: always()
+    runs-on: ubuntu-latest
+    environment: agent
+    permissions:
+      contents: read
+    steps:
+      - run: echo agent

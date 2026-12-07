@@ -1,0 +1,65 @@
+# Testing
+
+The Product is tested only where it can be tested without GitHub, Jira or a model
+([ADR-0017](../adr/0017-the-product-is-tested-at-its-deterministic-core.md)). Runs call the
+Product at `main`, so a broken `main` breaks a Run in progress; the required workflow `test`
+keeps it green.
+
+## Pure cores and thin executors
+
+Every script of the Product is TypeScript, run by Node.js with type stripping, so there is no
+build step. Only erasable syntax is allowed: no `enum`, `namespace` or parameter properties,
+and imports name their `.ts` file. Each script is split in two:
+
+- a **pure core** that turns a snapshot of what GitHub and Jira returned into a list of
+  intended actions;
+- a **thin executor** that reads the snapshot and applies the actions.
+
+Tests call the core only, with `node:test` and hand-written fixtures shaped like the answers
+the prototypes saw, one case per rule named in a ticket or an ADR. Executors and workflows are
+never tested on their own: the Run of the Vertical slice in the sandbox is their only test.
+
+The static checks of the home repository follow the same split. Their cores live in `checks/`
+and read a snapshot of files; `checks/run.ts` reads the working tree and runs them.
+
+## The workflow `test`
+
+`.github/workflows/test.yml` runs on every pull request and every push to `main`, with no
+secret and no environment. The ruleset of `main` requires it.
+
+| Step | What it catches |
+| --- | --- |
+| `tsc --noEmit` | A wrong field in a snapshot or an action, in scripts, tests and fixtures |
+| Unit tests | A core that decides wrongly for a rule |
+| `actionlint` | A malformed home workflow |
+| Workflow invariants | An Agent job outside the `agent` environment, without the login guard or with more than read permissions; `pull_request_target`; an action or another repository's reusable workflow not pinned by SHA, also inside local composite actions; a skeleton stub that does not pass `secrets: inherit` |
+| Skill structure | A Skill without numbered steps, a linked template or a self-check |
+| Documents for people | A file under `product/` that links to or names the Product documentation, the Adoption guide or the Roadmap |
+
+```mermaid
+flowchart LR
+  pr[Pull request or push to main] --> test[Workflow test]
+  test --> tsc[tsc --noEmit]
+  test --> unit[node:test on the cores]
+  test --> lint[actionlint]
+  test --> checks[checks/run.ts]
+  checks --> inv[Workflow invariants]
+  checks --> skills[Skill structure]
+  checks --> docs[Documents for people]
+```
+
+Run the same locally with `npm ci`, then `npm run typecheck`, `npm test` and `npm run check`.
+
+## What is not tested here
+
+- **Agents** are checked only by the planted cases read in the run report. When a Skill
+  changes, its Stage is run again by hand on the slice.
+- **Changes to `product/` and `.github/`** go through a pull request. The admin bypass of the
+  ruleset stays for `.scratch/` and `docs/`; for the developer, green before merge on the
+  Product is a discipline, since the bypass also passes the check.
+
+## Portability
+
+Nothing here depends on the sandbox. On GitHub Enterprise Cloud the workflow `test` runs the
+same, and the ruleset bypass goes to a named release role, so the required check binds every
+change to `product/`.

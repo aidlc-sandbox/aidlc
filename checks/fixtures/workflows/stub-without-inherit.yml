@@ -1,0 +1,5 @@
+name: aidlc
+on: push
+jobs:
+  call:
+    uses: aidlc-sandbox/aidlc/.github/workflows/next-work.yml@main

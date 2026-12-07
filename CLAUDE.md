@@ -13,3 +13,11 @@ The five default triage roles (`needs-triage`, `needs-info`, `ready-for-agent`, 
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+## Product documentation
+
+A pull request that changes `product/` or `.github/` updates, in the same pull request, the affected pages of the Product documentation (`docs/how-it-works/`) and of the Adoption guide (`docs/adoption/`, once it exists). Pages never repeat a configured value: they link the generated reference page, the ADRs and `GLOSSARY.md`, and every page ends with a Portability section.
+
+## Building the Product
+
+TypeScript on Node.js 24 with type stripping, erasable syntax only (no `enum`, `namespace` or parameter properties; imports end in `.ts`). Every script is a pure core over a snapshot plus a thin executor; tests call the core only (ADR-0017). Before a pull request: `npm run typecheck`, `npm test`, `npm run check`.

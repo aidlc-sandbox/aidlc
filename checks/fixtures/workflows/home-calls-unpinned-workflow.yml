@@ -1,0 +1,6 @@
+name: home
+on: push
+jobs:
+  call:
+    uses: someone/else/.github/workflows/y.yml@v1
+    secrets: inherit

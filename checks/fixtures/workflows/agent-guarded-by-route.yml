@@ -1,0 +1,26 @@
+# An Agent job behind a route job that carries the login guard.
+name: stage
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  route:
+    if: github.actor == 'operator' && github.triggering_actor == 'operator'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - run: echo route
+  agent:
+    needs: route
+    runs-on: ubuntu-latest
+    environment: agent
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/local
+      - run: claude -p "$(cat prompt.md)"

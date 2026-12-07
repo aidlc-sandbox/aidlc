@@ -1,0 +1,23 @@
+# How Northwind AI-SDLC works
+
+This is the Product documentation: how the Product works as built, written for the people who
+build it and the people who run it. No Agent reads it. The sources stay elsewhere: the
+[Product configuration](../../product/) says what runs and who approves what, the
+[architecture decisions](../adr/) say why, and the [glossary](../../GLOSSARY.md) defines every
+term. These pages explain the mechanism and link those sources; they never repeat a configured
+value.
+
+## Reading order
+
+1. [Overview](overview.md): a Run, the five Stages, Artifacts, Roles and Gates.
+2. [Testing](testing.md): how the Product itself is tested.
+
+More pages are added as each mechanism is built: the repositories, starting a Run and "next
+work", what happens at a Gate, Amendments, Jira, Agents and Runtimes, guardrails and audit,
+measuring, and a reference page generated from the Product configuration.
+
+## Portability
+
+The pages move with the home repository and render the same on GitHub Enterprise Cloud. Pages
+that describe the sandbox as running are rewritten in the same pull request that changes the
+Product for the corporate environment.
