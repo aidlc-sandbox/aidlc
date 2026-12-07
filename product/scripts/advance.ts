@@ -15,17 +15,18 @@
 //     names of the repositories to claim in (empty for none), for the token that claims.
 //   claim <file>
 //     With the agent App's token that may write to those repositories (GH_TOKEN, unset when there
-//     is nothing to claim), creates each claim's branch. Prints the `agent` job's `matrix` and
+//     is nothing to claim), creates each claim's branch; one that fails is left to the next
+//     evaluation. Prints the `agent` job's `matrix` and
 //     `run_over`, and writes the summary (TRIGGER names what woke the evaluation).
 
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { readEnvironments, readProduct } from "./configuration.ts";
-import { claimsOf, evaluationSummary, matrixOf, type Claim, type ClaimOutcome } from "./core/advance.ts";
+import { claimOutcome, claimRepositories, claimsOf, evaluationSummary, isWorkItemPullRequest, matrixOf, type Claim, type ClaimOutcome } from "./core/advance.ts";
 import { nextWork, type NextWork, type NextWorkSnapshot, type PullRequest, type RepositorySnapshot } from "./core/next-work.ts";
 import { admittedActors } from "./core/revision.ts";
 import { deliveryMain, filesToRead, targetMain, type MainFiles } from "./core/run-snapshot.ts";
 import { environmentForOrganization } from "./core/stub-dispatches.ts";
-import { call, github, summary } from "./github.ts";
+import { call, github, paged, summary } from "./github.ts";
 
 function required(name: string): string {
   const value = process.env[name];
@@ -45,21 +46,17 @@ function plan(): void {
   output({ actors: JSON.stringify(admittedActors(environment.github.operator, {}, process.env["GITHUB_EVENT_NAME"] ?? "")) });
 }
 
-async function paged<T>(token: string, path: string): Promise<T[]> {
-  const items: T[] = [];
-  for (let page = 1; ; page++) {
-    const batch = (await call(token, "GET", `${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`)) as T[];
-    items.push(...batch);
-    if (batch.length < 100) return items;
-  }
-}
-
 type User = { login: string } | null;
 
-/** `main` of a repository: its commit, its files with their blob SHAs, and the texts `filesToRead` names. */
-async function readMain(token: string, repository: string): Promise<{ sha: string; files: MainFiles }> {
-  const ref = (await call(token, "GET", `/repos/${repository}/git/ref/heads/main`)) as { object: { sha: string } };
-  const sha = ref.object.sha;
+/**
+ * `main` of a repository: its commit, its files with their blob SHAs, and the texts `filesToRead`
+ * names; null while the repository has no `main` yet, as just after provisioning created it.
+ */
+async function readMain(token: string, repository: string): Promise<{ sha: string; files: MainFiles } | null> {
+  const ref = await github(token, "GET", `/repos/${repository}/git/ref/heads/main`);
+  if (ref.status === 404 || ref.status === 409) return null;
+  if (ref.status !== 200) throw new Error(`GET the main branch of ${repository} answered ${ref.status}`);
+  const sha = (ref.body as { object: { sha: string } }).object.sha;
   const tree = (await call(token, "GET", `/repos/${repository}/git/trees/${sha}?recursive=1`)) as { truncated: boolean; tree: Array<{ path: string; type: string; sha: string }> };
   if (tree.truncated) throw new Error(`the tree of main of ${repository} is too large to read in one call`);
   const blobs = tree.tree.filter((entry) => entry.type === "blob").map((entry) => ({ path: entry.path, sha: entry.sha }));
@@ -82,7 +79,7 @@ async function readWork(token: string, repository: string): Promise<RepositorySn
   const refs = (await call(token, "GET", `/repos/${repository}/git/matching-refs/heads/aidlc/`)) as Array<{ ref: string }>;
   const pulls = (
     await paged<{ number: number; state: "open" | "closed"; merged_at: string | null; head: { ref: string; sha: string; repo: { full_name: string } | null } }>(token, `/repos/${repository}/pulls?state=all`)
-  ).filter((p) => p.head.ref.startsWith("aidlc/") && p.head.repo?.full_name === repository);
+  ).filter((p) => isWorkItemPullRequest({ headRef: p.head.ref, headRepository: p.head.repo?.full_name ?? null }, repository));
   const pullRequests = await Promise.all(
     pulls.map(async (p): Promise<PullRequest> => {
       const closed = { number: p.number, headRef: p.head.ref, state: p.state, mergedAt: p.merged_at, lastCommitAt: "", reviews: [], comments: [], gaps: [], answers: [] };
@@ -112,14 +109,14 @@ async function evaluate(file: string): Promise<void> {
   const product = readProduct(".") as { revision_limit: number };
 
   const deliveryRead = await readMain(token, delivery);
+  if (!deliveryRead) throw new Error(`${delivery} has no main branch`);
   const { code, main } = deliveryMain(owner, deliveryRead.files);
   const mainShas: Record<string, string> = { [delivery]: deliveryRead.sha };
   const targets: Record<string, NextWorkSnapshot["targets"][string]> = {};
   for (const target of main.manifest?.targets ?? []) {
-    const exists = await github(token, "GET", `/repos/${target.repository}`);
-    if (exists.status === 404) continue;
-    if (exists.status !== 200) throw new Error(`GET /repos/${target.repository} answered ${exists.status}`);
+    // A repository the agent App cannot see, or one with no main yet, is a Target that does not exist yet.
     const read = await readMain(token, target.repository);
+    if (!read) continue;
     mainShas[target.repository] = read.sha;
     targets[target.id] = { ...(await readWork(token, target.repository)), main: targetMain(read.files.tree, target) };
   }
@@ -135,18 +132,21 @@ async function evaluate(file: string): Promise<void> {
   const claims = claimsOf(work, mainShas);
   const evaluation: Evaluation = { delivery, work, claims };
   writeFileSync(file, `${JSON.stringify(evaluation, null, 2)}\n`);
-  output({ claim_repositories: [...new Set(claims.map((c) => c.repository.split("/")[1]!))].join(",") });
+  output({ claim_repositories: claimRepositories(claims).join(",") });
 }
 
 /** Creates each claim's branch; GitHub creates a ref atomically, so a racing evaluation finds it there. */
 async function claim(file: string): Promise<void> {
   const { delivery, work, claims } = JSON.parse(readFileSync(file, "utf8")) as Evaluation;
   const outcomes: ClaimOutcome[] = [];
+  // A claim that fails leaves its Work item unclaimed for the next evaluation; the others still start.
   for (const c of claims) {
-    const answer = await github(required("GH_TOKEN"), "POST", `/repos/${c.repository}/git/refs`, { ref: `refs/heads/${c.branch}`, sha: c.sha });
-    const exists = answer.status === 422 && /already exists/i.test(JSON.stringify(answer.body));
-    if (answer.status !== 201 && !exists) throw new Error(`creating ${c.branch} in ${c.repository} answered ${answer.status}: ${JSON.stringify(answer.body).slice(0, 300)}`);
-    outcomes.push({ repository: c.repository, branch: c.branch, created: answer.status === 201 });
+    try {
+      const answer = await github(required("GH_TOKEN"), "POST", `/repos/${c.repository}/git/refs`, { ref: `refs/heads/${c.branch}`, sha: c.sha });
+      outcomes.push(claimOutcome(c, answer.status, answer.body));
+    } catch (error) {
+      outcomes.push({ repository: c.repository, branch: c.branch, created: false, failed: error instanceof Error ? error.message : String(error) });
+    }
   }
   const matrix = matrixOf(work, outcomes);
   output({ matrix: JSON.stringify(matrix), run_over: String(work.runOver) });

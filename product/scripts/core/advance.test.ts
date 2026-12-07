@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { claimsOf, evaluates, evaluationSummary, matrixOf } from "./advance.ts";
+import { claimOutcome, claimRepositories, claimsOf, evaluates, evaluationSummary, isWorkItemPullRequest, matrixOf } from "./advance.ts";
 import type { NextWork } from "./next-work.ts";
 
 const DELIVERY = "aidlc-sandbox/depreciation";
@@ -97,4 +97,37 @@ test("an evaluation with nothing to start says so, and says the Run is over only
   assert.doesNotMatch(waiting, /Claimed branches/);
   const over = evaluationSummary({ delivery: DELIVERY, trigger: "dispatch", work: { ...quiet, runOver: true }, outcomes: [], matrix: [] });
   assert.match(over, /\*\*The Run is over:\*\* nothing can start and nothing is open/);
+});
+
+test("only a pull request from a Work item branch of the repository itself is read: a fork can name its branch like one", () => {
+  assert.equal(isWorkItemPullRequest({ headRef: "aidlc/architecture/DEP", headRepository: DELIVERY }, DELIVERY), true);
+  assert.equal(isWorkItemPullRequest({ headRef: "aidlc/architecture/DEP", headRepository: "someone/depreciation" }, DELIVERY), false);
+  assert.equal(isWorkItemPullRequest({ headRef: "aidlc/architecture/DEP", headRepository: null }, DELIVERY), false);
+  assert.equal(isWorkItemPullRequest({ headRef: "fix-readme", headRepository: DELIVERY }, DELIVERY), false);
+});
+
+test("creating a claim's branch: 201 claims it, 422 'Reference already exists' is a race another evaluation won, anything else leaves it unclaimed for the next evaluation", () => {
+  const claim = { repository: DELIVERY, branch: "aidlc/architecture/DEP", sha: "d0d0" };
+  assert.deepEqual(claimOutcome(claim, 201, { ref: "refs/heads/aidlc/architecture/DEP" }), { repository: DELIVERY, branch: "aidlc/architecture/DEP", created: true });
+  assert.deepEqual(claimOutcome(claim, 422, { message: "Reference already exists" }), { repository: DELIVERY, branch: "aidlc/architecture/DEP", created: false });
+  assert.deepEqual(claimOutcome(claim, 403, { message: "Resource not accessible by integration" }), {
+    repository: DELIVERY,
+    branch: "aidlc/architecture/DEP",
+    created: false,
+    failed: '403 {"message":"Resource not accessible by integration"}',
+  });
+  assert.deepEqual(claimOutcome(claim, 422, { message: "Invalid reference name" }).failed, '422 {"message":"Invalid reference name"}');
+});
+
+test("the claim token is scoped to the repositories the evaluation claims in, by name", () => {
+  assert.deepEqual(claimRepositories(claimsOf(work, { [DELIVERY]: "d0d0", [API]: "a1a1" })), ["depreciation", "depreciation-asset-api"]);
+  assert.deepEqual(claimRepositories([]), []);
+});
+
+test("a claim that could not be made is named in the summary, and starts nothing", () => {
+  const outcomes = [{ repository: DELIVERY, branch: "aidlc/architecture/DEP", created: false, failed: "500 {}" }];
+  assert.deepEqual(matrixOf(work, outcomes).filter((m) => m.pull_request === 0), []);
+  const text = evaluationSummary({ delivery: DELIVERY, trigger: "dispatch", work: quiet, outcomes, matrix: [] });
+  assert.match(text, /- `aidlc\/architecture\/DEP` in `aidlc-sandbox\/depreciation`: could not be claimed \(500 \{\}\); the next evaluation tries again/);
+  assert.doesNotMatch(text, /already claimed/);
 });

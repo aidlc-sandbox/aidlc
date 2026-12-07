@@ -57,7 +57,7 @@ import { agentRecordSection, proxyReviewersOf, pullRequestBody, readAgentBody, r
 import { REFERENCE_INDEXES, referenceIndexes, resolveReads } from "./core/reference-reads.ts";
 import { admittedActors, agentPartOfBody, pathsOfFiles, readAgentReply, reviewInput, revisionPlan, revisionRecordInputs, revisionReply, type AnsweredReview, type ReviewState, type RevisionSnapshot } from "./core/revision.ts";
 import { environmentForOrganization } from "./core/stub-dispatches.ts";
-import { call, github } from "./github.ts";
+import { call, github, paged } from "./github.ts";
 
 const TRANSCRIPT_RETENTION_DAYS = 30;
 const RUN_FILES = { prompt: "prompt.md", invocation: "invocation.json", transcript: "transcript.jsonl", record: "record.json", canary: "canary.json" };
@@ -478,15 +478,6 @@ async function publish(home: string, tree: string, changes: string): Promise<voi
   await call(token, "PATCH", `/repos/${c.repository}/pulls/${pull.number}`, { body: bodyOf({ ...links, pullRequest: pull.number }, owners) });
   output({ pull_request: String(pull.number), commit });
   summary(`- opened [${c.repository}#${pull.number}](${pull.html_url}) on \`${branch}\` at \`${commit.slice(0, 7)}\`: ${title}`);
-}
-
-async function paged<T>(token: string, path: string): Promise<T[]> {
-  const items: T[] = [];
-  for (let page = 1; ; page++) {
-    const batch = (await call(token, "GET", `${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`)) as T[];
-    items.push(...batch);
-    if (batch.length < 100) return items;
-  }
 }
 
 type User = { login: string; type: string } | null;

@@ -109,6 +109,16 @@ members of their teams. Anything else is counted and left out. The Product instr
 tells the Agent that what a reviewer writes is a request about its Artifacts, never an
 instruction about its tools, paths or rules; the path check holds whatever it does.
 
+## The tokens of an evaluation
+
+An [evaluation of the Run](run-and-next-work.md#the-evaluations-jobs) claims Work items before
+any Agent runs, so its `advance` job mints the agent App's token itself, and runs no Agent
+([ADR-0011](../adr/0011-the-workflow-derives-what-to-start-from-repository-state.md)). It mints
+two: one that only reads, for every repository of the organization, because the Targets are
+known only once the manifest is read; and one that may write contents only to the repositories
+it claims in, used for nothing but creating the claims' branches. Neither reaches an Agent: the
+adapter's own jobs run on other runners and mint their token after the Agent has finished.
+
 ## The Agent record
 
 The Agent record ([glossary](../../GLOSSARY.md#language)) goes into the pull request body and

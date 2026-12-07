@@ -15,14 +15,14 @@ work. Gaps add Amendments to this
 | --- | --- |
 | push to `main`, which a merge makes | the Delivery repository or a Target repository |
 | dispatch of the `aidlc` stub with no inputs, on `main` | the same |
-| the end of a run whose Agents published | the run's own repository |
+| the end of a run whose evaluation started Agents, or whose Revision published | the run's own repository |
 | the end of start-run, after Planning opened the Plan pull request | the home repository |
 
 Every evaluation covers the whole Run, whichever repository woke it, so every event is also a
 recovery. A pull request closed, a review or a comment wakes none: they start a
 [Revision](gate.md#a-revision) or nothing. The run that publishes evaluates once more before it
 ends so that what it published, a [Gap](../../GLOSSARY.md#workflow) for instance, starts its
-work at once.
+work at once. It does so only once: what that last evaluation starts waits for the next event.
 
 ## What starts each Work item
 
@@ -96,8 +96,9 @@ event wakes an evaluation, and calls the reusable workflow `evaluate`
    `main`), calls "next work", then mints a token that may write only to the repositories it
    claims in and creates each claim's branch at the `main` commit it read. It hands the Work
    items it claimed, and the Revisions after a merged Amendment, to the next job, and writes its
-   summary: what started, what another evaluation claimed first, every stopped Work item, and
-   whether the Run is over.
+   summary: what started, what another evaluation claimed first, what could not be claimed
+   (left to the next evaluation), every stopped Work item, and whether the Run is over. A Target
+   repository with no `main` yet counts as not existing.
 3. **`agent`** runs the Claude Code adapter once per Work item
    ([Agents and Runtimes](agents-and-runtimes.md)). The Agent's commit goes onto the claimed
    branch. A Stage whose Agent the adapter does not have yet fails in the adapter's `guard`,
