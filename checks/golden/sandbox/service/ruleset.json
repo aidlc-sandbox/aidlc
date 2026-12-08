@@ -39,6 +39,21 @@
         "required_status_checks": [
           {
             "context": "checks / devkit"
+          },
+          {
+            "context": "checks / contracts"
+          },
+          {
+            "context": "checks / rule-tests"
+          },
+          {
+            "context": "checks / operations"
+          },
+          {
+            "context": "checks / catalog-reuse"
+          },
+          {
+            "context": "checks / deployment"
           }
         ]
       }
