@@ -13,6 +13,14 @@
 // ends after its answer, the CLI resumes the session for the notification, with its own turns and
 // result. Turns, duration, tokens and denials are each result's own, so the record adds them up;
 // the outcome is the first that is not `success`, or the last.
+//
+// A stop at the subscription's usage limit is not an outcome of its own. In the pinned CLI
+// (2.1.337, read from its bundled code; not seen live, since reaching the limit would spend the
+// sandbox's budget) it is a `result` of subtype `success` with `is_error: true`, the text "You've
+// hit your <limit> · resets <time>" and `api_error: "usage_limit_reached"`. The assistant message
+// before it carries `error: "rate_limit"`, the same `api_error`, and in
+// `api_error_params.rate_limit_info` the limit (`rateLimitType`) and its reset (`resetsAt`, in
+// seconds). So `success` ends successfully only without `is_error`.
 
 export type UtilizationWindow = { utilization: number; resetsAt: string | null };
 
@@ -26,7 +34,15 @@ export type AgentRecord = {
   /** At the end of the execution: each window from the last `rate_limit_event` that carries it; null when none does. */
   utilization: { fiveHour: UtilizationWindow | null; sevenDay: UtilizationWindow | null };
   permissionDenials: Array<{ tool: string; input: string }>;
+  /** The result says it is an error, a usage-limit stop included, though its subtype may be `success`. */
+  isError: boolean;
+  /** The result's text when it is an error, cut to one line. */
+  errorText: string | null;
+  /** The subscription's usage limit stopped the Agent: which limit, and when it resets. */
+  usageLimit: { limit: string | null; resetsAt: string | null } | null;
 };
+
+const USAGE_LIMIT = "usage_limit_reached";
 
 type Json = Record<string, unknown>;
 
@@ -54,6 +70,11 @@ export function agentRecord(transcript: string): AgentRecord {
   }
 
   const usages = results.map((r) => asObject(r["usage"]));
+  const isError = result?.["is_error"] === true;
+  const resultText = text(result?.["result"]);
+  const limitEvent = events.find((event) => event["api_error"] === USAGE_LIMIT);
+  const limitInfo = asObject(asObject(limitEvent?.["api_error_params"])["rate_limit_info"]);
+  const hitLimit = limitEvent !== undefined || (isError && /^You've hit your /.test(resultText ?? ""));
   return {
     model: text(init?.["model"]) ?? (result ? (Object.keys(asObject(result["modelUsage"]))[0] ?? null) : null),
     outcome: text(result?.["subtype"]),
@@ -75,6 +96,14 @@ export function agentRecord(transcript: string): AgentRecord {
         const { tool_name, tool_input } = asObject(denial);
         return { tool: text(tool_name) ?? "unknown", input: inputOf(asObject(tool_input)) };
       }),
+    isError,
+    errorText: isError && resultText !== null ? resultText.replace(/\s+/g, " ").trim().slice(0, 300) : null,
+    usageLimit: hitLimit
+      ? {
+          limit: text(limitInfo["rateLimitType"]) ?? resultText?.match(/^You've hit your (.+?)(?: · |\.|$)/)?.[1] ?? null,
+          resetsAt: typeof limitInfo["resetsAt"] === "number" ? new Date(limitInfo["resetsAt"] * 1000).toISOString() : null,
+        }
+      : null,
   };
 }
 

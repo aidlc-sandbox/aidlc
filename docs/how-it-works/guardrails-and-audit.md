@@ -141,9 +141,10 @@ pull request keeps the record as long as it exists. Both come from the Agent's o
 they are as trustworthy as that runner: the record is an account of the execution, and the Gate
 is the control.
 
-When the Agent does not end successfully (its `max_turns`, the job's time limit, the usage
-limit or a crash) the job writes the cause into its summary, keeps the transcript and publishes
-nothing.
+When the Agent does not end successfully (its `max_turns`, its `timeout`, the usage limit, an
+error of its session or a crash) the job writes the cause into its summary and as its `cause`
+output, keeps the transcript and publishes nothing; `notify` then says so on the pull request
+([Stopped Work items](run-and-next-work.md#stopped-work-items-and-the-ways-on)).
 
 ## Portability
 

@@ -33,19 +33,19 @@
 //   and always commits. A stopped pull request gets none: a failed Revision would otherwise start
 //   again at every evaluation.
 // - The Run scope holds back Design and Code of an epic left out, as it does Stories.
-// - The "Work item stopped" comment is recognised by `WORK_ITEM_STOPPED_MARKER`, which the
-//   comment's writer (ticket 64) must include.
+// - The "Work item stopped" comment is recognised by `WORK_ITEM_STOPPED_MARKER`
+//   (work-item-stopped.ts, which writes it).
 // - "Nothing is open" counts every open pull request and claim on an `aidlc/` branch, so a pull
 //   request of the Run scope keeps the Run going.
 
 import { parseIdentifier } from "./identifiers.ts";
 import { revisionsMade } from "./revision.ts";
 import { branchOf as workItemBranch, type AmendableStage, type WorkItem } from "./work-items.ts";
+import { WORK_ITEM_STOPPED_MARKER } from "./work-item-stopped.ts";
 
 export type { AmendableStage } from "./work-items.ts";
 
-/** Marks the agent App's "Work item stopped" comment, posted after a failed or cancelled job. */
-export const WORK_ITEM_STOPPED_MARKER = "<!-- aidlc:work-item-stopped -->";
+export { WORK_ITEM_STOPPED_MARKER };
 
 /** A Work item "next work" can start (work-items.ts), or a Revision, which claims nothing. */
 export type NextWorkItem =

@@ -60,6 +60,9 @@ test("the record reads model, duration, turns, tokens and denials from the trans
       { tool: "Bash", input: "touch made.txt" },
       { tool: "Write", input: "/etc/hosts" },
     ],
+    isError: false,
+    errorText: null,
+    usageLimit: null,
   });
 });
 
@@ -106,6 +109,9 @@ test("a transcript cut short has no result: what it has is kept, the rest is emp
       sevenDay: { utilization: 0.3, resetsAt: "2026-12-09T02:00:00.000Z" },
     },
     permissionDenials: [],
+    isError: false,
+    errorText: null,
+    usageLimit: null,
   });
   assert.equal(agentRecord("").model, null);
 });
@@ -139,4 +145,31 @@ test("a session the CLI resumed after the answer counts every result: turns, dur
 test("a resumed session keeps the first result that did not succeed as its outcome", () => {
   const stopped = { ...result, subtype: "error_max_turns", is_error: true };
   assert.equal(agentRecord(transcript(init, stopped, resumed)).outcome, "error_max_turns");
+});
+
+// A stop at the usage limit, in the shape the 2.1.337 CLI's bundled code writes it (not seen live).
+test("a stop at the usage limit is an error of subtype success, with the limit and its reset", () => {
+  const refused = {
+    type: "assistant",
+    message: { content: [{ type: "text", text: "You've hit your session limit · resets 6pm (UTC)" }] },
+    error: "rate_limit",
+    is_api_error_message: true,
+    api_error: "usage_limit_reached",
+    api_error_params: { rate_limit_info: { status: "rejected", isUsingOverage: false, rateLimitType: "five_hour", resetsAt: 1796752800 } },
+  };
+  const stop = { ...result, is_error: true, num_turns: 9, result: "You've hit your session limit · resets 6pm (UTC)", api_error: "usage_limit_reached", permission_denials: [] };
+  const record = agentRecord([init, assistant, refused, stop].map((e) => JSON.stringify(e)).join("\n"));
+  assert.equal(record.outcome, "success");
+  assert.equal(record.isError, true);
+  assert.deepEqual(record.usageLimit, { limit: "five_hour", resetsAt: "2026-12-08T18:00:00.000Z" });
+  assert.equal(record.errorText, "You've hit your session limit · resets 6pm (UTC)");
+
+  // Without the API's fields, the text alone still says it.
+  const bare = agentRecord([init, { ...result, is_error: true, result: "You've hit your weekly limit · resets Dec 10" }].map((e) => JSON.stringify(e)).join("\n"));
+  assert.deepEqual(bare.usageLimit, { limit: "weekly limit", resetsAt: null });
+});
+
+test("a successful result is no error and no usage limit", () => {
+  const record = agentRecord([init, assistant, result].map((e) => JSON.stringify(e)).join("\n"));
+  assert.deepEqual([record.isError, record.errorText, record.usageLimit], [false, null, null]);
 });

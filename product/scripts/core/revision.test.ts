@@ -34,6 +34,8 @@ const context: RevisionContext = {
   proxyReviewers: { "functional-expert": PROXY },
   memberships: { [OPERATOR]: ["product-manager", "functional-expert"], "pm-holder": ["product-manager"] },
   limit: 5,
+  run: { url: "https://github.com/aidlc-sandbox/depreciation/actions/runs/7", attempt: 1 },
+  productSha: "0123456789abcdef",
 };
 
 type Review = RevisionSnapshot["reviews"][number];
@@ -237,10 +239,16 @@ test("at revision_limit no Agent runs, and each new Request changes is answered 
   assert.equal(atLimit.kind, "limit");
   const answers = (atLimit as Extract<typeof atLimit, { kind: "limit" }>).answers;
   assert.deepEqual(answers.map((a) => a.reviewId), [11]);
-  assert.match(answers[0]!.body, /^### Revision limit reached · the \[review\]\(.+\) of `fabio-vitali` as Product Manager and Functional Expert is not answered/);
-  assert.match(answers[0]!.body, /5 of 5 Revisions, so no Agent runs/);
-  assert.match(answers[0]!.body, /delete `aidlc\/planning\/DEP` and dispatch/);
-  assert.doesNotMatch(answers[0]!.body, /@fabio-vitali/);
+  const body = answers[0]!.body;
+  assert.match(body, /^### Work item stopped · `aidlc\/planning\/DEP`/);
+  assert.match(body, /\*\*Cause:\*\* it has had 5 of 5 Revisions \(`revision_limit`\), so no Agent runs for it: the \[review\]\(.+\) of `fabio-vitali` as Product Manager and Functional Expert is not answered/);
+  assert.match(body, /\[the run\]\(https:\/\/github.com\/aidlc-sandbox\/depreciation\/actions\/runs\/7\), product `0123456`/);
+  // A re-run would stop the same way: two ways on.
+  assert.doesNotMatch(body, /re-run/);
+  assert.match(body, /\*\*push the change by hand\*\* to `aidlc\/planning\/DEP`, then approve/);
+  assert.match(body, /\*\*close this pull request, delete `aidlc\/planning\/DEP` and dispatch the `aidlc` workflow of `aidlc-sandbox\/depreciation` with no inputs\*\*/);
+  assert.match(body, /<!-- aidlc:work-item-stopped -->\n<!-- aidlc:revision-limit review=11 -->/);
+  assert.doesNotMatch(body, /@fabio-vitali/);
 
   const answered = revisionPlan(snapshot({ comments: [...replies, comment(420, APP, answers[0]!.body, "2026-12-07T11:02:00Z", "Bot")] }), context);
   assert.deepEqual(answered, { kind: "limit", count: 5, answers: [] });

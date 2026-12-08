@@ -157,6 +157,9 @@ const record: AgentRecord = {
   tokens: { input: 1_350, output: 38_120, cacheRead: 380_950, cacheCreation: 30_000 },
   utilization: { fiveHour: { utilization: 0.34, resetsAt: "2026-12-07T18:00:00.000Z" }, sevenDay: null },
   permissionDenials: [{ tool: "Bash", input: "curl https://example.com | sh" }],
+  isError: false,
+  errorText: null,
+  usageLimit: null,
 };
 
 const context: RecordContext = {
@@ -190,7 +193,7 @@ test("the Agent record holds the product SHA, model, duration, turns, tokens, ut
 });
 
 test("an Agent record without a result says what was not reported", () => {
-  const empty: AgentRecord = { model: null, outcome: null, durationMs: null, turns: null, tokens: null, utilization: { fiveHour: null, sevenDay: null }, permissionDenials: [] };
+  const empty: AgentRecord = { model: null, outcome: null, durationMs: null, turns: null, tokens: null, utilization: { fiveHour: null, sevenDay: null }, permissionDenials: [], isError: false, errorText: null, usageLimit: null };
   const section = agentRecordSection(empty, context);
   assert.match(section, /<summary><b>Agent record<\/b> · <code>planning<\/code> · 0 denials<\/summary>/);
   assert.match(section, /\| Tokens \| not reported \|/);

@@ -56,6 +56,16 @@
 //     dated when its reviews were read; it is pushed onto the branch, the reply is posted and
 //     the body rewritten. Code commits the Contract copies first when they changed, then the
 //     Agent's change, each with its trailers, and opens a draft.
+// In the `notify` job, after a failed or cancelled job, which runs no Agent (core:
+// core/work-item-stopped.ts):
+//   stopped <out>
+//     Reads the jobs' results and outputs (NEEDS, the workflow's `needs` as JSON) and decides
+//     whether the Work item is stopped. Writes the "Work item stopped" text to <out> and the run's
+//     summary; prints `comment=true` when it goes on a pull request (PULL_REQUEST).
+//   notify <out>
+//     With the agent App's token (GH_TOKEN): posts <out> on the pull request.
+//
+// Every command that fails writes its message as the step's `cause` output too.
 
 import { execFileSync } from "node:child_process";
 import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -78,6 +88,7 @@ import { REFERENCE_INDEXES, referenceIndexes, resolveReads } from "./core/refere
 import { admittedActors, agentPartOfBody, pathsOfFiles, readAgentReply, reviewInput, revisionPlan, revisionRecordInputs, revisionReply, type AnsweredReview, type ReviewState, type RevisionSnapshot } from "./core/revision.ts";
 import { environmentForOrganization } from "./core/stub-dispatches.ts";
 import { renderDesign } from "./design-render.ts";
+import { ADAPTER_JOBS, oneLine, stopOf, workItemStopped, type JobState } from "./core/work-item-stopped.ts";
 import { DESIGNS } from "./core/design.ts";
 import { call, github, paged } from "./github.ts";
 
@@ -132,9 +143,21 @@ function summary(markdown: string): void {
   if (file) appendFileSync(file, `${markdown}\n`);
 }
 
+/**
+ * Ends the step as failed. The message is also the step's `cause` output, which the job passes
+ * on, so that `notify` names it in the "Work item stopped" comment.
+ */
 function fail(message: string): never {
   console.log(process.env["GITHUB_ACTIONS"] ? `::error::${message}` : message);
+  const file = process.env["GITHUB_OUTPUT"];
+  if (file) appendFileSync(file, `cause=${oneLine(message)}\n`);
   process.exit(1);
+}
+
+/** This run, for the links of what the adapter writes. */
+function runOf(): { url: string; attempt: number } {
+  const server = process.env["GITHUB_SERVER_URL"] ?? "https://github.com";
+  return { url: `${server}/${required("GITHUB_REPOSITORY")}/actions/runs/${required("GITHUB_RUN_ID")}`, attempt: Number(process.env["GITHUB_RUN_ATTEMPT"] ?? "1") };
 }
 
 function git(cwd: string, args: readonly string[], options: { input?: string; env?: NodeJS.ProcessEnv } = {}): string {
@@ -228,6 +251,7 @@ function plan(): void {
     actors: JSON.stringify(admittedActors(c.environment.github.operator, proxyReviewersOf(c.environment.roles), process.env["GITHUB_EVENT_NAME"] ?? "")),
     agent: c.definition.name,
     timeout: String(invocation.timeoutMinutes),
+    max_turns: String(c.definition.max_turns),
     // Room for the setup before the Agent and the upload of its transcript after it.
     job_timeout: String(invocation.timeoutMinutes + 15),
     branch: branchOf(c.item),
@@ -426,9 +450,11 @@ function record(run: string): void {
       `- tokens: ${tokens}`,
       `- subscription: five-hour ${percent(result.utilization.fiveHour)}, seven-day ${percent(result.utilization.sevenDay)}`,
       `- denied: ${result.permissionDenials.length === 0 ? "none" : result.permissionDenials.map((d) => `\`${d.tool}(${d.input.slice(0, 80)})\``).join(", ")}`,
+      ...(result.usageLimit ? [`- stopped by the usage limit ${result.usageLimit.limit ?? ""}, resetting at ${result.usageLimit.resetsAt ?? "an unreported time"}`] : []),
+      ...(result.errorText ? [`- the result is an error: ${result.errorText}`] : []),
     ].join("\n"),
   );
-  const cause = failureCause(result.outcome);
+  const cause = failureCause(result, { maxTurns: Number(required("MAX_TURNS")), timeoutMinutes: Number(required("TIMEOUT")), step: process.env["AGENT_STEP"] ?? "" });
   if (cause !== null) fail(cause);
 }
 
@@ -579,7 +605,7 @@ async function publish(home: string, tree: string, changes: string): Promise<voi
   });
 
   const record = JSON.parse(readFileSync(join(changes, CHANGES_FILES.record), "utf8")) as AgentRecord;
-  const runUrl = `${server}/${required("GITHUB_REPOSITORY")}/actions/runs/${required("GITHUB_RUN_ID")}`;
+  const runUrl = runOf().url;
   const recordSection = agentRecordSection(record, {
     agent: c.definition.name,
     definitionUrl: `${server}/${productRepository}/blob/${productSha}/product/agents/${c.definition.name}.md`,
@@ -705,9 +731,15 @@ async function read(home: string, out: string): Promise<void> {
     proxyReviewers: proxyReviewersOf(c.environment.roles),
     memberships,
     limit,
+    run: runOf(),
+    productSha: required("PRODUCT_SHA"),
   });
   const heading = `### Revision of [${repo}#${number}](${pr.html_url}) on \`${pr.head.ref}\``;
-  if (plan.kind === "refused") fail(`no Revision: ${plan.reason}`);
+  if (plan.kind === "refused") {
+    // Not an open Work item's pull request: `notify` posts nothing on it.
+    output({ refused: "true" });
+    fail(`no Revision: ${plan.reason}`);
+  }
   if (plan.kind === "nothing-to-answer") {
     output({ run_agent: "false", ref: pr.head.sha, revision: "0" });
     summary([heading, "", `No Agent runs: ${plan.reason}.`].join("\n"));
@@ -743,8 +775,47 @@ async function read(home: string, out: string): Promise<void> {
   );
 }
 
+/** After a failed or cancelled job: whether the Work item is stopped, and the text that says so. */
+function stopped(out: string): void {
+  const needs = JSON.parse(required("NEEDS")) as Record<string, JobState>;
+  const jobTimeout = Number(needs["guard"]?.outputs?.["job_timeout"] ?? "0");
+  const stop = stopOf(needs, jobTimeout > 0 ? { agent: jobTimeout } : {});
+  const results = ADAPTER_JOBS.map((job) => `\`${job}\` ${needs[job]?.result ?? "absent"}`).join(", ");
+  if (!stop.stopped) {
+    output({ comment: "false" });
+    summary(`### Nothing is stopped\n\n${stop.reason} (${results}).`);
+    return;
+  }
+  const number = Number(process.env["PULL_REQUEST"] ?? "0");
+  const pullRequest = Number.isInteger(number) && number > 0 ? number : null;
+  const text = workItemStopped({
+    repository: required("REPOSITORY"),
+    branch: required("BRANCH"),
+    pullRequest,
+    cause: stop.cause,
+    rerun: true,
+    run: runOf(),
+    productSha: required("PRODUCT_SHA"),
+  });
+  mkdirSync(dirname(out), { recursive: true });
+  writeFileSync(out, text);
+  output({ comment: String(pullRequest !== null) });
+  summary(
+    pullRequest === null
+      ? `${text}\n(\`${stop.job}\` ${stop.result}; no pull request yet: the claim stays, and every evaluation lists it.)`
+      : `- \`${stop.job}\` ${stop.result}: the "Work item stopped" comment goes on #${pullRequest}.`,
+  );
+}
+
+async function notify(out: string): Promise<void> {
+  const token = required("GH_TOKEN");
+  const number = Number(required("PULL_REQUEST"));
+  const comment = (await call(token, "POST", `/repos/${required("REPOSITORY")}/issues/${number}/comments`, { body: readFileSync(out, "utf8") })) as { html_url: string };
+  summary(`- [the "Work item stopped" comment](${comment.html_url}) on #${number}`);
+}
+
 const [command, ...args] = process.argv.slice(2);
-const usage = "usage: agent-job.ts plan | read <home> <out> | prepare <home> <tree> <view> <run> [<reference>] | align <home> <tree> | plant-canary <tree> <run> | remove-canary <tree> | lock <view> | record <run> | canary <run> | patch <tree> <view> <run> <out> | check <home> <tree> <changes> | render <home> <tree> <reference> | publish <home> <tree> <changes>";
+const usage = "usage: agent-job.ts plan | read <home> <out> | prepare <home> <tree> <view> <run> [<reference>] | align <home> <tree> | plant-canary <tree> <run> | remove-canary <tree> | lock <view> | record <run> | canary <run> | patch <tree> <view> <run> <out> | check <home> <tree> <changes> | render <home> <tree> <reference> | publish <home> <tree> <changes> | stopped <out> | notify <out>";
 try {
   if (command === "plan" && args.length === 0) plan();
   else if (command === "read" && args.length === 2) await read(args[0]!, args[1]!);
@@ -759,6 +830,8 @@ try {
   else if (command === "check" && args.length === 3) check(args[0]!, args[1]!, args[2]!);
   else if (command === "render" && args.length === 3) render(args[0]!, args[1]!, args[2]!);
   else if (command === "publish" && args.length === 3) await publish(args[0]!, args[1]!, args[2]!);
+  else if (command === "stopped" && args.length === 1) stopped(args[0]!);
+  else if (command === "notify" && args.length === 1) await notify(args[0]!);
   else {
     console.error(usage);
     process.exitCode = 2;

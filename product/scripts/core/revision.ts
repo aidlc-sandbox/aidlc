@@ -12,7 +12,8 @@
 //   while a Revision runs wait for it (one queue per pull request) and are answered together
 //   by the next one; a queued Revision that finds nothing newer ends without running the Agent.
 // - Its number is one more than the agent App's reply comments. At `revision_limit` no Agent
-//   runs, and each new "Request changes" review is answered once with the limit comment.
+//   runs, and each new "Request changes" review is answered once with the "Work item stopped"
+//   comment (work-item-stopped.ts), whose cause is the limit.
 // - Only the text of people who own part of the pull request reaches the Agent: the operator,
 //   the Proxy reviewers of its owning Roles and the members of their teams. The rest is counted
 //   and left out, since a public repository lets anyone comment.
@@ -23,6 +24,7 @@ import { branchOf, workItemOf, type WorkItem } from "./agent-work.ts";
 import { OPERATOR } from "./ownership.ts";
 import { listOf, REVIEW_INSTRUCTIONS_START, roleName, unresolveLinks } from "./pull-request-body.ts";
 import type { StubEvent } from "./stub-dispatches.ts";
+import { workItemStopped } from "./work-item-stopped.ts";
 
 /** The Work item a Work item branch names, or null for any other branch. */
 export function workItemOfBranch(ref: string): WorkItem | null {
@@ -86,6 +88,9 @@ export type RevisionContext = {
   /** Per login that wrote anything: the owning Roles whose team it is a member of. */
   memberships: Readonly<Record<string, readonly string[]>>;
   limit: number;
+  /** The run reading the pull request and the product SHA it runs, for the limit's comment. */
+  run: { url: string; attempt: number };
+  productSha: string;
 };
 
 /** A review the Revision answers, with its id for the Agent (`R1`, `R2`, ...). */
@@ -203,7 +208,9 @@ export function revisionPlan(snapshot: RevisionSnapshot, context: RevisionContex
     return {
       kind: "limit",
       count,
-      answers: requests.filter((r) => !answered.has(r.id)).map((r) => ({ reviewId: r.id, body: limitAnswer({ review: r, count, limit: context.limit, branch }) })),
+      answers: requests
+        .filter((r) => !answered.has(r.id))
+        .map((r) => ({ reviewId: r.id, body: limitAnswer({ review: r, count, limit: context.limit, branch, repository: context.repository, pullRequest: pr.number, run: context.run, productSha: context.productSha }) })),
     };
   }
 
@@ -215,18 +222,30 @@ export function reviewerName(login: string, roles: readonly string[]): string {
   return `@${login} as ${listOf(roles.map(roleName))}`;
 }
 
-/** The answer to a "Request changes" review once the Work item has had `revision_limit` Revisions. */
-export function limitAnswer(input: { review: Pick<AnsweredReview, "id" | "login" | "roles" | "url">; count: number; limit: number; branch: string }): string {
-  return [
-    `### Revision limit reached · the [review](${input.review.url}) of \`${input.review.login}\` as ${listOf(input.review.roles.map(roleName))} is not answered`,
-    "",
-    `This Work item has had ${input.count} of ${input.limit} Revisions, so no Agent runs for it. It stays as it is until a person acts:`,
-    "",
-    `- push the change by hand to \`${input.branch}\`, then approve;`,
-    `- or close this pull request, delete \`${input.branch}\` and dispatch the repository's \`aidlc\` workflow to start the Work item again from nothing.`,
-    "",
-    `<!-- aidlc:revision-limit review=${input.review.id} -->`,
-  ].join("\n");
+/**
+ * The answer to a "Request changes" review once the Work item has had `revision_limit` Revisions:
+ * the "Work item stopped" comment, whose ways on leave out the re-run, which would stop the same way.
+ */
+export function limitAnswer(input: {
+  review: Pick<AnsweredReview, "id" | "login" | "roles" | "url">;
+  count: number;
+  limit: number;
+  branch: string;
+  repository: string;
+  pullRequest: number;
+  run: { url: string; attempt: number };
+  productSha: string;
+}): string {
+  return workItemStopped({
+    repository: input.repository,
+    branch: input.branch,
+    pullRequest: input.pullRequest,
+    cause: `it has had ${input.count} of ${input.limit} Revisions (\`revision_limit\`), so no Agent runs for it: the [review](${input.review.url}) of \`${input.review.login}\` as ${listOf(input.review.roles.map(roleName))} is not answered`,
+    rerun: false,
+    run: input.run,
+    productSha: input.productSha,
+    markers: [`<!-- aidlc:revision-limit review=${input.review.id} -->`],
+  });
 }
 
 /** `review.md`: what the Agent answers, by review, with the reviewers' own words quoted. */
