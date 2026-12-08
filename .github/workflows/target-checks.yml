@@ -624,10 +624,12 @@ jobs:
           overwrite: true
 
   # A red draft never waits unseen: the agent App names its failed checks in a comment, which a
-  # Revision receives, and asks the owning team for its review.
+  # Revision receives, and asks the owning team for its review. `!cancelled()`, since GitHub would
+  # skip a job after the failed check that `verdict` reports, though `verdict` itself passed.
   red:
     needs: [context, verdict]
     if: >-
+      !cancelled() &&
       needs.verdict.outputs.red == 'true' &&
       contains(fromJSON(needs.context.outputs.actors), github.actor) &&
       contains(fromJSON(needs.context.outputs.actors), github.triggering_actor)

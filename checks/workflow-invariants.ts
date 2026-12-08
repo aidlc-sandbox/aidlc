@@ -9,8 +9,11 @@
 // An Agent job is a job that runs the Claude Code CLI (by name, path or package) or uses an
 // action whose name says Claude Code or adapter, or that uses the `agent` environment and so
 // holds its secrets. The login guard is an `if:` that checks both `github.actor` and
-// `github.triggering_actor` with no `||` and no status function, on the job itself or on a
-// job it needs.
+// `github.triggering_actor` with no `||`, on the job itself or on a job it needs. A status
+// function (`always()`, `!cancelled()`, `failure()`) is allowed only next to the job's own
+// guard: on a job that inherits its guard, it would run the job when the guarding job was
+// skipped. A job must say `!cancelled()` to run after a check that failed, because GitHub
+// skips a job when any job before it failed, a dependency's dependency included.
 // A caller stub is a job of a skeleton workflow (under product/skeletons/) that calls another
 // repository's reusable workflow: the home repository at `@main` by design, so its ref is
 // not pinned. A home workflow pins every other repository's reusable workflow by SHA.
@@ -155,8 +158,9 @@ function isGuarded(id: string, jobs: Record<string, Job>, seen: Set<string>): bo
   if (!job || seen.has(id)) return false;
   seen.add(id);
   const condition = typeof job.if === "string" ? job.if : "";
-  if (STATUS_FUNCTION.test(condition) || condition.includes("||")) return false;
+  if (condition.includes("||")) return false;
   if (condition.includes("github.actor") && condition.includes("github.triggering_actor")) return true;
+  if (STATUS_FUNCTION.test(condition)) return false;
   const needs = typeof job.needs === "string" ? [job.needs] : Array.isArray(job.needs) ? job.needs : [];
   return needs.some((need) => typeof need === "string" && isGuarded(need, jobs, seen));
 }
