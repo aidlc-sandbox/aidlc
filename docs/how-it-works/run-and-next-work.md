@@ -144,34 +144,83 @@ The adapter mints its own token only after its Agent has finished, as for Planni
 ## Stopped Work items and the ways on
 
 A Work item is stopped when its Agent will not start again until a person acts outside the
-review. That is read from state and never stored:
+review: its last job failed or was cancelled, or its pull request had `revision_limit`
+Revisions ([reference](reference.md)). Waiting for a Role is not stopped, and neither is a red
+draft. Nothing is stored: each state is read back from GitHub.
 
-- a claimed branch with no pull request: its proposal failed (or its Agent is still running);
-- a "Work item stopped" comment newer than the last review: its last Revision failed;
-- as many Revision replies of the App as `revision_limit` ([reference](reference.md)).
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> Claimed: an evaluation creates the branch
+  Claimed --> Open: the Agent's pull request opens (Code as a draft)
+  Claimed --> ProposalFailed: the agent or publish job fails or is cancelled
+  ProposalFailed --> Claimed: re-run the failed jobs
+  Open --> Revising: "Request changes"
+  Revising --> Open: the Revision pushes and replies
+  Revising --> Open: nothing newer to answer
+  Revising --> RevisionFailed: a job fails or is cancelled, "Work item stopped"
+  RevisionFailed --> Revising: re-run the failed jobs, or a new "Request changes"
+  Open --> AtLimit: "Request changes" after revision_limit Revisions, "Work item stopped"
+  AtLimit --> Open: a push by hand
+  Open --> Merged: approved and merged
+  Merged --> [*]
+  ProposalFailed --> [*]: delete the branch and dispatch
+  RevisionFailed --> [*]: close, delete the branch and dispatch
+  AtLimit --> [*]: close, delete the branch and dispatch
+```
 
-Every evaluation lists them in its summary. The ways on are native gestures:
+| State | Read from | Who says so |
+| --- | --- | --- |
+| Proposal failed | a claimed branch with no pull request | the run's summary, and every evaluation's |
+| Revision failed | a "Work item stopped" comment of the App newer than the last review | that comment, and every evaluation's summary |
+| At the limit | as many Revision replies of the App as `revision_limit` | the same comment, posted once per new "Request changes" |
 
-- **re-run the failed job.** Only the failed `agent` job runs again, with the same inputs; the
-  claim is already there, so `advance` does not run and nothing is claimed twice;
-- **push by hand and approve**, for a pull request at its limit;
+After a job of the adapter fails or is cancelled, its **`notify`** job runs, in the `agent`
+environment, with no Agent ([`agent-job.ts`](../../product/scripts/agent-job.ts), core
+[`work-item-stopped.ts`](../../product/scripts/core/work-item-stopped.ts)). It reads the cause
+that the failed step wrote before it exited, and on a pull request posts "Work item stopped" as
+the App; a proposal has no pull request yet, so the same text goes in the run's summary next to
+the claim. At the limit, `read` posts the same comment itself. The comment holds:
+
+- **the cause**: the Agent's `max_turns`; the subscription's usage limit, with "re-run after
+  the reset" and the reset time; the Agent's `timeout`; an error of its session; the check of
+  the changed paths, naming the files; a working tree that holds agent configuration; or, for a
+  job that wrote no cause, "failed: see the run", and for a cancelled one its time limit or a
+  cancel by hand;
+- a link to the run and the product SHA;
+- the ways on.
+
+It mentions nobody: the person who asked for the Revision is the actor of the run, so GitHub
+tells them. An `agent` job that GitHub cancelled while it waited in the queue of its branch,
+because a newer run of the same Work item replaced it, stops nothing.
+
+The ways on are native gestures:
+
+- **re-run the failed jobs.** They run again with the same inputs: a proposal finds its claim,
+  so `advance` does not run and nothing is claimed twice; a Revision runs again with the reviews
+  it read. After the usage limit, only once it has reset. At the limit a re-run stops the same
+  way, so the comment leaves it out;
+- **push by hand and approve**, on a pull request;
 - **close the pull request, delete the branch and dispatch the stub with no inputs.** The Work
-  item can start again, and the dispatch starts whatever is missing. An Amendment or Code for a
-  changed Contract takes its next number instead.
+  item can start again from nothing, with no Revision counted, and the dispatch starts whatever
+  is missing. An Amendment or Code for a changed Contract takes its next number instead.
 
 ## Not built yet
 
 - Gaps and the pull requests an Amendment answers are not read from the bodies yet, so no
   Amendment starts.
 - The Run-over evaluation does not dispatch `report` yet.
-- The adapter runs the Planning, Architecture, Stories and Design Agents only: a claimed Work
-  item of Code keeps its claim until its Agent exists.
 
 ## Portability
 
 `guard`, `advance` and "next work" are shared by both Runtime adapters: on `gh-aw` only the
 `agent` job changes, to the compiled workflow of the Agent
-([ADR-0013](../adr/0013-release-1-builds-both-runtime-adapters.md)). In the
+([ADR-0013](../adr/0013-release-1-builds-both-runtime-adapters.md)). The "Work item stopped" comment
+and the stopped states move unchanged. On `gh-aw`, `notify` is a plain job after the compiled
+workflow's agent job, and the causes have to be read from that workflow's own failures; with
+Copilot as the engine, its premium-request limit replaces the usage limit and has its own
+message to recognise. In the corporate environment someone must own stopped Work items, likely
+the Tech Lead, and mentioning that Role's team in the comment is a small addition. In the
 corporate environment the repositories are private: the read-only token for the organization
 reads them as it reads public ones, but the adapter's checkout of a Target repository from a
 run of another repository needs a token that can read it. The `scope` dispatch has no Agent and

@@ -62,6 +62,11 @@ The walking skeleton ("Gate loop walking skeleton") ran this loop end to end.
     runs, in a `read` job on a runner of its own that runs no agent. It reads the reviews, the
     comments and the teams of their authors, and at `revision_limit` answers a review with a
     comment. The agent's runner still never holds a token.
+  - Amended on 2026-12-08 (ticket 64): a `notify` job on a runner of its own, which runs no
+    agent, mints the App token after a job of the adapter failed or was cancelled, to post "Work
+    item stopped". It says `always()` and reads the jobs' results itself, because a job killed
+    by its `timeout-minutes` ends cancelled, and GitHub skips a job after it whose condition is
+    `failure() || cancelled()`.
 - Amended on 2026-12-07: Skills reach the agent as files of its read-only view, named in its
   prompt, and `--disable-slash-commands` empties the CLI's own list of Skills. A Skill the CLI
   would find elsewhere (a working tree, a user folder, a built-in plugin) is neither listed nor

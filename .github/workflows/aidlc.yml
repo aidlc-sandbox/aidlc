@@ -7,8 +7,9 @@
 # a "Request changes" review arrives on a Work item's pull request. A run whose evaluation
 # started Agents, or whose Revision published, evaluates the Run once more before it ends, so
 # that what they published (a Gap, say) starts its work at once and the claims of those that
-# failed are listed. Only once: what that last evaluation starts is evaluated at the next event. The "Work item stopped" notice is added by the work that builds it; the stubs
-# already pass every event they need.
+# failed are listed. Only once: what that last evaluation starts is evaluated at the next event.
+# A Revision or an Agent whose job fails or is cancelled says so itself: the adapter's `notify`
+# job posts "Work item stopped".
 name: aidlc
 
 on:

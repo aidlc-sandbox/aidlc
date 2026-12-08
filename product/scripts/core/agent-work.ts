@@ -20,6 +20,7 @@
 // Work item works in a Target repository: its Target comes from the Delivery repository's
 // manifest (core/code-work.ts), and its kind picks the Agent.
 
+import type { AgentRecord } from "./agent-record.ts";
 import type { AgentDefinition } from "./claude-code-flags.ts";
 import { parseIdentifier } from "./identifiers.ts";
 import { resolveWrites, type WorkItemIdentity } from "./path-check.ts";
@@ -351,15 +352,34 @@ export function agentPrompt(work: Work, definitionBody: string): string {
 
 export type RecordInput = { input: string; origin: string };
 
-/** Why an Agent that did not end successfully publishes nothing; null when it did end successfully. */
-export function failureCause(outcome: string | null): string | null {
-  if (outcome === "success") return null;
+/**
+ * Why an Agent that did not end successfully publishes nothing, one line for the job's `cause`
+ * output and the "Work item stopped" comment; null when it ended successfully. `step` is the
+ * outcome of the step that ran the CLI: it fails only when its `timeout` killed it, and is
+ * cancelled when the job's time limit or a person cancelled the run.
+ */
+export function failureCause(
+  record: Pick<AgentRecord, "outcome" | "isError" | "errorText" | "usageLimit">,
+  limits: { maxTurns: number; timeoutMinutes: number; step: string },
+): string | null {
+  if (record.usageLimit) {
+    const limit = record.usageLimit.limit ? ` (\`${record.usageLimit.limit}\`)` : "";
+    const reset = record.usageLimit.resetsAt ? `, which resets at ${record.usageLimit.resetsAt.slice(0, 16).replace("T", " ")} UTC` : "";
+    return `the Agent stopped at the subscription's usage limit${limit}${reset}: re-run after the reset. Nothing is published.`;
+  }
+  if (record.outcome === "success" && !record.isError) return null;
   const cause =
-    outcome === "error_max_turns"
-      ? "the Agent reached its max_turns"
-      : outcome === null
-        ? "the Agent ended without a result: the job's time limit, the usage limit or a crash; the transcript says which. After the usage limit, re-run after the reset"
-        : `the Agent ended with \`${outcome}\``;
+    record.outcome === "error_max_turns"
+      ? `the Agent reached its max_turns of ${limits.maxTurns}`
+      : record.outcome === null
+        ? limits.step === "failure"
+          ? `the Agent did not end within its timeout of ${limits.timeoutMinutes} minutes`
+          : limits.step === "cancelled"
+            ? "the Agent was stopped before it ended: its job reached its time limit, or someone cancelled the run"
+            : "the Agent ended without a result: the CLI crashed; the transcript says how"
+        : record.outcome === "success"
+          ? `the Agent's session ended with an error${record.errorText ? `: "${record.errorText}"` : ""}`
+          : `the Agent ended with \`${record.outcome}\``;
   return `${cause}. Nothing is published.`;
 }
 

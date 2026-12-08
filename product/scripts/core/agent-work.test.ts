@@ -226,10 +226,26 @@ test("a listed Skill or slash command, a marker in the Agent's text or a missing
 });
 
 test("an Agent that did not end successfully publishes nothing, and the cause says why", () => {
-  assert.equal(failureCause("success"), null);
-  assert.match(failureCause("error_max_turns")!, /max_turns\. Nothing is published\.$/);
-  assert.match(failureCause(null)!, /time limit, the usage limit or a crash/);
-  assert.match(failureCause("error_during_execution")!, /ended with `error_during_execution`/);
+  const ended = (outcome: string | null, extra: Partial<Parameters<typeof failureCause>[0]> = {}) => ({ outcome, isError: false, errorText: null, usageLimit: null, ...extra });
+  const limits = { maxTurns: 100, timeoutMinutes: 30, step: "success" };
+  assert.equal(failureCause(ended("success"), limits), null);
+  assert.equal(failureCause(ended("error_max_turns"), limits), "the Agent reached its max_turns of 100. Nothing is published.");
+  assert.equal(failureCause(ended(null), { ...limits, step: "failure" }), "the Agent did not end within its timeout of 30 minutes. Nothing is published.");
+  assert.match(failureCause(ended(null), limits)!, /ended without a result: the CLI crashed/);
+  assert.match(failureCause(ended(null), { ...limits, step: "cancelled" })!, /stopped before it ended: its job reached its time limit, or someone cancelled the run/);
+  assert.match(failureCause(ended("error_during_execution"), limits)!, /ended with `error_during_execution`/);
+  // A result of subtype success that is an error is no success.
+  assert.equal(failureCause(ended("success", { isError: true, errorText: "API Error: 500" }), limits), 'the Agent\'s session ended with an error: "API Error: 500". Nothing is published.');
+});
+
+test("an Agent stopped by the usage limit says to re-run after the reset", () => {
+  const record = { outcome: "success", isError: true, errorText: "You've hit your session limit · resets 6pm", usageLimit: { limit: "five_hour", resetsAt: "2026-12-08T18:00:00.000Z" } };
+  const limits = { maxTurns: 100, timeoutMinutes: 30, step: "success" };
+  assert.equal(
+    failureCause(record, limits),
+    "the Agent stopped at the subscription's usage limit (`five_hour`), which resets at 2026-12-08 18:00 UTC: re-run after the reset. Nothing is published.",
+  );
+  assert.equal(failureCause({ ...record, usageLimit: { limit: null, resetsAt: null } }, limits), "the Agent stopped at the subscription's usage limit: re-run after the reset. Nothing is published.");
 });
 
 const codeService: FullAgentDefinition = {

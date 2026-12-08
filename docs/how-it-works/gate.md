@@ -100,7 +100,7 @@ sequenceDiagram
   alt nothing newer asks for changes
     Home-->>Home: end, no Agent
   else the Work item had revision_limit Revisions
-    Home->>PR: answer each new Request changes with the limit comment, no Agent
+    Home->>PR: answer each new Request changes with "Work item stopped", no Agent
   else
     Home->>Agent: agent job: claude -p on the branch, with review.md and the current body
     Agent-->>Home: changed Artifacts, the body file, the reply file
@@ -161,10 +161,12 @@ sequenceDiagram
 
 A Work item has at most [`revision_limit`](reference.md#other-settings) Revisions, counted from
 the agent App's reply comments on the pull request. At the limit the Work item is stopped: no
-Agent runs, and each new "Request changes" review is answered once with a comment that says so
-and gives the ways on. The ways on are a push by hand to the branch followed by an approval,
-or closing the pull request, deleting its branch and dispatching the repository's `aidlc`
-workflow to start the Work item again from nothing.
+Agent runs, and each new "Request changes" review is answered once with the App's "Work item
+stopped" comment, which names the limit as its cause and gives the ways on. The ways on are a
+push by hand to the branch followed by an approval, or closing the pull request, deleting its
+branch and dispatching the repository's `aidlc` workflow to start the Work item again from
+nothing. A Revision whose job fails gets the same comment with its own cause
+([Stopped Work items](run-and-next-work.md#stopped-work-items-and-the-ways-on)).
 
 ## Portability
 

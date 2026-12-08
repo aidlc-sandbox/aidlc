@@ -202,8 +202,8 @@ the reviewer sees is on [What happens at a Gate](gate.md#a-revision). In the ada
   for the repository, with organization Members read, and reads the pull request, its
   commits, reviews, line comments, comments and files, and the teams of the people who wrote
   them. [`revision.ts`](../../product/scripts/core/revision.ts) then decides: no Agent when no
-  "Request changes" is newer than the Agent's last commit; the limit comment, and no Agent, at
-  `revision_limit`; otherwise the Revision's number, `review.md` and the Agent's part of the
+  "Request changes" is newer than the Agent's last commit; the "Work item stopped" comment, and
+  no Agent, at `revision_limit`; otherwise the Revision's number, `review.md` and the Agent's part of the
   current body, handed to the next jobs as an artifact. On a red draft it adds `checks.md`: the
   agent App's latest comment naming the failed checks, when it is newer than the last commit.
   No token is ever on the runner where the Agent runs.
@@ -214,6 +214,19 @@ the reviewer sees is on [What happens at a Gate](gate.md#a-revision). In the ada
 - **`publish`** commits even an empty change, dated when the reviews were read, as the App;
   pushes it onto the branch, which fails if anyone pushed in between; posts the reply; and
   rewrites the body.
+
+### When a job fails
+
+Every step of the adapter that fails writes its cause as a step output before it exits: the
+Agent's `max_turns`, the usage limit with its reset, the Agent's `timeout`, an error of its
+session, the path check with the files, a working tree holding agent configuration. The Agent
+record reads a usage-limit stop from the transcript: the CLI ends it as a result of subtype
+`success` that is an error, which never counts as a success. Then **`notify`**, a job that runs
+no Agent, turns the cause into the App's "Work item stopped" comment on the pull request, or into
+the run's summary for a proposal
+([Stopped Work items](run-and-next-work.md#stopped-work-items-and-the-ways-on)). It runs after
+any job of the adapter that failed or was cancelled, including one killed by its
+`timeout-minutes`, which GitHub ends as cancelled.
 
 ### The canary run
 

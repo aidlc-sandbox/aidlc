@@ -25,6 +25,12 @@
 #   `Refs: <story>`; it opens a draft, which the Target's CI overlay marks ready once its required
 #   checks pass, or names as red and puts before the owning team. A Revision pushes onto the
 #   branch, posts its reply and rewrites the body.
+# - `notify` runs only after a job of the adapter failed or was cancelled, and runs no Agent. It
+#   reads the cause the failed step wrote as its `cause` output, and posts "Work item stopped" on
+#   the pull request with the agent App's token, or, for a proposal, which has none yet, writes it
+#   in the run's summary next to the claim. A job killed by its `timeout-minutes` ends
+#   `cancelled`, and a job after it whose `if` says `failure() || cancelled()` is skipped (seen
+#   on 2026-12-08, ticket 64): `notify` says `always()` and reads the results itself.
 name: agent
 
 on:
@@ -77,6 +83,7 @@ jobs:
     outputs:
       actors: ${{ steps.plan.outputs.actors }}
       timeout: ${{ steps.plan.outputs.timeout }}
+      max_turns: ${{ steps.plan.outputs.max_turns }}
       job_timeout: ${{ steps.plan.outputs.job_timeout }}
       branch: ${{ steps.plan.outputs.branch }}
       cli_version: ${{ steps.plan.outputs.cli_version }}
@@ -145,6 +152,8 @@ jobs:
       run_agent: ${{ steps.read.outputs.run_agent }}
       ref: ${{ steps.read.outputs.ref }}
       revision: ${{ steps.read.outputs.revision }}
+      refused: ${{ steps.read.outputs.refused }}
+      cause: ${{ steps.read.outputs.cause }}
     steps:
       - name: Check out the product at the commit this workflow runs from
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -193,6 +202,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          PRODUCT_SHA: ${{ job.workflow_sha }}
         run: node product/scripts/agent-job.ts read . "$RUNNER_TEMP/revision"
 
       - name: Keep the Revision's inputs
@@ -226,8 +236,12 @@ jobs:
       base: ${{ steps.prepare.outputs.base }}
       reference_paths: ${{ steps.prepare.outputs.reference_paths }}
       started_at: ${{ steps.run.outputs.started_at }}
+      # A job cancelled while it waited in the queue of its branch ran no step, and has no output.
+      began: ${{ steps.begin.outputs.began }}
+      cause: ${{ steps.record.outputs.cause || steps.prepare.outputs.cause || steps.align.outputs.cause || steps.lock.outputs.cause || steps.canary.outputs.cause || steps.patch.outputs.cause }}
     steps:
       - name: Name the product commit
+        id: begin
         env:
           PRODUCT_REPOSITORY: ${{ job.workflow_repository }}
           PRODUCT_SHA: ${{ job.workflow_sha }}
@@ -240,6 +254,7 @@ jobs:
             echo "RUN=$RUNNER_TEMP/aidlc-run"
             if [ "$PULL_REQUEST" != 0 ]; then echo "REVISION=$RUNNER_TEMP/revision"; fi
           } >> "$GITHUB_ENV"
+          echo "began=true" >> "$GITHUB_OUTPUT"
 
       - name: Check out the product
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -306,6 +321,7 @@ jobs:
 
       - name: Bring the Contract copies in line with the approved Contracts
         if: inputs.stage == 'code'
+        id: align
         run: node home/product/scripts/agent-job.ts align home "$GITHUB_WORKSPACE/work"
 
       # A service: Java, and the Devkit libraries at the pinned tag in the local Maven repository,
@@ -341,6 +357,7 @@ jobs:
         run: node home/product/scripts/agent-job.ts plant-canary "$GITHUB_WORKSPACE/work" "$RUN"
 
       - name: Lock the view and remove the checkouts it was built from
+        id: lock
         run: |
           set -euo pipefail
           node home/product/scripts/agent-job.ts lock "$VIEW"
@@ -403,15 +420,25 @@ jobs:
           retention-days: 30
           if-no-files-found: warn
 
+      # The cause, when the Agent did not end successfully: its max_turns, the usage limit, its
+      # timeout (the step above then fails), a cancel (it is cancelled) or an error of its
+      # session. When the Agent never ran, the step that failed before it is the cause.
       - name: Read the Agent record
-        if: always() && steps.prepare.outcome == 'success'
+        if: always() && steps.prepare.outcome == 'success' && steps.run.outcome != 'skipped'
+        id: record
+        env:
+          AGENT_STEP: ${{ steps.run.outcome }}
+          TIMEOUT: ${{ needs.guard.outputs.timeout }}
+          MAX_TURNS: ${{ needs.guard.outputs.max_turns }}
         run: node adapter/product/scripts/agent-job.ts record "$RUN"
 
       - name: Check the canary
         if: inputs.canary
+        id: canary
         run: node adapter/product/scripts/agent-job.ts canary "$RUN"
 
       - name: Carry the change out as a patch
+        id: patch
         run: node adapter/product/scripts/agent-job.ts patch "$GITHUB_WORKSPACE/work" "$VIEW" "$RUN" "$RUNNER_TEMP/changes"
 
       - name: Upload the change
@@ -432,6 +459,7 @@ jobs:
       contents: read
     outputs:
       pull_request: ${{ steps.publish.outputs.pull_request }}
+      cause: ${{ steps.check.outputs.cause || steps.render.outputs.cause || steps.publish.outputs.cause }}
     env:
       STAGE: ${{ inputs.stage }}
       SUBJECT: ${{ inputs.subject }}
@@ -502,6 +530,7 @@ jobs:
           persist-credentials: false
 
       - name: Apply the change and check its paths
+        id: check
         run: node home/product/scripts/agent-job.ts check home "$GITHUB_WORKSPACE/work" "$RUNNER_TEMP/changes"
 
       # Design: the images are rendered here, from the mocks as published, before any token exists.
@@ -517,6 +546,7 @@ jobs:
 
       - name: Render every state of every mock
         if: inputs.stage == 'design'
+        id: render
         run: node home/product/scripts/agent-job.ts render home "$GITHUB_WORKSPACE/work" reference
 
       - name: Mint the agent App token for the working repository
@@ -542,3 +572,67 @@ jobs:
           # The name the agent job uploaded the transcript under, even when only publish is re-run.
           TRANSCRIPT: ${{ needs.guard.outputs.transcript }}
         run: node home/product/scripts/agent-job.ts publish home "$GITHUB_WORKSPACE/work" "$RUNNER_TEMP/changes"
+
+  notify:
+    needs: [guard, read, agent, publish]
+    # Only after a job of the adapter failed or was cancelled, and only for the admitted logins:
+    # the agent environment holds the App's key. `always()`, because a job killed by its
+    # `timeout-minutes` ends cancelled and would skip a job that says `failure() || cancelled()`.
+    if: >-
+      always() &&
+      needs.guard.result == 'success' &&
+      !(!contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')) &&
+      contains(fromJSON(needs.guard.outputs.actors), github.actor) &&
+      contains(fromJSON(needs.guard.outputs.actors), github.triggering_actor)
+    runs-on: ubuntu-latest
+    environment: agent
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      REPOSITORY: ${{ inputs.repository }}
+      BRANCH: ${{ needs.guard.outputs.branch }}
+      PULL_REQUEST: ${{ inputs.pull_request }}
+    steps:
+      - name: Check out the product at the commit this workflow runs from
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Name the cause and the ways on
+        id: stopped
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          PRODUCT_SHA: ${{ job.workflow_sha }}
+        run: node product/scripts/agent-job.ts stopped "$RUNNER_TEMP/stopped.md"
+
+      - name: Name the working repository
+        if: steps.stopped.outputs.comment == 'true'
+        run: echo "REPOSITORY_NAME=${REPOSITORY#*/}" >> "$GITHUB_ENV"
+
+      - name: Mint the agent App token to comment on the pull request
+        if: steps.stopped.outputs.comment == 'true'
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ env.REPOSITORY_NAME }}
+          permission-pull-requests: write
+
+      - name: Post "Work item stopped" on the pull request
+        if: steps.stopped.outputs.comment == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: node product/scripts/agent-job.ts notify "$RUNNER_TEMP/stopped.md"
