@@ -11,7 +11,9 @@
 //   check, which keeps every Contract copy out of reach.
 // - Every commit the adapter makes on a code branch carries `Refs: <story>`; the Agent's also
 //   `Implements: <tasks>`, the story's Tasks on this Target. The CI overlay reads the stories
-//   whose code a Target holds from those trailers.
+//   whose code a Target holds from those trailers. Code for a changed Contract has no story: its
+//   commits carry `Contract: <provider>` instead, so the stories it checks are those already on
+//   `main`.
 // - On an app, the interface is built from the design system's `ds-` components (FDS-001): the
 //   Agent's self-check reads every template outside the design system's own folder, which the
 //   Agent may not write.
@@ -76,6 +78,22 @@ export function contractAlignment(target: CodeTarget, approved: readonly Snapsho
   return { write, remove };
 }
 
+/**
+ * The change of the Contract copies among a pull request's files, as GitHub lists them with their
+ * patches, in the form of a diff: what a Revision of Code for a changed Contract reads, as the
+ * proposal read the adapter's own diff. A file whose patch GitHub left out is named without it.
+ */
+export function contractChangeOfFiles(files: ReadonlyArray<{ filename: string; status?: string; patch?: string }>): string {
+  const copies = files.filter((f) => f.filename.startsWith(`${OWN_CONTRACT}/`) || f.filename.startsWith(`${CONSUMED_CONTRACTS}/`));
+  if (copies.length === 0) return "This pull request changes no Contract copy.\n";
+  return copies
+    .map((f) => {
+      const head = `diff --git a/${f.filename} b/${f.filename}\n${f.status === "added" ? "new file\n" : f.status === "removed" ? "deleted file\n" : ""}--- ${f.status === "added" ? "/dev/null" : `a/${f.filename}`}\n+++ ${f.status === "removed" ? "/dev/null" : `b/${f.filename}`}\n`;
+      return f.patch === undefined ? `${head}(GitHub shows no patch of this file: read it in the working tree)\n` : `${head}${f.patch}\n`;
+    })
+    .join("");
+}
+
 // ---------------------------------------------------------------------------------------------
 // The design system's components on an app
 
@@ -118,12 +136,14 @@ export function designSystemProblems(files: readonly SnapshotFile[]): Problem[] 
 // ---------------------------------------------------------------------------------------------
 // Commits
 
+/**
+ * What a Code commit is for: a story, with its title from its front matter and its Tasks on this
+ * Target, or a changed Contract, named by the Target that provides it.
+ */
+export type CodeSubject = { story: string; storyTitle: string; tasks: readonly string[] } | { contract: string };
+
 export type CommitInput = {
-  story: string;
-  /** The story's title, from its front matter. */
-  storyTitle: string;
-  /** The story's Tasks on this Target. */
-  tasks: readonly string[];
+  subject: CodeSubject;
   agent: string;
   branch: string;
   product: { repository: string; sha: string };
@@ -132,35 +152,47 @@ export type CommitInput = {
 };
 
 /**
- * The message of the Agent's commit, in Conventional Commits form: the story as scope, then the
- * trailers `Refs`, `Implements` and `Product`. A merge commit keeps them on `main`.
+ * The message of the Agent's commit, in Conventional Commits form: the story (or the changed
+ * Contract) as scope, then the trailers `Refs` and `Implements` (or `Contract`) and `Product`. A
+ * merge commit keeps them on `main`.
  */
 export function codeCommitMessage(input: CommitInput): string {
+  const s = input.subject;
+  const scope = scopeOf(s);
+  const title = "story" in s ? s.storyTitle : `the code for the changed Contract ${s.contract}`;
   const subject = input.revision
-    ? `fix(${input.story}): revision ${input.revision.number} of ${input.storyTitle}`
-    : `feat(${input.story}): ${input.storyTitle}`;
+    ? `fix(${scope}): revision ${input.revision.number} of ${title}`
+    : "story" in s
+      ? `feat(${scope}): ${s.storyTitle}`
+      : `feat(${scope}): bring the code in line with the changed Contract`;
   const body = input.revision
     ? `Revision ${input.revision.number} by the ${input.agent} Agent of the Work item ${input.branch}, answering ${input.revision.reviews.join(", ")} of pull request #${input.revision.pullRequest}.`
     : `Proposed by the ${input.agent} Agent for the Work item ${input.branch}.`;
-  return `${oneLine(subject)}\n\n${body}\n\n${trailers(input.story, input.tasks, input.product)}`;
+  const implemented = "story" in s ? `Implements: ${s.tasks.join(", ")}\n` : "";
+  return `${oneLine(subject)}\n\n${body}\n\n${refsOf(s)}${implemented}Product: ${input.product.repository}@${input.product.sha}\n`;
 }
 
 /** The message of the adapter's own commit that brings the Contract copies in line. */
-export function alignmentCommitMessage(input: { story: string; delivery: string; deliverySha: string; alignment: ContractAlignment; product: { repository: string; sha: string } }): string {
+export function alignmentCommitMessage(input: { subject: CodeSubject; delivery: string; deliverySha: string; alignment: ContractAlignment; product: { repository: string; sha: string } }): string {
   const files = [...input.alignment.write.map((f) => `- ${f.path}`), ...input.alignment.remove.map((path) => `- ${path} (removed)`)];
   return [
-    `chore(${input.story}): bring the Contract copies in line`,
+    `chore(${scopeOf(input.subject)}): bring the Contract copies in line`,
     "",
     `The approved Contracts of ${input.delivery} at ${input.deliverySha.slice(0, 7)}, copied by the adapter before the Agent ran:`,
     "",
     ...files,
     "",
-    `Refs: ${input.story}\nProduct: ${input.product.repository}@${input.product.sha}`,
+    `${refsOf(input.subject)}Product: ${input.product.repository}@${input.product.sha}`,
   ].join("\n").concat("\n");
 }
 
-function trailers(story: string, tasks: readonly string[], product: { repository: string; sha: string }): string {
-  return `Refs: ${story}\nImplements: ${tasks.join(", ")}\nProduct: ${product.repository}@${product.sha}\n`;
+function scopeOf(subject: CodeSubject): string {
+  return "story" in subject ? subject.story : subject.contract;
+}
+
+/** The trailer that names what the commit is for: `Refs: <story>`, or `Contract: <provider>`. */
+function refsOf(subject: CodeSubject): string {
+  return "story" in subject ? `Refs: ${subject.story}\n` : `Contract: ${subject.contract}\n`;
 }
 
 function oneLine(text: string): string {

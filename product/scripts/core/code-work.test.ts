@@ -6,6 +6,7 @@ import {
   codeCommitMessage,
   codeTargetOf,
   contractAlignment,
+  contractChangeOfFiles,
   designSystemProblems,
   failedChecks,
   identifiersInOutput,
@@ -90,18 +91,18 @@ test("Contract copies in line: an app has no Contract of its own, and gets each 
 const product = { repository: "aidlc-sandbox/aidlc", sha: "0123456789abcdef" };
 
 test("the Agent's commit is a Conventional Commit scoped by the story, ending with Refs, Implements and Product", () => {
-  const message = codeCommitMessage({ story: "DEP-E01-S02", storyTitle: "Category parameters", tasks: ["DEP-E01-S02-T1", "DEP-E01-S02-T3"], agent: "code-service", branch: "aidlc/code/DEP-E01-S02", product });
+  const message = codeCommitMessage({ subject: { story: "DEP-E01-S02", storyTitle: "Category parameters", tasks: ["DEP-E01-S02-T1", "DEP-E01-S02-T3"] }, agent: "code-service", branch: "aidlc/code/DEP-E01-S02", product });
   assert.equal(
     message,
     "feat(DEP-E01-S02): Category parameters\n\nProposed by the code-service Agent for the Work item aidlc/code/DEP-E01-S02.\n\nRefs: DEP-E01-S02\nImplements: DEP-E01-S02-T1, DEP-E01-S02-T3\nProduct: aidlc-sandbox/aidlc@0123456789abcdef\n",
   );
-  const revision = codeCommitMessage({ story: "DEP-E01-S02", storyTitle: "Category\nparameters", tasks: ["DEP-E01-S02-T1"], agent: "code-service", branch: "aidlc/code/DEP-E01-S02", product, revision: { number: 2, pullRequest: 7, reviews: ["R1", "R2"] } });
+  const revision = codeCommitMessage({ subject: { story: "DEP-E01-S02", storyTitle: "Category\nparameters", tasks: ["DEP-E01-S02-T1"] }, agent: "code-service", branch: "aidlc/code/DEP-E01-S02", product, revision: { number: 2, pullRequest: 7, reviews: ["R1", "R2"] } });
   assert.match(revision, /^fix\(DEP-E01-S02\): revision 2 of Category parameters\n\nRevision 2 by the code-service Agent of the Work item aidlc\/code\/DEP-E01-S02, answering R1, R2 of pull request #7\.\n\nRefs: DEP-E01-S02\nImplements: DEP-E01-S02-T1\n/);
 });
 
 test("the adapter's own commit of the Contract copies carries Refs too, and lists what it changed", () => {
   const message = alignmentCommitMessage({
-    story: "DEP-E01-S02",
+    subject: { story: "DEP-E01-S02", storyTitle: "Category parameters", tasks: ["DEP-E01-S02-T1"] },
     delivery: "aidlc-sandbox/depreciation",
     deliverySha: "87135e6aabbcc",
     alignment: { write: [{ path: "src/main/contracts/openapi.yaml", text: "" }], remove: ["src/main/contracts/old.yaml"] },
@@ -111,6 +112,47 @@ test("the adapter's own commit of the Contract copies carries Refs too, and list
   assert.match(message, /of aidlc-sandbox\/depreciation at 87135e6/);
   assert.match(message, /- src\/main\/contracts\/openapi.yaml\n- src\/main\/contracts\/old.yaml \(removed\)\n/);
   assert.match(message, /\n\nRefs: DEP-E01-S02\nProduct: aidlc-sandbox\/aidlc@0123456789abcdef\n$/);
+});
+
+test("Code for a changed Contract has no story: its commits name the Contract as scope and in a Contract trailer, with no Refs or Implements", () => {
+  const subject = { contract: "depreciation-service" };
+  const message = codeCommitMessage({ subject, agent: "code-app", branch: "aidlc/code/depreciation-app/depreciation-service-1", product });
+  assert.equal(
+    message,
+    "feat(depreciation-service): bring the code in line with the changed Contract\n\nProposed by the code-app Agent for the Work item aidlc/code/depreciation-app/depreciation-service-1.\n\nContract: depreciation-service\nProduct: aidlc-sandbox/aidlc@0123456789abcdef\n",
+  );
+  const revision = codeCommitMessage({ subject, agent: "code-app", branch: "aidlc/code/depreciation-app/depreciation-service-1", product, revision: { number: 1, pullRequest: 4, reviews: ["R1"] } });
+  assert.match(revision, /^fix\(depreciation-service\): revision 1 of the code for the changed Contract depreciation-service\n/);
+  const alignment = alignmentCommitMessage({ subject, delivery: "aidlc-sandbox/depreciation", deliverySha: "87135e6aabbcc", alignment: { write: [{ path: "contracts/depreciation-service/openapi.yaml", text: "" }], remove: [] }, product });
+  assert.match(alignment, /^chore\(depreciation-service\): bring the Contract copies in line\n/);
+  assert.match(alignment, /\n\nContract: depreciation-service\nProduct: aidlc-sandbox\/aidlc@0123456789abcdef\n$/);
+  assert.doesNotMatch(`${message}${alignment}`, /Refs:|Implements:/, "the CI overlay reads no story from them");
+});
+
+test("a Revision of Code for a changed Contract reads the change of the copies from the pull request's files", () => {
+  const diff = contractChangeOfFiles([
+    { filename: "src/app/core/api.ts", status: "modified", patch: "@@ -1 +1 @@\n-a\n+b" },
+    { filename: "contracts/depreciation-service/openapi.yaml", status: "modified", patch: "@@ -10,1 +10,2 @@\n   get:\n+    description: x" },
+    { filename: "contracts/depreciation-service/asyncapi.yaml", status: "added" },
+  ]);
+  assert.equal(
+    diff,
+    [
+      "diff --git a/contracts/depreciation-service/openapi.yaml b/contracts/depreciation-service/openapi.yaml",
+      "--- a/contracts/depreciation-service/openapi.yaml",
+      "+++ b/contracts/depreciation-service/openapi.yaml",
+      "@@ -10,1 +10,2 @@",
+      "   get:",
+      "+    description: x",
+      "diff --git a/contracts/depreciation-service/asyncapi.yaml b/contracts/depreciation-service/asyncapi.yaml",
+      "new file",
+      "--- /dev/null",
+      "+++ b/contracts/depreciation-service/asyncapi.yaml",
+      "(GitHub shows no patch of this file: read it in the working tree)",
+      "",
+    ].join("\n"),
+  );
+  assert.equal(contractChangeOfFiles([{ filename: "src/main/java/A.java", patch: "" }]), "This pull request changes no Contract copy.\n");
 });
 
 test("a check that did not succeed failed, a skipped or cancelled one included; context and verdict jobs are not checks", () => {

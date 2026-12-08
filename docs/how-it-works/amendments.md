@@ -88,6 +88,11 @@ per Amendment, as for a review, and the Revision counts towards `revision_limit`
 ([reference](reference.md)). A Code pull request also gets the Target's copies of a changed
 Contract at that Revision, as every Code job does.
 
+An Amendment of a Contract also reaches the Targets whose code is already on `main`: where a
+Target's copy still differs after the merge, "next work" starts Code for the changed Contract
+there, once no code pull request is open on it
+([Agents and Runtimes](agents-and-runtimes.md#code-for-a-changed-contract)).
+
 ```mermaid
 sequenceDiagram
   participant Down as Downstream pull request

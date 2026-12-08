@@ -164,6 +164,23 @@ Link a line you did not change as `blob:<path>#L<line>`. Never write a comment o
 The adapter adds what the Amendment answers and the Artifacts and pull requests that cite the
 one you correct, listed by a script.
 
+## A changed Contract
+
+When `work.json` has a `contract`, you are a Code Agent with no story: an Amendment changed the
+approved Contract `contract.provider`, and this Target's copy on `main` still differs. The
+adapter already brought the copies in line (`contract.copies`) in its own commit, and
+`contract.diff` shows what changed. `tasks` is empty.
+
+1. Read the diff, then the code and the tests that serve or call what it changes. Read the
+   decisions and the stories that cite the changed operations or messages, as your Skill reads
+   them, and leave the story steps of your Skill aside.
+2. Change only the code and the tests the changed Contract touches, test-first, and keep every
+   earlier story's behaviour and tests. When the change needs no code, change no file: the pull
+   request still opens with the copies, and its body says why.
+3. Walk your Skill's self-check; it checks the stories whose code is already on `main`.
+4. Write the body file as for a proposal: what you changed for which part of the diff, with
+   links to the lines.
+
 ## Revisions
 
 When `work.json` has a `revision`, your pull request is open and its owners asked for changes.

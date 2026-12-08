@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { agentPrompt, artifactNames, branchOf, canaryProblems, codeInputsProblem, failureCause, identityOf, recordInputs, stageOf, subjectNameOf, subjectOf, viewPaths, workItemOf, workOf, type FullAgentDefinition } from "./agent-work.ts";
+import { agentPrompt, artifactNames, branchOf, canaryProblems, codeInputsProblem, failureCause, identityOf, recordInputs, stageInputOf, stageOf, subjectNameOf, subjectOf, viewPaths, workItemOf, workOf, type ContractCodeItem, type FullAgentDefinition } from "./agent-work.ts";
 
 const planning: FullAgentDefinition = {
   name: "planning",
@@ -98,7 +98,6 @@ test("the Design Work item is an epic, on aidlc/design/<epic>, and fills <epic> 
 
 test("a Stage without a Work item in the adapter, or a subject that is not a code, is refused", () => {
   assert.throws(() => workItemOf("review", "DEP"), /"review" has no Work item/);
-  assert.throws(() => workItemOf("code", "depreciation-app/depreciation-service-1"), /not a story identifier: Code for a changed Contract/);
   for (const code of ["dep", "DEP/x", "D", ""]) assert.throws(() => workItemOf("planning", code), /not a Bounded context code/, code);
 });
 
@@ -128,6 +127,7 @@ test("work.json names the working tree, the view's folders, the Skills and the b
     pull_request_body: "/home/runner/work/_temp/aidlc/output/pull-request.md",
     revision: null,
     amendment: null,
+    contract: null,
   });
   assert.equal(workOf({ ...input, definition: { ...planning, reads: ["standards.backend"] } }).folders.reference, "/home/runner/work/_temp/aidlc/reference");
 });
@@ -328,7 +328,7 @@ test("the Code Work item is a story on aidlc/code/<story>, run by the Agent of i
   assert.equal(stageOf(item, code.target).repository, "service");
   assert.equal(stageOf(item, { ...code.target, kind: "app" }).agent, "code-app");
   assert.throws(() => stageOf(item, null), /needs its Target/);
-  for (const subject of ["DEP-E01", "DEP", "DEP-E01-S01-T1", "dep-e01-s01"]) assert.throws(() => workItemOf("code", subject), /not a story identifier/, subject);
+  for (const subject of ["DEP-E01", "DEP", "DEP-E01-S01-T1", "dep-e01-s01"]) assert.throws(() => workItemOf("code", subject), /neither a story identifier nor Code for a changed Contract/, subject);
 });
 
 test("Code's work.json names its Target, the story's Tasks there and the Delivery repository's folder in the view", () => {
@@ -386,4 +386,45 @@ test("a Revision of a red draft receives the failed checks, and its prompt says 
   const inputs = recordInputs({ work, referencePaths: [], reference: null, trigger: { event: '"Request changes" review', actor: "fabio-vitali" } });
   assert.ok(inputs.some((i) => i.input === "the failed checks of the red draft"));
   assert.doesNotMatch(agentPrompt(workOf({ ...codeInput, revision: { number: 1, limit: 5, pullRequest: 2 } }), "x"), /red draft/);
+});
+
+const contractItem = workItemOf("code", "depreciation-app/depreciation-service-1") as ContractCodeItem;
+const contractInput = { ...appInput, item: contractItem, code: { ...appInput.code, tasks: [] } };
+
+test("Code for a changed Contract is a code subject <target>/<contract>-<n> on aidlc/code/<target>/<contract>-<n>, run by the Agent of its Target's kind", () => {
+  assert.deepEqual(contractItem, { kind: "contract-code", target: "depreciation-app", contract: "depreciation-service", n: 1, code: null });
+  assert.equal(branchOf(contractItem), "aidlc/code/depreciation-app/depreciation-service-1");
+  assert.equal(subjectNameOf(contractItem), "depreciation-app/depreciation-service-1");
+  assert.equal(subjectOf(contractItem), "the changed Contract `depreciation-service` on `depreciation-app`");
+  assert.equal(artifactNames(contractItem, 1).changes, "changes-contract-code-depreciation-app-depreciation-service-1-1");
+  assert.equal(stageOf(contractItem, appInput.code.target).agent, "code-app");
+  assert.equal(stageInputOf(contractItem), "code", "a review on its pull request revises it as Code");
+  assert.throws(() => identityOf(contractItem), /needs the Bounded context code of its Run/);
+  assert.deepEqual(identityOf({ ...contractItem, code: "DEP" }), { code: "DEP" });
+  assert.deepEqual(workItemOf("code", "svc-2/svc-2-12"), { kind: "contract-code", target: "svc-2", contract: "svc-2", n: 12, code: null });
+  for (const subject of ["depreciation-app/depreciation-service", "depreciation-app/depreciation-service-0", "App/x-1", "a/b/c-1", "depreciation-app/-1"]) {
+    assert.throws(() => workItemOf("code", subject), /neither a story identifier nor Code for a changed Contract/, subject);
+  }
+});
+
+test("Code for a changed Contract has no Tasks and no design proposal; work.json names the Contract, the copies and the diff the adapter writes", () => {
+  const work = workOf({ ...contractInput, item: { ...contractItem, code: "DEP" } });
+  assert.equal(work.stage, "code");
+  assert.equal(work.subject, "depreciation-app/depreciation-service-1");
+  assert.equal(work.work_item, "aidlc/code/depreciation-app/depreciation-service-1");
+  assert.equal(work.code, "DEP");
+  assert.deepEqual(work.tasks, []);
+  assert.deepEqual(work.contract, { provider: "depreciation-service", role: "consumes", copies: "contracts/depreciation-service/", diff: "/home/runner/work/_temp/aidlc/input/contract.diff" });
+  assert.ok(!work.delivery?.inputs.some((path) => path.startsWith("docs/designs/")), "a changed Contract changes no screen");
+  const prompt = agentPrompt(work, "Write the screens.");
+  assert.match(prompt, /# This execution brings the code in line with the changed Contract `depreciation-service`/);
+  assert.match(prompt, /`\/home\/runner\/work\/_temp\/aidlc\/input\/contract\.diff` shows that change/);
+  const inputs = recordInputs({ work, referencePaths: [], reference: null, trigger: { event: "push to `main`", actor: "fabio-vitali" } });
+  assert.ok(inputs.some((i) => i.input === "the change of the Contract `depreciation-service` brought in line" && i.origin === "`aidlc-sandbox/depreciation`, `main` at `87135e6`"));
+
+  const own = workOf({ ...codeInput, item: { kind: "contract-code", target: "depreciation-service", contract: "depreciation-service", n: 2, code: "DEP" }, code: { ...code, tasks: [] } });
+  assert.deepEqual(own.contract, { provider: "depreciation-service", role: "provides", copies: "src/main/contracts/", diff: "/home/runner/work/_temp/aidlc/input/contract.diff" });
+  assert.throws(() => workOf({ ...contractInput, item: { ...contractItem, code: "DEP", contract: "ledger-service" } }), /neither provides nor consumes the Contract ledger-service/);
+  assert.throws(() => workOf({ ...contractInput, item: { ...contractItem, code: "DEP", target: "other-app" } }), /names the Target other-app, and the repository is the Target depreciation-app/);
+  assert.equal(workOf({ ...codeInput }).contract, null, "the code of a story has no changed Contract");
 });

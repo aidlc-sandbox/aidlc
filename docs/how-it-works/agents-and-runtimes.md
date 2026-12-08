@@ -192,6 +192,37 @@ The Code Work item works in a Target repository, and its callers also name the R
   whose code the Target holds. It opens the pull request as a **draft**; the CI overlay marks it
   ready, or names it red ([below](#the-code-quality-bar)).
 
+### Code for a changed Contract
+
+A merged Amendment can change an approved Contract
+([Gaps and Amendments](amendments.md)). Every Code job brings the copies of its Target in line,
+so an open code pull request gets the change at its next Revision. Where the copy on a Target's
+`main` still differs, "next work" starts **Code for the changed Contract** on
+`aidlc/code/<target>/<contract>-<n>` once the Target's queue is free, before the next story
+([The Run and "next work"](run-and-next-work.md)). It is a Code Work item with no story:
+
+- **`guard`** reads the Bounded context code from the Delivery repository, since the branch
+  names only the Target and the Contract, and refuses a Target that neither provides nor
+  consumes that Contract.
+- **`agent`** runs the Agent of the Target's kind. `work.json` has no Tasks, and a `contract`
+  entry instead: the Contract, whether the Target provides or consumes it, where its copies
+  are, and `contract.diff`, the change of the copies that `align` brought in line. A proposal
+  whose copies are already in line fails there, since there is nothing to bring the code in
+  line with. On an app the view holds no design proposal: the change is in how the code calls
+  the Contract, not in what a screen shows. The prompt and the
+  [Product instruction file](../../product/AGENTS.md) say to change only what the Contract
+  touches and keep every earlier story's tests.
+- **`publish`** commits the copies and then the Agent's change, as for a story, with the
+  trailer `Contract: <provider>` in place of `Refs` and `Implements`. The CI overlay therefore
+  checks the stories already on `main`. The pull request opens as a draft even when the Agent
+  changed no code, since the copies alone are a change.
+- **A Revision** of it reads the change of the copies again from the pull request's files, as
+  `contract.diff`.
+
+The report finds these Work items by their branch alone
+([`revision.ts`](../../product/scripts/core/revision.ts), `workItemOfBranch`), and counts them
+in their own section.
+
 ### A Revision
 
 A "Request changes" review on a product pull request reaches the reusable workflow `aidlc`

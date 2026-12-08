@@ -56,7 +56,8 @@ flowchart TB
 - **One queue per Target**: Code waits while any `aidlc/code/*` branch is open there; epics go
   in the Plan's order and stories by number, and a frontend queue stops at the first story
   whose epic has no approved Design. The backend and frontend of one story start together when
-  both can. A changed Contract goes before the next story.
+  both can. A changed Contract goes before the next story: Code for it brings the Target's
+  code in line with the copies ([Agents and Runtimes](agents-and-runtimes.md#code-for-a-changed-contract)).
 - **An Amendment** starts for an approved Artifact that an open pull request reports a Gap on,
   one open per Artifact; **nothing that depends on an Artifact under an open Amendment** starts
   ([Gaps and Amendments](amendments.md#what-starts-an-amendment)).

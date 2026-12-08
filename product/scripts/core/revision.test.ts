@@ -101,7 +101,7 @@ test("a Work item branch names its Work item; other branches and unknown Stages 
   assert.deepEqual(workItemOfBranch("aidlc/stories/DEP-E01"), { kind: "stories", epic: "DEP-E01" });
   assert.deepEqual(workItemOfBranch("aidlc/design/DEP-E01"), { kind: "design", epic: "DEP-E01" });
   assert.deepEqual(workItemOfBranch("aidlc/code/DEP-E01-S01"), { kind: "code", story: "DEP-E01-S01" });
-  for (const ref of ["aidlc/planning/dep", "aidlc/stories/DEP", "aidlc/design/DEP", "aidlc/code/DEP-E01", "aidlc/code/depreciation-app/depreciation-service-1", "aidlc/planning/DEP/x", "aidlc/scope/DEP", "main", "aidlc/planning/"]) assert.equal(workItemOfBranch(ref), null, ref);
+  for (const ref of ["aidlc/planning/dep", "aidlc/stories/DEP", "aidlc/design/DEP", "aidlc/code/DEP-E01", "aidlc/code/depreciation-app/depreciation-service", "aidlc/planning/DEP/x", "aidlc/scope/DEP", "main", "aidlc/planning/"]) assert.equal(workItemOfBranch(ref), null, ref);
 });
 
 test("the adapter admits the operator always, and a Proxy reviewer only for a review", () => {
@@ -389,7 +389,12 @@ test("an Amendment branch names its Amendment Work item, so a review on it start
   assert.deepEqual(workItemOfBranch("aidlc/amend/architecture/depreciation-service-1"), { kind: "amendment", stage: "architecture", artifact: "depreciation-service", n: 1, code: null });
   assert.deepEqual(workItemOfBranch("aidlc/amend/stories/DEP-E01-S02-2"), { kind: "amendment", stage: "stories", artifact: "DEP-E01-S02", n: 2, code: "DEP" });
   assert.equal(workItemOfBranch("aidlc/amend/review/DEP-E01-1"), null);
-  assert.equal(workItemOfBranch("aidlc/code/depreciation-app/depreciation-service-1"), null);
+});
+
+test("Code for a changed Contract is named by its branch alone, so a review revises it and the report counts it apart", () => {
+  assert.deepEqual(workItemOfBranch("aidlc/code/depreciation-app/depreciation-service-1"), { kind: "contract-code", target: "depreciation-app", contract: "depreciation-service", n: 1, code: null });
+  assert.equal(workItemOfBranch("aidlc/code/depreciation-service/depreciation-service-3")?.kind, "contract-code");
+  assert.equal(workItemOfBranch("aidlc/code/DEP-E01-S01")?.kind, "code");
 });
 
 test("a merged Amendment newer than the last commit starts a Revision with no review, answering it as A1", () => {

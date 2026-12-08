@@ -51,7 +51,7 @@ on:
         type: string
         required: true
       subject:
-        description: "The Work item's subject, the rest of its branch: the Bounded context code for Planning and Architecture, the epic for Stories and Design, the story for Code"
+        description: "The Work item's subject, the rest of its branch: the Bounded context code for Planning and Architecture, the epic for Stories and Design, the story for Code, or <target>/<contract>-<n> for Code for a changed Contract"
         type: string
         required: true
       repository:
