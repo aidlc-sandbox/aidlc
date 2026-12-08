@@ -231,6 +231,14 @@ export function checkManifest(snapshot: ManifestSnapshot): Problem[] {
   return problems;
 }
 
+/** The operation identifiers of one Contract file, OpenAPI or AsyncAPI; none when it is not one. */
+export function contractOperations(file: string, value: unknown): string[] {
+  const ignore = (): void => {};
+  if (file === "openapi.yaml") return openApiOperations(value, file, ignore);
+  if (file === "asyncapi.yaml") return asyncApiOperations(value, file, ignore);
+  return [];
+}
+
 const HTTP_METHODS = ["get", "put", "post", "delete", "options", "head", "patch", "trace"];
 
 /** The `operationId` of every operation of an OpenAPI 3.1 document; reports what is wrong. */

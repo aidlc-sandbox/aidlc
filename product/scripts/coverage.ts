@@ -6,7 +6,7 @@
 //     excluded in docs/plan.md with a reason. The required check on Planning pull requests.
 //   epic <epic-id> [root]
 //     Every rule of that epic's `covers` is in one of its stories' `covers` (docs/stories/,
-//     by their `epic`). The required check on that epic's Stories pull request.
+//     by their `epic`). stories.ts runs the same level in the required check `stories`.
 //
 // Exits non-zero and prints every uncovered rule when the check fails.
 // Usage: node product/scripts/coverage.ts plan

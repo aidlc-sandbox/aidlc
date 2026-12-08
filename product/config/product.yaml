@@ -71,6 +71,7 @@ baseline:
         - checks / architecture-decisions
         - checks / catalog-consultation
         - checks / repository-manifest
+        - checks / stories
       dismiss_stale_reviews_on_push: true
       allowed_merge_methods: [merge]
       bypass_actors: []

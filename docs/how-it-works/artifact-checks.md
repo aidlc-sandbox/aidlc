@@ -1,8 +1,8 @@
-# Artifact checks: coverage, the Catalog consultation and Architecture
+# Artifact checks: coverage, the Catalog consultation, Architecture and stories
 
 These checks read the Artifacts of a Delivery repository and fail a pull request that silently
 drops a rule of the specification, skips a Catalog entry, cites a Standards rule that does not
-exist or proposes a Target that cannot be created
+exist, proposes a Target that cannot be created or gives a Task an operation no Contract has
 ([ADR-0009](../adr/0009-a-stage-sees-only-the-reference-material-it-is-entitled-to.md),
 [ADR-0010](../adr/0010-the-product-configuration-is-the-single-source.md)). Each
 is a pure core over the parsed front matter, with a thin executor run from the root of the
@@ -23,6 +23,10 @@ flowchart LR
   manifest[/Repository manifest/] --> manifestCheck[Manifest check]
   contracts[/Contracts/] --> manifestCheck
   devkit --> manifestCheck
+  stories --> storiesCheck[Stories check]
+  index --> storiesCheck
+  manifest --> storiesCheck
+  contracts --> storiesCheck
 ```
 
 ## Coverage
@@ -95,6 +99,35 @@ the manifest names. The Architecture Agent reports a missing scaffolder as a Gap
 same check again on `main` before it creates any Target repository
 ([The repositories of a Run](repositories.md#provisioning-the-target-repositories)).
 
+## Stories and their Tasks
+
+`product/scripts/stories.ts` reads the stories under `docs/stories/`, with the Specification
+index, the epics, the decisions, the manifest and the Contracts of the same repository. It
+needs no Reference material: Stories never see it. It has two forms.
+
+- **`<epic-id>`**, for that epic's Stories pull request. The epic must exist and have at least
+  one story, and the epic-level [coverage](#coverage) must pass.
+- **`all`**, for any other pull request: every story, and the coverage of every epic that has
+  stories. With no story yet it has nothing to check.
+
+For each story:
+
+- `id` is `<epic>-Smm`, unique, and the file is named `<id>-<slug>.md`. `epic` is the epic its
+  identifier names, and an epic under `docs/epics/`;
+- `covers` cites only identifiers of the Specification index, and `decisions` only architecture
+  decisions;
+- `tasks` lists at least one Task, numbered `<story>-T1`, `<story>-T2`, ... in order. A Task
+  carries only `id`, `target` and `operations`. Its `target` is a Target of the manifest. Each
+  operation is `<target>#<operationId>`, belongs to the Task's Target or to one it `consumes`,
+  and is an operation of that Target's Contract, OpenAPI or AsyncAPI;
+- the body has the sections Story, Acceptance criteria and Tasks, in this order. The acceptance
+  criteria are written as Given, when, then, and each Task has its `### <task id>` heading;
+- the body names no file of a Target: a path under `src/`, or a folder and a file with a source
+  extension. A link to a Markdown Artifact of the Delivery repository is not a file of a Target.
+
+An operation the story needs and no Contract has is a Gap on that Contract. The Agent leaves
+it out of `operations`, so the check stays green while the Gap is open.
+
 ## Where they run
 
 The executors print one line per problem, as a GitHub annotation inside Actions, and exit
@@ -113,7 +146,11 @@ non-zero. They need the Product's dependencies installed, because they parse YAM
   Architecture pull request, which fails without them.
 - The Skills `architecture-decision` and `contract` run the same three commands in their
   self-checks, with the Agent's own copy of the Reference material.
-- The epic-level coverage becomes a required check with the Stage that proposes stories.
+- The stories check is the required check `stories` of every Delivery repository, from the
+  same workflow. It runs `all` on every pull request. On a Stories pull request,
+  `aidlc/stories/<epic>`, it also runs the form for that epic, which fails until the epic has
+  stories that cover it.
+- The Skill `story-with-tasks` runs `stories.ts <epic>` in its self-check.
 
 ## Portability
 

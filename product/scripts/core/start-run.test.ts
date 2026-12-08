@@ -161,6 +161,7 @@ test("the ruleset is the derived one and requires the index-freshness and Plan c
     { context: "checks / architecture-decisions" },
     { context: "checks / catalog-consultation" },
     { context: "checks / repository-manifest" },
+    { context: "checks / stories" },
   ]);
   const pr = ruleset.rules.find((r) => r.type === "pull_request");
   assert.ok(pr && pr.type === "pull_request");

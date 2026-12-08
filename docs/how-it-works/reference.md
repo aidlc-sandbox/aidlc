@@ -55,7 +55,7 @@ visibility of new repositories is a setting of the environment.
 | --- | --- | --- | --- |
 | `role_team_access` | `write` | `write` | `write` |
 | `ruleset.require_code_owner_review` | yes | yes | yes |
-| `ruleset.required_checks` | `checks / specification-index`, `checks / plan-coverage`, `checks / architecture-decisions`, `checks / catalog-consultation`, `checks / repository-manifest` | `checks / devkit` | `checks / devkit` |
+| `ruleset.required_checks` | `checks / specification-index`, `checks / plan-coverage`, `checks / architecture-decisions`, `checks / catalog-consultation`, `checks / repository-manifest`, `checks / stories` | `checks / devkit` | `checks / devkit` |
 | `ruleset.dismiss_stale_reviews_on_push` | yes | yes | yes |
 | `ruleset.allowed_merge_methods` | `merge` | `merge` | `merge` |
 | `ruleset.bypass_actors` | none | none | none |
@@ -117,6 +117,7 @@ a definition with `commands` must list `execute` in `tools`.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | [`architecture`](../../product/agents/architecture.md) | Proposes the architecture decisions of a Run, each microservice's Contract and the repository manifest. | `opus` | `high` | `architecture-decision`, `contract` | `read`, `search`, `edit`, `execute` | `node` | `standards`, `catalog.capabilities`, `devkit.index` | `docs/adr/<code>-AD-*.md`, `docs/contracts/**`, `docs/repositories.yaml` | `30` | `100` |
 | [`planning`](../../product/agents/planning.md) | Proposes the Plan of a Run and its epics from the Bounded context's functional specification. | `opus` | `high` | `plan-and-epics` | `read`, `search`, `edit`, `execute` | `node` |  | `docs/plan.md`, `docs/epics/<code>-E*.md` | `30` | `100` |
+| [`stories`](../../product/agents/stories.md) | Proposes the stories of one epic, each with its Tasks on the Targets and the Contract operations they touch. | `sonnet` | `medium` | `story-with-tasks` | `read`, `search`, `edit`, `execute` | `node` |  | `docs/stories/<epic>-S*.md` | `30` | `100` |
 
 ## Environments
 

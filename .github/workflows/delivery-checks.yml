@@ -85,6 +85,50 @@ jobs:
           fi
           node ../home/product/scripts/coverage.ts plan
 
+  # The stories are well formed, every Task names a Target of the manifest and operations of the
+  # Contracts it owns or consumes, and every rule of an epic's `covers` is in one of its stories
+  # (ADR-0009). Required on every pull request; before the first story it has nothing to check
+  # and passes, except on a Stories pull request, which must hold its epic's stories.
+  stories:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the Delivery repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: delivery
+          persist-credentials: false
+
+      - name: Check out the product at the commit this workflow runs from
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: product/scripts
+          path: home
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        working-directory: home
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+      - name: Every story and its Tasks are well formed, and each epic with stories is covered
+        working-directory: delivery
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          case "$HEAD_REF" in
+            aidlc/stories/*) node ../home/product/scripts/stories.ts "${HEAD_REF#aidlc/stories/}" ;;
+          esac
+          node ../home/product/scripts/stories.ts all
+
   # The architecture decisions are well formed and cite only rules of the Standards at the pinned
   # tag (ADR-0009). Required on every pull request; before Architecture it has nothing to check
   # and passes, except on an Architecture pull request, which fails without decisions.
