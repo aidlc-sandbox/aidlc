@@ -1,0 +1,173 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  alignmentCommitMessage,
+  CHECKS_MARKER,
+  codeCommitMessage,
+  codeTargetOf,
+  contractAlignment,
+  failedChecks,
+  identifiersInOutput,
+  latestChecksComment,
+  redDraftComment,
+  storyAndCodeOf,
+  storyFile,
+  tasksOnTarget,
+} from "./code-work.ts";
+
+const manifest = {
+  targets: [
+    { id: "depreciation-service", kind: "service", repository: "depreciation-service", consumes: [] },
+    { id: "depreciation-app", kind: "app", repository: "depreciation-app", consumes: ["depreciation-service"] },
+    { id: "batch", kind: "job", repository: "batch", consumes: [] },
+  ],
+};
+
+const story = {
+  path: "docs/stories/DEP-E01-S02-category-parameters.md",
+  frontMatter: {
+    id: "DEP-E01-S02",
+    title: "Category parameters",
+    tasks: [
+      { id: "DEP-E01-S02-T1", target: "depreciation-service", operations: [] },
+      { id: "DEP-E01-S02-T2", target: "depreciation-app", operations: [] },
+      { id: "DEP-E01-S02-T3", target: "depreciation-service", operations: [] },
+    ],
+  },
+};
+
+test("the Target of a Code Work item is the manifest's row for the repository, a service or an app", () => {
+  assert.deepEqual(codeTargetOf(manifest, "depreciation-service"), { target: { id: "depreciation-service", kind: "service", consumes: [] } });
+  assert.deepEqual(codeTargetOf(manifest, "depreciation-app"), { target: { id: "depreciation-app", kind: "app", consumes: ["depreciation-service"] } });
+  assert.deepEqual(codeTargetOf(manifest, "elsewhere"), { problem: "the repository manifest names no Target in elsewhere" });
+  assert.deepEqual(codeTargetOf(manifest, "batch"), { problem: 'the Target batch has the kind "job": Code runs on a service or an app' });
+});
+
+test("the story's Tasks on the Target, in order; a story with none there is refused", () => {
+  assert.deepEqual(tasksOnTarget(story, "depreciation-service"), ["DEP-E01-S02-T1", "DEP-E01-S02-T3"]);
+  assert.deepEqual(tasksOnTarget(story, "depreciation-app"), ["DEP-E01-S02-T2"]);
+  assert.throws(() => tasksOnTarget(story, "batch"), /DEP-E01-S02 has no Task on batch/);
+});
+
+test("the story is found once by its id among the Delivery repository's stories", () => {
+  assert.equal(storyFile([story], "DEP-E01-S02"), story);
+  assert.throws(() => storyFile([story], "DEP-E01-S01"), /DEP-E01-S01 is no story on main/);
+  assert.throws(() => storyFile([story, { ...story, path: "x.md" }], "DEP-E01-S02"), /is the id of 2 story files/);
+});
+
+const approved = [
+  { path: "depreciation-service/openapi.yaml", text: "openapi: 3.1.0 # v2\n" },
+  { path: "depreciation-service/asyncapi.yaml", text: "asyncapi: 3.0.0\n" },
+  { path: "other-service/openapi.yaml", text: "openapi: 3.1.0\n" },
+];
+
+test("Contract copies in line: a changed copy is written, an equal one is left, one no Contract has is removed", () => {
+  const service = { id: "depreciation-service", kind: "service" as const, consumes: [] };
+  const copies = [
+    { path: "src/main/contracts/openapi.yaml", text: "openapi: 3.1.0 # v1\n" },
+    { path: "src/main/contracts/asyncapi.yaml", text: "asyncapi: 3.0.0\n" },
+    { path: "src/main/contracts/old.yaml", text: "x\n" },
+  ];
+  assert.deepEqual(contractAlignment(service, approved, copies), {
+    write: [{ path: "src/main/contracts/openapi.yaml", text: "openapi: 3.1.0 # v2\n" }],
+    remove: ["src/main/contracts/old.yaml"],
+  });
+  assert.deepEqual(contractAlignment(service, approved, [copies[1]!, { path: "src/main/contracts/openapi.yaml", text: "openapi: 3.1.0 # v2\n" }]), { write: [], remove: [] });
+});
+
+test("Contract copies in line: an app has no Contract of its own, and gets each one it consumes", () => {
+  const app = { id: "depreciation-app", kind: "app" as const, consumes: ["depreciation-service"] };
+  assert.deepEqual(contractAlignment(app, approved, [{ path: "contracts/other-service/openapi.yaml", text: "x\n" }]), {
+    write: [
+      { path: "contracts/depreciation-service/openapi.yaml", text: "openapi: 3.1.0 # v2\n" },
+      { path: "contracts/depreciation-service/asyncapi.yaml", text: "asyncapi: 3.0.0\n" },
+    ],
+    remove: ["contracts/other-service/openapi.yaml"],
+  });
+});
+
+const product = { repository: "aidlc-sandbox/aidlc", sha: "0123456789abcdef" };
+
+test("the Agent's commit is a Conventional Commit scoped by the story, ending with Refs, Implements and Product", () => {
+  const message = codeCommitMessage({ story: "DEP-E01-S02", storyTitle: "Category parameters", tasks: ["DEP-E01-S02-T1", "DEP-E01-S02-T3"], agent: "code-service", branch: "aidlc/code/DEP-E01-S02", product });
+  assert.equal(
+    message,
+    "feat(DEP-E01-S02): Category parameters\n\nProposed by the code-service Agent for the Work item aidlc/code/DEP-E01-S02.\n\nRefs: DEP-E01-S02\nImplements: DEP-E01-S02-T1, DEP-E01-S02-T3\nProduct: aidlc-sandbox/aidlc@0123456789abcdef\n",
+  );
+  const revision = codeCommitMessage({ story: "DEP-E01-S02", storyTitle: "Category\nparameters", tasks: ["DEP-E01-S02-T1"], agent: "code-service", branch: "aidlc/code/DEP-E01-S02", product, revision: { number: 2, pullRequest: 7, reviews: ["R1", "R2"] } });
+  assert.match(revision, /^fix\(DEP-E01-S02\): revision 2 of Category parameters\n\nRevision 2 by the code-service Agent of the Work item aidlc\/code\/DEP-E01-S02, answering R1, R2 of pull request #7\.\n\nRefs: DEP-E01-S02\nImplements: DEP-E01-S02-T1\n/);
+});
+
+test("the adapter's own commit of the Contract copies carries Refs too, and lists what it changed", () => {
+  const message = alignmentCommitMessage({
+    story: "DEP-E01-S02",
+    delivery: "aidlc-sandbox/depreciation",
+    deliverySha: "87135e6aabbcc",
+    alignment: { write: [{ path: "src/main/contracts/openapi.yaml", text: "" }], remove: ["src/main/contracts/old.yaml"] },
+    product,
+  });
+  assert.match(message, /^chore\(DEP-E01-S02\): bring the Contract copies in line\n/);
+  assert.match(message, /of aidlc-sandbox\/depreciation at 87135e6/);
+  assert.match(message, /- src\/main\/contracts\/openapi.yaml\n- src\/main\/contracts\/old.yaml \(removed\)\n/);
+  assert.match(message, /\n\nRefs: DEP-E01-S02\nProduct: aidlc-sandbox\/aidlc@0123456789abcdef\n$/);
+});
+
+test("a check that did not succeed failed, a skipped or cancelled one included; context and verdict jobs are not checks", () => {
+  const needs = {
+    context: { result: "success" },
+    devkit: { result: "success" },
+    contracts: { result: "success" },
+    "rule-tests": { result: "failure" },
+    operations: { result: "skipped" },
+    "catalog-reuse": { result: "success" },
+    deployment: { result: "cancelled" },
+  };
+  assert.deepEqual(failedChecks(needs), ["rule-tests", "operations", "deployment"]);
+  assert.deepEqual(failedChecks({ ...needs, "rule-tests": { result: "success" }, operations: { result: "success" }, deployment: { result: "success" } }), []);
+  assert.deepEqual(failedChecks({}), ["devkit", "contracts", "rule-tests", "operations", "catalog-reuse", "deployment"]);
+});
+
+test("a check's output names the specification's identifiers of the Run's code and Standards rules", () => {
+  const output = "::error file=.::DEP-BR-036 has no test that names it\n::error file=x::DEP-EX-07 and DEP-8.3, see COD-015 and DEP-BR-036\nOTH-BR-001 is another Run's\n";
+  assert.deepEqual(identifiersInOutput(output, "DEP"), ["COD-015", "DEP-8.3", "DEP-BR-036", "DEP-EX-07"]);
+});
+
+test("the red-draft comment names each failed check, the rules it touches and its errors, under the marker", () => {
+  const comment = redDraftComment({
+    story: "DEP-E01-S01",
+    code: "DEP",
+    failed: [
+      { check: "rule-tests", output: "::error file=.::DEP-BR-036, a rule of DEP-E01-S01, has no test that names it\n" },
+      { check: "deployment", output: null },
+    ],
+    runUrl: "https://github.com/o/r/actions/runs/1",
+    commit: "abcdef1234567",
+  });
+  assert.ok(comment.startsWith(`${CHECKS_MARKER}\n> [!CAUTION]\n> **This draft is red.** 2 required checks failed on \`abcdef1\`: \`checks / rule-tests\`, \`checks / deployment\`.`));
+  assert.match(comment, /### `checks \/ rule-tests`\n\nTouches DEP-BR-036\.\n\n```text\nDEP-BR-036, a rule of DEP-E01-S01, has no test that names it\n```/);
+  assert.match(comment, /### `checks \/ deployment`\n\nNames no rule or Standard\.\n\nNo output was kept: read the job in \[the run\]\(https:\/\/github.com\/o\/r\/actions\/runs\/1\)/);
+});
+
+test("a long output keeps its last lines, and a fence in it cannot close the block", () => {
+  const output = Array.from({ length: 100 }, (_, i) => `line ${i}`).join("\n") + "\n```\n";
+  const comment = redDraftComment({ story: null, code: null, failed: [{ check: "devkit", output }], runUrl: "u", commit: "abc" });
+  assert.doesNotMatch(comment, /line 39\n/);
+  assert.match(comment, /line 99\n'''\n```/);
+});
+
+test("a Revision receives the App's latest red-draft comment made after the last commit, and nothing older", () => {
+  const app = "aidlc-sandbox-agent[bot]";
+  const comments = [
+    { login: app, body: `${CHECKS_MARKER}\nold`, createdAt: "2026-12-08T10:00:00Z" },
+    { login: app, body: `${CHECKS_MARKER}\nnew`, createdAt: "2026-12-08T12:00:00Z" },
+    { login: "someone", body: `${CHECKS_MARKER}\nforged`, createdAt: "2026-12-08T13:00:00Z" },
+    { login: app, body: "Revision 1 of 5", createdAt: "2026-12-08T14:00:00Z" },
+  ];
+  assert.equal(latestChecksComment(comments, app, "2026-12-08T11:00:00Z"), `${CHECKS_MARKER}\nnew`);
+  assert.equal(latestChecksComment(comments, app, "2026-12-08T12:30:00Z"), null);
+});
+
+test("a code branch names its story and code; another branch names neither", () => {
+  assert.deepEqual(storyAndCodeOf("aidlc/code/DEP-E01-S01"), { story: "DEP-E01-S01", code: "DEP" });
+  for (const ref of ["aidlc/code/depreciation-app/depreciation-service-1", "aidlc/design/DEP-E01", "main", ""]) assert.deepEqual(storyAndCodeOf(ref), { story: null, code: null }, ref);
+});

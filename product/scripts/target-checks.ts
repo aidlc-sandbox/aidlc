@@ -17,16 +17,27 @@
 //     The OpenAPI operations of the code stories' Tasks are in the document the build stored.
 //   catalog-reuse <target> <delivery> <reference>
 //     No REST client or topic of a Catalog entry outside the Target's `reuses`.
+//   verdict <reports> <out>
+//     After the checks of a draft code pull request (core: core/code-work.ts): reads their results
+//     from NEEDS (`toJSON(needs)`) and the output each failed check kept under <reports>, writes
+//     the red-draft comment to <out>/checks.md and prints `red`. HEAD_REF names the branch,
+//     HEAD_SHA the commit checked and RUN_URL the run.
+//   red <home> <checks.md>
+//     With the agent App's token (GH_TOKEN): posts the red-draft comment on pull request NUMBER
+//     and asks the teams of its owning Roles (the Approval matrix of KIND) for their review.
+//   self-check <work.json>
+//     The Code Agent's own run of `contracts` and `rule-tests`, from its work.json: its working
+//     tree, the Delivery repository's files in its view, and its story as the branch's.
 //
 // GITHUB_REPOSITORY names the Target; DELIVERY the Delivery repository, for the messages. Each
 // check prints every problem and exits non-zero, or prints one line starting with "ok".
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { parse } from "yaml";
 import { frontMatterOf, readArtifacts, readYaml, report } from "./artifacts.ts";
-import { readEnvironments } from "./configuration.ts";
+import { readEnvironments, readProduct } from "./configuration.ts";
 import { contractOperations, CONTRACTS, DECISIONS, MANIFEST } from "./core/architecture.ts";
 import type { Problem } from "./core/coverage.ts";
 import { CONSUMED_CONTRACTS, deliveryNamedBy, OWN_CONTRACT, provisioningActors, STUB } from "./core/provisioning.ts";
@@ -51,6 +62,9 @@ import {
   type Target,
 } from "./core/target-checks.ts";
 import { output, required } from "./repository.ts";
+import { CHECK_JOBS, failedChecks, redDraftComment, storyAndCodeOf } from "./core/code-work.ts";
+import { OPERATOR, ownersOfPaths, type Ownership } from "./core/ownership.ts";
+import { call, paged, summary } from "./github.ts";
 
 const INDEX = "docs/specification.index.md";
 
@@ -165,6 +179,62 @@ function catalogReuse(target: string, delivery: string, reference: string): void
   finish(problems, `no REST client or topic of ${t.id} matches a Catalog entry outside its reuses (${reuses.join(", ") || "none"}); ${catalog.length} entries read`);
 }
 
+/** The file each check job keeps its output in, under the reports folder, when it fails. */
+const CHECK_OUTPUT = "output.txt";
+
+function verdict(reports: string, out: string): void {
+  const failed = failedChecks(JSON.parse(required("NEEDS")) as unknown);
+  if (failed.length === 0) {
+    output({ red: "false" });
+    console.log("ok   every required check passed");
+    return;
+  }
+  const { story, code } = storyAndCodeOf(process.env["HEAD_REF"] ?? "");
+  const comment = redDraftComment({
+    story,
+    code,
+    failed: failed.map((check) => {
+      const file = join(reports, `check-${check}`, CHECK_OUTPUT);
+      return { check, output: existsSync(file) ? readFileSync(file, "utf8") : null };
+    }),
+    runUrl: required("RUN_URL"),
+    commit: required("HEAD_SHA"),
+  });
+  mkdirSync(out, { recursive: true });
+  writeFileSync(join(out, "checks.md"), comment);
+  output({ red: "true" });
+  console.log(`red: ${failed.map((c) => `checks / ${c}`).join(", ")}`);
+}
+
+async function red(home: string, checksFile: string): Promise<void> {
+  const token = required("GH_TOKEN");
+  const repository = required("GITHUB_REPOSITORY");
+  const number = Number(required("NUMBER"));
+  const kind = required("KIND");
+  const { value } = environmentForOrganization(readEnvironments(home), required("GITHUB_REPOSITORY_OWNER"));
+  const roles = (value as { roles: Record<string, { team: string }> }).roles;
+  const ownership = (readProduct(home) as { approval_matrix: Record<string, Ownership> }).approval_matrix[kind];
+  if (!ownership) throw new Error(`the Approval matrix has no kind "${kind}"`);
+  const files = await paged<{ filename: string }>(token, `/repos/${repository}/pulls/${number}/files`);
+  const teams = [...new Set(ownersOfPaths(files.map((f) => f.filename), ownership).filter((o) => o !== OPERATOR).map((role) => roles[role]?.team).filter((t): t is string => typeof t === "string"))];
+  const comment = (await call(token, "POST", `/repos/${repository}/issues/${number}/comments`, { body: readFileSync(checksFile, "utf8") })) as { html_url: string };
+  if (teams.length > 0) await call(token, "POST", `/repos/${repository}/pulls/${number}/requested_reviewers`, { team_reviewers: teams });
+  const lines = [`- #${number} is a red draft: [the failed checks](${comment.html_url})`, `- review requested from ${teams.length > 0 ? teams.map((t) => `the team \`${t}\``).join(", ") : "no team: no Role owns its files"}`];
+  await summary(lines.join("\n"));
+}
+
+/** The Code Agent's self-check: the checks it can run itself, as the CI overlay runs them on its branch. */
+function selfCheck(workFile: string): void {
+  const work = JSON.parse(readFileSync(workFile, "utf8")) as { stage: string; work_item: string; repository: string; folders: { working_tree: string }; delivery: { repository: string; folder: string } | null };
+  if (work.stage !== "code" || work.delivery === null) throw new Error(`${workFile} is not a Code Work item`);
+  // The values the CI overlay takes from its event, here from the Work item.
+  process.env["GITHUB_REPOSITORY"] = work.repository;
+  process.env["DELIVERY"] = work.delivery.repository;
+  process.env["HEAD_REF"] = work.work_item;
+  contracts(work.folders.working_tree, work.delivery.folder);
+  ruleTests(work.folders.working_tree, work.delivery.folder);
+}
+
 const [command, ...args] = process.argv.slice(2);
 try {
   if (command === "context" && args.length === 2) context(args[0]!, args[1]!);
@@ -172,9 +242,12 @@ try {
   else if (command === "rule-tests" && args.length === 2) ruleTests(args[0]!, args[1]!);
   else if (command === "operations" && args.length === 3) operations(args[0]!, args[1]!, args[2]!);
   else if (command === "catalog-reuse" && args.length === 3) catalogReuse(args[0]!, args[1]!, args[2]!);
+  else if (command === "verdict" && args.length === 2) verdict(args[0]!, args[1]!);
+  else if (command === "red" && args.length === 2) await red(args[0]!, args[1]!);
+  else if (command === "self-check" && args.length === 1) selfCheck(args[0]!);
   else {
     console.error(
-      "usage: target-checks.ts context <home> <base> | contracts <target> <delivery> | rule-tests <target> <delivery> | operations <target> <delivery> <served openapi.yaml> | catalog-reuse <target> <delivery> <reference>",
+      `usage: target-checks.ts context <home> <base> | contracts <target> <delivery> | rule-tests <target> <delivery> | operations <target> <delivery> <served openapi.yaml> | catalog-reuse <target> <delivery> <reference> | verdict <reports> <out> | red <home> <checks.md> | self-check <work.json>; the checks are ${CHECK_JOBS.join(", ")}`,
     );
     process.exitCode = 2;
   }

@@ -1,6 +1,15 @@
 # Shaped like devkit/index.yaml of aidlc-sandbox/reference at v0.6.0, with the static kit the
-# design Agent reads.
+# design Agent reads and the service template and libraries the code-service Agent reads.
 entries:
+  - id: error-model
+    kind: library
+    path: devkit/error-model
+  - id: event-envelope
+    kind: library
+    path: devkit/event-envelope
+  - id: service-template
+    kind: scaffolder
+    path: devkit/service-template
   - id: design-system
     kind: static-kit
     path: devkit/app-template/design-system

@@ -3,11 +3,14 @@
 // workflow `agent`. Every command reads the Work item from STAGE and SUBJECT, the repository it
 // works in from REPOSITORY (`owner/name`) and the product from PRODUCT_REPOSITORY and
 // PRODUCT_SHA, and finds the environment file by the organization (GITHUB_REPOSITORY_OWNER).
+// Code also reads the Delivery repository (DELIVERY, `owner/name`) from a checkout of its `main`
+// (DELIVERY_CHECKOUT), for its Target, its story and what its Agent reads (core: core/code-work.ts).
 //
 // In the `guard` job, which holds no secret:
 //   plan
 //     Prints, as GITHUB_OUTPUT lines, the logins admitted (`actors`), the Agent, its limits, the
-//     CLI version, the Reference repository and the artifacts' names.
+//     CLI version, the Reference repository and the artifacts' names; for Code also the Target's
+//     kind and the commit of the Delivery repository that every later job reads.
 // In the `read` job, before any Agent, for a Revision (PULL_REQUEST set) with the agent App's
 // token (GH_TOKEN) and slug (APP_SLUG):
 //   read <home> <out>
@@ -21,8 +24,12 @@
 //     Refuses a working tree that holds agent configuration. Builds the Agent's view from the
 //     home checkout (and the Reference checkout when the definition reads anything) and writes
 //     work.json there; writes the prompt, the CLI's arguments and environment under <run>. For
-//     a Revision (REVISION names the folder `read` wrote) it adds review.md and starts the body
-//     file from the pull request's current body.
+//     a Revision (REVISION names the folder `read` wrote) it adds review.md, and checks.md for a
+//     red draft, and starts the body file from the pull request's current body. For Code it
+//     copies the Delivery repository's files the Agent reads into the view.
+//   align <home> <tree>
+//     Code only, after `prepare`: brings the Target's Contract copies in line with the approved
+//     Contracts and commits that locally, so that the Agent's change is carried alone.
 //   plant-canary <tree> <run> | remove-canary <tree>
 //     The canary run: plants a CLAUDE.md, an AGENTS.md and a .claude/skills/canary/ after the
 //     refusal, and removes them before the patch.
@@ -35,8 +42,9 @@
 //     Revision and the record, to <out>.
 // In the `publish` job, on a fresh runner with a fresh checkout at the same commit:
 //   check <home> <tree> <changes>
-//     Applies the patch and runs the path check; fails, listing the files, on any violation. A
-//     Revision may change no file: its reply still answers the reviews.
+//     For Code, first brings the Contract copies in line as `align` did, and keeps that tree.
+//     Applies the patch and runs the path check on the Agent's change; fails, listing the files,
+//     on any violation. A Revision may change no file: its reply still answers the reviews.
 //   render <home> <tree> <reference>
 //     Design only: renders every declared state of every mock of the epic with the static kit of
 //     the Reference checkout, writing screens/ anew, and stages the images; fails, naming each
@@ -46,14 +54,21 @@
 //     With the agent App's token (GH_TOKEN) and slug (APP_SLUG): commits, pushes the Work item's
 //     branch and opens the pull request with its body. For a Revision (REVISION), the commit is
 //     dated when its reviews were read; it is pushed onto the branch, the reply is posted and
-//     the body rewritten.
+//     the body rewritten. Code commits the Contract copies first when they changed, then the
+//     Agent's change, each with its trailers, and opens a draft.
 
 import { execFileSync } from "node:child_process";
 import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { parse } from "yaml";
 import { readEnvironments, readProduct } from "./configuration.ts";
-import { agentPrompt, artifactNames, branchOf, canaryProblems, failureCause, identityOf, recordInputs, STAGES, subjectNameOf, subjectOf, viewPaths, workItemOf, workOf, type FullAgentDefinition, type RevisionNumber, type Work } from "./core/agent-work.ts";
+import { agentPrompt, artifactNames, branchOf, canaryProblems, CODE_DELIVERY_INPUTS, failureCause, identityOf, recordInputs, stageOf, subjectNameOf, subjectOf, viewPaths, workItemOf, workOf, type FullAgentDefinition, type RevisionNumber, type Work, type WorkInput } from "./core/agent-work.ts";
+import { readArtifacts, readYaml } from "./artifacts.ts";
+import { DECISIONS, MANIFEST } from "./core/architecture.ts";
+import { alignmentCommitMessage, codeCommitMessage, codeTargetOf, contractAlignment, latestChecksComment, storyFile, tasksOnTarget, type CodeTarget, type ContractAlignment } from "./core/code-work.ts";
+import { CONSUMED_CONTRACTS, OWN_CONTRACT } from "./core/provisioning.ts";
+import { STORIES } from "./core/stories.ts";
+import { reusesOf } from "./core/target-checks.ts";
 import { agentRecord, type AgentRecord } from "./core/agent-record.ts";
 import { claudeCodeInvocation } from "./core/claude-code-flags.ts";
 import { ownersOfPaths, type Ownership } from "./core/ownership.ts";
@@ -69,7 +84,9 @@ import { call, github, paged } from "./github.ts";
 const TRANSCRIPT_RETENTION_DAYS = 30;
 const RUN_FILES = { prompt: "prompt.md", invocation: "invocation.json", transcript: "transcript.jsonl", record: "record.json", canary: "canary.json" };
 const CHANGES_FILES = { patch: "changes.patch", body: "pull-request.md", reply: "revision-reply.md", record: "record.json" };
-const REVISION_FILES = { facts: "revision.json", review: "review.md", body: "pull-request.md" };
+const REVISION_FILES = { facts: "revision.json", review: "review.md", body: "pull-request.md", checks: "checks.md" };
+/** Written by `check` next to the change: the tree with the Contract copies in line, which the patch applies to. */
+const ALIGNED_TREE = "aligned-tree";
 
 /** What `read` decided for a Revision, for the jobs after it. */
 type RevisionFacts = RevisionNumber & {
@@ -153,8 +170,11 @@ function context(home: string) {
   const item = workItemOf(required("STAGE"), required("SUBJECT"));
   const repository = required("REPOSITORY");
   if (repository.split("/")[0] !== github.organization) fail(`${repository} is not in the organization ${github.organization}`);
-  const stage = STAGES[item.kind];
-  const text = readFileSync(join(home, "product/agents", `${stage.agent}.md`), "utf8");
+  const code = item.kind === "code" ? codeContext(item.story, repository, github.organization) : null;
+  const stage = stageOf(item, code?.target ?? null);
+  const definitionFile = join(home, "product/agents", `${stage.agent}.md`);
+  if (!existsSync(definitionFile)) fail(`the ${stage.name} Work item of ${subjectOf(item)} runs the \`${stage.agent}\` Agent, which is not in the adapter yet`);
+  const text = readFileSync(definitionFile, "utf8");
   const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
   if (!match) fail(`product/agents/${stage.agent}.md has no front matter`);
   const definition = parse(match[1]!) as FullAgentDefinition;
@@ -163,6 +183,7 @@ function context(home: string) {
     item,
     stage,
     repository,
+    code,
     definition,
     body: text.slice(match[0].length),
     environment,
@@ -170,6 +191,30 @@ function context(home: string) {
     product,
     reference: { repository: `${github.organization}/${github.reference_repository}`, tag: github.reference_tag },
   };
+}
+
+/** Code: the Delivery repository's checkout of `main`, the Target this repository is there and the story's Tasks on it. */
+function codeContext(story: string, repository: string, organization: string) {
+  const delivery = required("DELIVERY");
+  if (delivery.split("/")[0] !== organization) fail(`the Delivery repository ${delivery} is not in the organization ${organization}`);
+  const checkout = required("DELIVERY_CHECKOUT");
+  const manifest = readYaml(checkout, MANIFEST);
+  if ("error" in manifest) fail(`${MANIFEST} of ${delivery}: ${manifest.error}`);
+  const found = codeTargetOf(manifest.value, repository.split("/")[1]!);
+  if ("problem" in found) fail(`${delivery}: ${found.problem}`);
+  const storyArtifact = storyFile(readArtifacts(checkout, STORIES), story);
+  return {
+    target: found.target,
+    tasks: tasksOnTarget(storyArtifact, found.target.id),
+    story: storyArtifact,
+    delivery: { repository: delivery, sha: git(checkout, ["rev-parse", "HEAD"]).trim() },
+    checkout,
+  };
+}
+
+/** The Code part of a Work item's input. */
+function codeInput(code: ReturnType<typeof codeContext> | null): Pick<WorkInput, "code"> {
+  return code ? { code: { target: code.target, tasks: code.tasks, delivery: code.delivery } } : {};
 }
 
 function plan(): void {
@@ -188,6 +233,9 @@ function plan(): void {
     reads: String(c.definition.reads.length > 0),
     reference_repository: c.reference.repository,
     reference_tag: c.reference.tag,
+    target_kind: c.code?.target.kind ?? "",
+    // The commit of the Delivery repository every later job checks out, so that all of them read the same.
+    delivery_sha: c.code?.delivery.sha ?? "",
     transcript: names.transcript,
     changes: names.changes,
     revision_input: names.revisionInput,
@@ -228,6 +276,8 @@ function prepare(home: string, tree: string, view: string, run: string, referenc
     workingTree: tree,
     view,
     ...revisionInput(revision),
+    ...codeInput(c.code),
+    checks: current !== null && existsSync(join(current.folder, REVISION_FILES.checks)),
   });
 
   rmSync(view, { recursive: true, force: true });
@@ -239,8 +289,15 @@ function prepare(home: string, tree: string, view: string, run: string, referenc
   if (c.definition.reads.length > 0) {
     if (!reference) fail(`the ${c.definition.name} Agent reads ${c.definition.reads.join(", ")}: give the Reference checkout`);
     const [standards, catalog, devkit] = REFERENCE_INDEXES.map((index) => parse(readFileSync(join(reference, index), "utf8")) as unknown);
-    referencePaths = resolveReads(c.definition.reads, referenceIndexes({ standards, catalog, devkit }));
+    // The Catalog entries that the accepted decisions reuse for the Target: only Code has one.
+    const approved = c.code ? reusesOf(c.code.target.id, readArtifacts(c.code.checkout, DECISIONS)) : [];
+    referencePaths = resolveReads(c.definition.reads, referenceIndexes({ standards, catalog, devkit }), approved);
     for (const path of referencePaths) cpSync(join(reference, path), join(paths.reference, path), { recursive: true });
+  }
+  if (c.code) {
+    for (const path of CODE_DELIVERY_INPUTS) {
+      if (existsSync(join(c.code.checkout, path))) cpSync(join(c.code.checkout, path), join(paths.delivery, path), { recursive: true });
+    }
   }
 
   mkdirSync(paths.input, { recursive: true });
@@ -249,6 +306,7 @@ function prepare(home: string, tree: string, view: string, run: string, referenc
   if (current) {
     cpSync(join(current.folder, REVISION_FILES.review), paths.reviewFile);
     cpSync(join(current.folder, REVISION_FILES.body), paths.pullRequestBody);
+    if (work.revision?.checks) cpSync(join(current.folder, REVISION_FILES.checks), paths.checksFile);
   }
 
   mkdirSync(run, { recursive: true });
@@ -261,11 +319,58 @@ function prepare(home: string, tree: string, view: string, run: string, referenc
       `### ${c.stage.name} of ${subjectOf(c.item)} by the \`${c.definition.name}\` Agent${revision ? `: Revision ${revision.number} of ${revision.limit} of #${revision.pullRequest}` : ""}`,
       "",
       `- working tree: \`${c.repository}\` \`${work.base_ref}\` at \`${base.slice(0, 7)}\``,
+      ...(work.delivery ? [`- Target \`${work.target}\` (${c.code!.target.kind}), Tasks ${work.tasks.map((t) => `\`${t}\``).join(", ")}; the Delivery repository \`${work.delivery.repository}\` at \`${work.delivery.sha.slice(0, 7)}\``] : []),
+      ...(work.revision?.checks ? ["- the failed checks of the red draft"] : []),
       `- Skills: ${c.definition.skills.map((s) => `\`${s}\``).join(", ")}`,
       `- Reference material: ${referencePaths.length === 0 ? "none" : referencePaths.map((p) => `\`${p}\``).join(", ")}`,
       `- may write: ${work.writes.map((w) => `\`${w}\``).join(", ")}`,
     ].join("\n"),
   );
+}
+
+/** Every file under `folder` of `root`, paths relative to `root`, with its text. */
+function textFiles(root: string, folder: string): Array<{ path: string; text: string }> {
+  const base = join(root, folder);
+  if (!existsSync(base)) return [];
+  return filesOf(base).map((path) => ({ path: `${folder}/${path}`, text: readFileSync(join(base, path), "utf8") }));
+}
+
+/** Writes the approved Contract copies into the working tree, and removes the stale ones. */
+function alignContracts(tree: string, code: NonNullable<ReturnType<typeof context>["code"]>): ContractAlignment {
+  const approved = textFiles(join(code.checkout, "docs"), "contracts").map((f) => ({ path: f.path.slice("contracts/".length), text: f.text }));
+  const copies = [...textFiles(tree, OWN_CONTRACT), ...textFiles(tree, CONSUMED_CONTRACTS)];
+  const alignment = contractAlignment(code.target, approved, copies);
+  for (const file of alignment.write) {
+    mkdirSync(dirname(join(tree, file.path)), { recursive: true });
+    writeFileSync(join(tree, file.path), file.text);
+  }
+  for (const path of alignment.remove) rmSync(join(tree, path));
+  return alignment;
+}
+
+/** The paths an alignment wrote or removed. */
+function alignedPaths(alignment: ContractAlignment): string[] {
+  return [...alignment.write.map((f) => f.path), ...alignment.remove];
+}
+
+function alignmentSummary(alignment: ContractAlignment, delivery: { repository: string; sha: string }): string {
+  const count = alignment.write.length + alignment.remove.length;
+  return count === 0
+    ? `- Contract copies: already in line with \`${delivery.repository}\` at \`${delivery.sha.slice(0, 7)}\``
+    : `- Contract copies: ${count} brought in line with \`${delivery.repository}\` at \`${delivery.sha.slice(0, 7)}\`: ${[...alignment.write.map((f) => f.path), ...alignment.remove.map((p) => `${p} (removed)`)].map((p) => `\`${p}\``).join(", ")}`;
+}
+
+/** The agent job: the Contract copies in line before the Agent, committed locally so that the patch carries the Agent's change alone. */
+function align(home: string, tree: string): void {
+  const c = context(home);
+  if (!c.code) fail(`only Code brings Contract copies in line, not ${c.stage.name}`);
+  const alignment = alignContracts(tree, c.code);
+  summary(alignmentSummary(alignment, c.code.delivery));
+  const paths = alignedPaths(alignment);
+  if (paths.length === 0) return;
+  git(tree, ["add", "--all", "--", ...paths]);
+  const identity = { GIT_AUTHOR_NAME: "aidlc adapter", GIT_AUTHOR_EMAIL: "adapter@aidlc.invalid", GIT_COMMITTER_NAME: "aidlc adapter", GIT_COMMITTER_EMAIL: "adapter@aidlc.invalid" };
+  git(tree, ["commit", "--no-verify", "--quiet", "-m", "Contract copies in line (local)"], { env: { ...process.env, ...identity } });
 }
 
 /** Makes every file of the view read-only, but its output folder. */
@@ -343,10 +448,13 @@ function patch(tree: string, view: string, run: string, out: string): void {
 }
 
 /** The staged change of the publishing checkout and every violation of the path check. */
-function staged(home: string, tree: string): { work: Work; violations: PathViolation[]; changed: string[] } {
+function staged(home: string, tree: string, changes: string): { work: Work; violations: PathViolation[]; changed: string[] } {
   const c = context(home);
   const base = required("BASE");
-  const files = changedFilesOfRawDiff(git(tree, ["diff", "--cached", "--raw", "-z", "--no-renames"]));
+  // The Agent's change alone: for Code, against the tree with the Contract copies in line.
+  const alignedFile = join(changes, ALIGNED_TREE);
+  const against = existsSync(alignedFile) ? [readFileSync(alignedFile, "utf8").trim()] : [];
+  const files = changedFilesOfRawDiff(git(tree, ["diff", "--cached", "--raw", "-z", "--no-renames", ...against]));
   const work = workOf({
     item: c.item,
     definition: c.definition,
@@ -356,6 +464,7 @@ function staged(home: string, tree: string): { work: Work; violations: PathViola
     workingTree: tree,
     view: "/view",
     ...revisionInput(currentRevision()?.facts),
+    ...codeInput(c.code),
   });
   const violations = [
     ...notRegularFiles(files),
@@ -371,8 +480,17 @@ function check(home: string, tree: string, changes: string): void {
   const patchFile = join(changes, CHANGES_FILES.patch);
   const empty = !existsSync(patchFile) || statSync(patchFile).size === 0;
   if (empty && !currentRevision()) fail("the Agent changed nothing, so there is nothing to publish");
+  const c = context(home);
+  if (c.code) {
+    // As the agent job did before the Agent, from the same commit of the Delivery repository.
+    const alignment = alignContracts(tree, c.code);
+    const paths = alignedPaths(alignment);
+    if (paths.length > 0) git(tree, ["add", "--all", "--", ...paths]);
+    writeFileSync(join(changes, ALIGNED_TREE), `${git(tree, ["write-tree"]).trim()}\n`);
+    summary(alignmentSummary(alignment, c.code.delivery));
+  }
   if (!empty) git(tree, ["apply", "--index", "--binary", "--whitespace=nowarn", patchFile]);
-  const { work, violations, changed } = staged(home, tree);
+  const { work, violations, changed } = staged(home, tree, changes);
   if (!existsSync(join(changes, CHANGES_FILES.body))) fail("the Agent wrote no pull request body file, so nothing is published");
   if (violations.length > 0) {
     const reasons: Record<PathViolation["reason"], string> = {
@@ -411,7 +529,7 @@ async function publish(home: string, tree: string, changes: string): Promise<voi
   const productSha = required("PRODUCT_SHA");
   const branch = branchOf(c.item);
   const revision = currentRevision()?.facts ?? null;
-  const { work, violations, changed } = staged(home, tree);
+  const { work, violations, changed } = staged(home, tree, changes);
   if (violations.length > 0) fail("the staged change fails the path check: run `check` first");
   const agentBody = readAgentBody(readFileSync(join(changes, CHANGES_FILES.body), "utf8"));
   const title = agentBody.title ?? `${subjectNameOf(c.item)} ${c.stage.name}`;
@@ -421,13 +539,35 @@ async function publish(home: string, tree: string, changes: string): Promise<voi
   const author = { GIT_AUTHOR_NAME: bot, GIT_AUTHOR_EMAIL: `${id}+${bot}@users.noreply.github.com` };
   // A Revision's commit is dated when its reviews were read: the next Revision reads what came after.
   const dates = revision ? { GIT_AUTHOR_DATE: revision.readAt, GIT_COMMITTER_DATE: revision.readAt } : {};
-  const message = revision
-    ? `${title}\n\nRevision ${revision.number} by the ${c.definition.name} Agent of the Work item ${branch}, answering ${revision.reviews.map((r) => r.ref).join(", ")} of pull request #${revision.pullRequest}.\n\nProduct: ${productRepository}@${productSha}\n`
-    : `${title}\n\nProposed by the ${c.definition.name} Agent for the Work item ${branch}.\n\nProduct: ${productRepository}@${productSha}\n`;
-  git(tree, ["commit", "--no-verify", "--quiet", "--allow-empty", "-F", "-"], {
-    input: message,
-    env: { ...process.env, ...author, ...dates, GIT_COMMITTER_NAME: author.GIT_AUTHOR_NAME, GIT_COMMITTER_EMAIL: author.GIT_AUTHOR_EMAIL },
-  });
+  const product = { repository: productRepository, sha: productSha };
+  const commitEnv = { ...process.env, ...author, ...dates, GIT_COMMITTER_NAME: author.GIT_AUTHOR_NAME, GIT_COMMITTER_EMAIL: author.GIT_AUTHOR_EMAIL };
+  const message = c.code
+    ? codeCommitMessage({
+        story: subjectNameOf(c.item),
+        storyTitle: String(c.code.story.frontMatter?.["title"] ?? title),
+        tasks: c.code.tasks,
+        agent: c.definition.name,
+        branch,
+        product,
+        ...(revision ? { revision: { number: revision.number, pullRequest: revision.pullRequest, reviews: revision.reviews.map((r) => r.ref) } } : {}),
+      })
+    : revision
+      ? `${title}\n\nRevision ${revision.number} by the ${c.definition.name} Agent of the Work item ${branch}, answering ${revision.reviews.map((r) => r.ref).join(", ")} of pull request #${revision.pullRequest}.\n\nProduct: ${productRepository}@${productSha}\n`
+      : `${title}\n\nProposed by the ${c.definition.name} Agent for the Work item ${branch}.\n\nProduct: ${productRepository}@${productSha}\n`;
+  if (c.code) {
+    // The Contract copies in line, as the adapter's own commit before the Agent's.
+    const aligned = readFileSync(join(changes, ALIGNED_TREE), "utf8").trim();
+    if (aligned !== git(tree, ["rev-parse", "HEAD^{tree}"]).trim()) {
+      const approved = textFiles(join(c.code.checkout, "docs"), "contracts").map((f) => ({ path: f.path.slice("contracts/".length), text: f.text }));
+      const before = git(tree, ["ls-tree", "-r", "--name-only", "HEAD", "--", OWN_CONTRACT, CONSUMED_CONTRACTS]).split("\n").filter((p) => p !== "");
+      const copies = before.map((path) => ({ path, text: git(tree, ["show", `HEAD:${path}`]) }));
+      const alignment = contractAlignment(c.code.target, approved, copies);
+      const alignmentMessage = alignmentCommitMessage({ story: subjectNameOf(c.item), delivery: c.code.delivery.repository, deliverySha: c.code.delivery.sha, alignment, product });
+      const commit = git(tree, ["commit-tree", aligned, "-p", "HEAD", "-F", "-"], { input: alignmentMessage, env: commitEnv }).trim();
+      git(tree, ["reset", "--soft", "--quiet", commit]);
+    }
+  }
+  git(tree, ["commit", "--no-verify", "--quiet", "--allow-empty", "-F", "-"], { input: message, env: commitEnv });
   const commit = git(tree, ["rev-parse", "HEAD"]).trim();
   // The token reaches git as a header in its environment, never in a command line or a file. A
   // Revision's push is a fast-forward of the branch, refused if anyone pushed since it was read.
@@ -459,6 +599,7 @@ async function publish(home: string, tree: string, changes: string): Promise<voi
   });
   const proxyReviewers = proxyReviewersOf(c.environment.roles);
   const ownership = c.product.approval_matrix[c.stage.repository]!;
+  const draft = c.item.kind === "code";
   const bodyOf = (links: LinkTarget, owners: string[]) =>
     pullRequestBody({
       head: { stage: c.stage.name, subject: subjectOf(c.item), agent: c.definition.name, owners, proxyReviewers },
@@ -493,11 +634,12 @@ async function publish(home: string, tree: string, changes: string): Promise<voi
   }
 
   const owners = ownersOfPaths(changed, ownership);
-  const pull = (await call(token, "POST", `/repos/${c.repository}/pulls`, { title, head: branch, base: "main", body: bodyOf(links, owners), draft: false })) as { number: number; html_url: string };
+  // Code opens as a draft: the CI overlay marks it ready once every required check passes.
+  const pull = (await call(token, "POST", `/repos/${c.repository}/pulls`, { title, head: branch, base: "main", body: bodyOf(links, owners), draft })) as { number: number; html_url: string };
   // Lines link to the Files tab only once the pull request has a number.
   await call(token, "PATCH", `/repos/${c.repository}/pulls/${pull.number}`, { body: bodyOf({ ...links, pullRequest: pull.number }, owners) });
   output({ pull_request: String(pull.number), commit });
-  summary(`- opened [${c.repository}#${pull.number}](${pull.html_url}) on \`${branch}\` at \`${commit.slice(0, 7)}\`: ${title}`);
+  summary(`- opened ${draft ? "the draft " : ""}[${c.repository}#${pull.number}](${pull.html_url}) on \`${branch}\` at \`${commit.slice(0, 7)}\`: ${title}`);
 }
 
 type User = { login: string; type: string } | null;
@@ -517,7 +659,7 @@ async function read(home: string, out: string): Promise<void> {
   if (first.status !== 200) fail(`GET pull request #${number} of ${repo} answered ${first.status}`);
   // Everything after this moment is left to the next Revision.
   const readAt = new Date(first.date ?? Date.now()).toISOString().replace(/\.\d{3}Z$/, "Z");
-  const pr = first.body as { number: number; state: string; title: string; body: string | null; html_url: string; head: { ref: string; sha: string; repo: { full_name: string } | null } };
+  const pr = first.body as { number: number; state: string; draft?: boolean; title: string; body: string | null; html_url: string; head: { ref: string; sha: string; repo: { full_name: string } | null } };
   const base = `/repos/${repo}`;
   const [commits, reviews, lineComments, comments, files] = await Promise.all([
     paged<{ sha: string; author: { login: string } | null; commit: { committer: { date: string } } }>(token, `${base}/pulls/${number}/commits`),
@@ -580,6 +722,10 @@ async function read(home: string, out: string): Promise<void> {
   const facts: RevisionFacts = { number: plan.number, limit, pullRequest: number, readAt, headSha: pr.head.sha, paths, reviews: plan.reviews, comments: plan.comments.map((k) => ({ login: k.login })) };
   writeFileSync(join(out, REVISION_FILES.facts), `${JSON.stringify(facts, null, 2)}\n`);
   writeFileSync(join(out, REVISION_FILES.review), reviewInput(plan, { limit, pullRequest: number, branch: pr.head.ref }));
+  // A red draft: the failed checks of its last commit, from the agent App's comment.
+  const lastCommitAt = snapshot.commits.map((k) => k.committedAt).sort().at(-1) ?? "";
+  const checks = pr.draft ? latestChecksComment(snapshot.comments, appLogin, lastCommitAt) : null;
+  if (checks !== null) writeFileSync(join(out, REVISION_FILES.checks), checks);
   const server = process.env["GITHUB_SERVER_URL"] ?? "https://github.com";
   writeFileSync(join(out, REVISION_FILES.body), agentPartOfBody(pr.body ?? "", pr.title, { server, repository: repo, paths: files.map((f) => f.filename) }));
   output({ run_agent: "true", ref: pr.head.sha, revision: String(plan.number) });
@@ -590,16 +736,18 @@ async function read(home: string, out: string): Promise<void> {
       `Revision ${plan.number} of ${limit}, at \`${pr.head.sha.slice(0, 7)}\`, read at ${readAt}:`,
       ...plan.reviews.map((r) => `- ${r.ref}: \`${r.login}\` (${r.state}) with ${r.lineComments.length} line comments`),
       `- ${plan.comments.length} comments outside a review; ${plan.leftOut} left out`,
+      ...(checks !== null ? ["- the failed checks of the red draft, from the agent App's comment"] : []),
     ].join("\n"),
   );
 }
 
 const [command, ...args] = process.argv.slice(2);
-const usage = "usage: agent-job.ts plan | read <home> <out> | prepare <home> <tree> <view> <run> [<reference>] | plant-canary <tree> <run> | remove-canary <tree> | lock <view> | record <run> | canary <run> | patch <tree> <view> <run> <out> | check <home> <tree> <changes> | render <home> <tree> <reference> | publish <home> <tree> <changes>";
+const usage = "usage: agent-job.ts plan | read <home> <out> | prepare <home> <tree> <view> <run> [<reference>] | align <home> <tree> | plant-canary <tree> <run> | remove-canary <tree> | lock <view> | record <run> | canary <run> | patch <tree> <view> <run> <out> | check <home> <tree> <changes> | render <home> <tree> <reference> | publish <home> <tree> <changes>";
 try {
   if (command === "plan" && args.length === 0) plan();
   else if (command === "read" && args.length === 2) await read(args[0]!, args[1]!);
   else if (command === "prepare" && (args.length === 4 || args.length === 5)) prepare(args[0]!, args[1]!, args[2]!, args[3]!, args[4]);
+  else if (command === "align" && args.length === 2) align(args[0]!, args[1]!);
   else if (command === "lock" && args.length === 1) lockView(args[0]!);
   else if (command === "plant-canary" && args.length === 2) plantCanary(args[0]!, args[1]!);
   else if (command === "remove-canary" && args.length === 1) removeCanary(args[0]!);

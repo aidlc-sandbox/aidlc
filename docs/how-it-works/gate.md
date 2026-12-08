@@ -60,6 +60,15 @@ To answer an Open question, comment on its marked line and submit **Request chan
 **Approve** accepts every assumption left unanswered. A **Comment** review, or a comment outside
 a review, starts nothing.
 
+## A code pull request opens as a draft
+
+A code pull request in a Target repository opens as a draft, and the Target's checks decide what
+the Tech Lead sees ([The code quality bar](agents-and-runtimes.md#the-code-quality-bar)). When
+every required check passes, the draft is marked ready and GitHub asks its code owners. When one
+fails, it stays a draft: the agent App comments with each failed check, the rules and Standards
+it touches and its output, and asks the owning team for its review, so a red draft never waits
+unseen. A "Request changes" review on it starts a Revision like any other.
+
 ## What a review starts
 
 | Gesture | What happens |
@@ -122,6 +131,9 @@ sequenceDiagram
    no part of the pull request is left out and only counted, because anyone can comment on a
    public repository. The Agent also gets the body as it stands, with its links turned back
    into references to files and lines, so that they point at the new commit once published.
+   On a code pull request that is still a red draft, it also gets the agent App's comment that
+   names the failed checks of its last commit, with their output: a Tech Lead can ask for the
+   fix with a "Request changes" review and nothing else.
 4. **What the Agent does.** It changes only what the reviews ask, turns each answered Open
    question into a decision, runs its Skill's self-check again, and updates the body to what
    is proposed now. The rules are in the [Product instruction file](../../product/AGENTS.md).

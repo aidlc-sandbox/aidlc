@@ -142,6 +142,7 @@ jobs:
       stage: ${{ needs.guard.outputs.revise_stage }}
       subject: ${{ needs.guard.outputs.revise_subject }}
       repository: ${{ github.repository }}
+      delivery: ${{ needs.guard.outputs.delivery }}
       trigger: '"Request changes" review'
       pull_request: ${{ fromJSON(needs.guard.outputs.revise_pull_request) }}
 

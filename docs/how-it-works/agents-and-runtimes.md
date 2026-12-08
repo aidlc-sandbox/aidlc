@@ -64,10 +64,12 @@ calls it for Planning ([The repositories of a Run](repositories.md#starting-a-ru
 reusable workflow `evaluate` for each Work item an evaluation claims
 ([The Run and "next work"](run-and-next-work.md#the-evaluations-jobs)), and the reusable
 workflow `aidlc` for a [Revision](#a-revision). The adapter runs the Planning, Architecture,
-Stories and Design Agents so far: Code fails in `guard`. The subject of Planning and
-Architecture is the Run, named by its Bounded context code; the subject of Stories and Design is
-an epic, `aidlc/stories/<epic>` and `aidlc/design/<epic>`, which also fills `<epic>` in the
-definition's `writes`. It has four jobs:
+Stories, Design and Code Agents so far; Code runs on a service, and on an app it fails in
+`guard`. The subject of Planning and Architecture is the Run, named by its Bounded context code;
+the subject of Stories and Design is an epic, `aidlc/stories/<epic>` and `aidlc/design/<epic>`,
+which also fills `<epic>` in the definition's `writes`; the subject of Code is a story,
+`aidlc/code/<story>` in a Target repository ([below](#code-the-target-its-inputs-and-the-draft)).
+It has four jobs:
 
 1. **`guard`** holds no secret. It reads the Agent definition and the environment file, and
    names the logins it admits, the limits, the pinned CLI version and the Reference
@@ -144,6 +146,39 @@ each screen's first state inline: an image link `![…](blob:<path>)` of the bod
 file's raw URL at the proposal's commit. A Revision that changes a mock renders again, so the
 pull request's Files tab shows the changed images as image diffs.
 
+### Code: the Target, its inputs and the draft
+
+The Code Work item works in a Target repository, and its callers also name the Run's
+[Delivery repository](../../GLOSSARY.md#workflow). Each job checks out that repository's
+`main` at the commit `guard` read, so all of them read the same. Their pure core is
+[`code-work.ts`](../../product/scripts/core/code-work.ts).
+
+- **The Target and the Agent.** `guard` finds the Target as the manifest's row whose repository
+  is the working repository, and the story's Tasks on it. The Target's kind picks the Agent,
+  `code-service` or `code-app`; a story with no Task on the Target is refused.
+- **Before the Agent:**
+  - the view holds, besides the Skills and the Reference material, a `delivery/` folder with the
+    Delivery repository's Specification index and specification, stories, decisions, Contracts
+    and manifest. `work.json` names the Target, the Tasks and that folder;
+  - the kind `catalog.integration.approved` resolves to the `integration.md` of the Catalog
+    entries that the accepted decisions reuse for this Target;
+  - for a service, Java and the Devkit libraries at the pinned tag are installed in the local
+    Maven repository, since they are published nowhere. No build cache is saved after the Agent;
+  - the adapter brings the Target's Contract copies in line with the approved Contracts
+    (`src/main/contracts/` for a service's own, `contracts/<provider>/` for each consumed one),
+    and commits that locally, so the patch carries the Agent's change alone.
+- **The Agent** works test-first and runs the Devkit's build in its own run, the tests on Dev
+  Services included, then the product's Contract and rule-test checks through
+  `target-checks.ts self-check`. It reviews its change against the Standards and the story
+  before it writes the body.
+- **`publish`** brings the Contract copies in line again on the fresh checkout, runs the path
+  check on the Agent's change alone (no Contract copy is ever in its `writes`), and with the
+  App's token commits twice when the copies changed: the adapter's own commit of the copies,
+  then the Agent's. Every commit carries the trailer `Refs: <story>`, and the Agent's
+  `Implements: <tasks>` too, in Conventional Commits form, so the CI overlay finds the stories
+  whose code the Target holds. It opens the pull request as a **draft**; the CI overlay marks it
+  ready, or names it red ([below](#the-code-quality-bar)).
+
 ### A Revision
 
 A "Request changes" review on a product pull request reaches the reusable workflow `aidlc`
@@ -157,8 +192,9 @@ the reviewer sees is on [What happens at a Gate](gate.md#a-revision). In the ada
   them. [`revision.ts`](../../product/scripts/core/revision.ts) then decides: no Agent when no
   "Request changes" is newer than the Agent's last commit; the limit comment, and no Agent, at
   `revision_limit`; otherwise the Revision's number, `review.md` and the Agent's part of the
-  current body, handed to the next jobs as an artifact. No token is ever on the runner where
-  the Agent runs.
+  current body, handed to the next jobs as an artifact. On a red draft it adds `checks.md`: the
+  agent App's latest comment naming the failed checks, when it is newer than the last commit.
+  No token is ever on the runner where the Agent runs.
 - **`agent`** checks out the pull request's head where the reviews were read, puts `review.md`
   in the view's input folder and the current body in its output folder, and adds a
   `revision` entry to `work.json`. The prompt says which Revision it is before the
@@ -224,15 +260,24 @@ every one is required by the Target's ruleset; the list is on the
 
   For an app the four service checks pass with nothing to check, so both kinds report the same
   checks.
-- **The last job, `ready`,** marks a draft code pull request ready for review once every check
-  has passed, with the agent App's token in the `agent` environment, and GitHub then asks its
-  code owners. Only a draft whose branch is `aidlc/code/…` in the Target itself is marked, and
-  only for the agent App's and the operator's events; a person's own draft, and a red one, stay
-  drafts.
+- **On a draft code pull request, the last jobs** act with the agent App's token in the `agent`
+  environment, only for a draft whose branch is `aidlc/code/…` in the Target itself and only
+  for the agent App's and the operator's events; a person's own draft is left alone.
+  - **`ready`** marks the draft ready for review once every check has passed, and GitHub then
+    asks its code owners.
+  - **`verdict`**, which holds no secret, judges the checks' results. When one failed, it writes
+    the red-draft comment from the output each failed check kept: each failed check, the rules
+    and Standards its output names, and its errors or its last lines.
+  - **`red`** posts that comment and asks the teams of the Roles that own the draft's files for
+    their review, so a red draft never waits unseen. It stays a draft, and a "Request changes"
+    review on it starts a Revision that receives the comment as `checks.md`
+    ([above](#a-revision)).
 
-The Code Agent runs the Devkit's build, lint and tests in its own run before the adapter opens
-the draft, so a red draft is rare. What some checks cannot see is left to the Agent's
-self-review against the Standards and the story, and to the Tech Lead.
+The adapter does not run these checks again after the Agent: the draft's own run of the CI
+overlay is the verdict. The Code Agent runs the Devkit's build, lint and tests, and the
+product's Contract and rule-test checks, in its own run before the adapter opens the draft, so
+a red draft is rare. What some checks cannot see is left to the Agent's self-review against the
+Standards and the story, and to the Tech Lead.
 
 ## Portability
 
