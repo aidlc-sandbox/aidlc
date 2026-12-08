@@ -127,7 +127,10 @@ each Revision reply. Its measured part is read from the transcript in
 duration, turns, tokens, the permission denials, and the subscription's five-hour and seven-day
 utilization with their reset times from the last `rate_limit_event`. That event is not
 documented: when the CLI writes none the utilization stays empty and nothing fails. A
-transcript cut short by the timeout keeps what it holds. The adapter adds what it knew before
+transcript cut short by the timeout keeps what it holds. When a command the Agent ran in the
+background ends after its answer, the CLI resumes the session for one more turn and writes a
+second result: the record adds up the turns, duration, tokens and denials of every result, and
+takes the first outcome that is not a success. The adapter adds what it knew before
 the Agent started: the Product SHA, every input with its origin and the transcript link.
 
 The record is rendered in
