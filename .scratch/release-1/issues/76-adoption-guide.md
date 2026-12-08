@@ -17,3 +17,16 @@
 [Retrospective](../../evaluation-stage/spec.md), and is not blocked by them. If the Product
 steward Role exists by then (ADR-0018), the guide says who holds it, what it does at the
 Retrospective's Gate and how an Improvement is carried into the Home or Reference repository.
+
+**2026-12-08, from ticket 58.** Ticket 40 has the guide written "from the Portability lines of
+the tickets". The implementation tickets (42 onwards) carry no Portability line. They record
+what the corporate environment needs in two places:
+- the **Portability section of each `docs/how-it-works/` page**;
+- the **"Known limits" of their Comments**.
+
+Read both, as well as `.scratch/release-1/cuts.md` (lines marked **sandbox**) and the Portability
+section of `product/config/environments/setup-checklist.md`. One example: in the corporate
+environment the repositories are private, and every `validate` job that reads with the home
+repository's `GITHUB_TOKEN` cannot read them. That holds for start-run (the Reference
+repository), provisioning and `scope` (the Delivery repository), and each needs a read-only App
+token there. See the Portability sections of `repositories.md` and `run-and-next-work.md`.

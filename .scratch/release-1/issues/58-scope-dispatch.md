@@ -83,8 +83,9 @@
 
 - In the corporate environment the Delivery repository is private, and `validate`'s
   `GITHUB_TOKEN` cannot read it. `validate` would refuse it as "not a Delivery repository". It
-  needs a read-only App token there, as provisioning's `validate` does. This is noted in the
-  Portability section of `run-and-next-work.md`.
+  needs a read-only App token there. Provisioning's `validate` has the same limit
+  (Portability of `repositories.md`). This one is noted in the Portability section of
+  `run-and-next-work.md`.
 - `docs/run.yaml` is not checked by a required check. A scope pull request opened before an
   Amendment that removes an epic could still be merged. The evaluation then ignores an epic
   that the Plan does not list.
