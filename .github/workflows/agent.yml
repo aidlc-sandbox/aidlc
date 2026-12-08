@@ -15,7 +15,8 @@
 #   only the Reference material it reads, work.json). The subscription token is in that one step
 #   and scrubbed from the Agent's shell. The job then carries the Agent's change out as a patch.
 # - `publish` runs on a fresh runner, where nothing the Agent ran can still be running: it
-#   applies the patch to a fresh checkout at the same commit, runs the path check, and only then
+#   applies the patch to a fresh checkout at the same commit, runs the path check, for Design
+#   renders every state of every mock to an image with the Devkit's static kit, and only then
 #   mints the agent App's token, commits, pushes the Work item's branch and opens the pull request.
 #   A Revision pushes onto the branch, posts its reply and rewrites the body.
 name: agent
@@ -32,7 +33,7 @@ on:
         type: string
         required: true
       subject:
-        description: "The Work item's subject, the rest of its branch: the Bounded context code for Planning and Architecture, the epic for Stories"
+        description: "The Work item's subject, the rest of its branch: the Bounded context code for Planning and Architecture, the epic for Stories and Design"
         type: string
         required: true
       repository:
@@ -408,6 +409,21 @@ jobs:
 
       - name: Apply the change and check its paths
         run: node home/product/scripts/agent-job.ts check home "$GITHUB_WORKSPACE/work" "$RUNNER_TEMP/changes"
+
+      # Design: the images are rendered here, from the mocks as published, before any token exists.
+      - name: Check out the Devkit's static kit at the pinned tag
+        if: inputs.stage == 'design'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.guard.outputs.reference_repository }}
+          ref: ${{ needs.guard.outputs.reference_tag }}
+          sparse-checkout: devkit
+          path: reference
+          persist-credentials: false
+
+      - name: Render every state of every mock
+        if: inputs.stage == 'design'
+        run: node home/product/scripts/agent-job.ts render home "$GITHUB_WORKSPACE/work" reference
 
       - name: Mint the agent App token for the working repository
         id: app-token

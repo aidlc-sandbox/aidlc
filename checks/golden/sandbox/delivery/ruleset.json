@@ -110,6 +110,9 @@
           },
           {
             "context": "checks / stories"
+          },
+          {
+            "context": "checks / designs"
           }
         ]
       }

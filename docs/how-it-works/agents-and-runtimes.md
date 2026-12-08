@@ -63,10 +63,11 @@ The reusable workflow `agent` of the home repository runs one Agent on one
 calls it for Planning ([The repositories of a Run](repositories.md#starting-a-run)), the
 reusable workflow `evaluate` for each Work item an evaluation claims
 ([The Run and "next work"](run-and-next-work.md#the-evaluations-jobs)), and the reusable
-workflow `aidlc` for a [Revision](#a-revision). The adapter runs the Planning, Architecture
-and Stories Agents so far: any other Stage fails in `guard`. The subject of Planning and
-Architecture is the Run, named by its Bounded context code; the subject of Stories is an epic,
-`aidlc/stories/<epic>`, which also fills `<epic>` in the definition's `writes`. It has four jobs:
+workflow `aidlc` for a [Revision](#a-revision). The adapter runs the Planning, Architecture,
+Stories and Design Agents so far: Code fails in `guard`. The subject of Planning and
+Architecture is the Run, named by its Bounded context code; the subject of Stories and Design is
+an epic, `aidlc/stories/<epic>` and `aidlc/design/<epic>`, which also fills `<epic>` in the
+definition's `writes`. It has four jobs:
 
 1. **`guard`** holds no secret. It reads the Agent definition and the environment file, and
    names the logins it admits, the limits, the pinned CLI version and the Reference
@@ -90,7 +91,8 @@ Architecture is the Run, named by its Bounded context code; the subject of Stori
    4. with no secret left, it keeps the transcript, reads the Agent record, and carries the
       Agent's change out as a patch with the body file.
 4. **`publish`** runs on a fresh runner: it applies the patch to a fresh checkout at the same
-   commit, runs the path check, and only then mints the agent App's token, commits as the App,
+   commit, runs the path check, for Design [renders the mocks](#design-the-rendered-images),
+   and only then mints the agent App's token, commits as the App,
    pushes the Work item's branch (onto its claim, when an evaluation made one) and opens the
    pull request with the body that
    [What happens at a Gate](gate.md) describes.
@@ -114,8 +116,33 @@ flowchart TB
     cli --> out
     view --> cli
   end
-  agentjob -- "patch, body, reply, record" --> publish[publish job: path check, App token, pull request or Revision]
+  agentjob -- "patch, body, reply, record" --> publish[publish job: path check, Design images, App token, pull request or Revision]
 ```
+
+### Design: the rendered images
+
+The Design Agent writes `design.md` and one HTML mock per screen, never an image. In `publish`,
+after the path check and before any token exists, the adapter checks out the Devkit of the
+Reference repository at the pinned tag and runs
+[`design-render.ts`](../../product/scripts/design-render.ts):
+
+- it finds the static kit as the Devkit index's entry of kind `static-kit`, with its stylesheet
+  and script;
+- it refuses, before any browser opens, a mock with a script or an event handler, a `style`
+  attribute or element, a URL with a scheme, an element that is neither a `ds-` tag nor plain
+  HTML for text, or a state that is declared and unused, or used and undeclared;
+- it empties `docs/designs/<epic>/screens/`, so an image the Agent wrote, or one of a state that
+  is gone, never survives;
+- for every declared state of every mock, it opens the mock with the kit added in headless
+  Chrome, 1280 pixels wide, with no host name resolved. A first pass reads what the kit drew: a
+  `ds-` tag the kit does not know fails the render. The second writes
+  `screens/<screen>--<state>.png` at the height of the drawn page;
+- it stages the images, which `publish` commits with the mocks.
+
+A failed render publishes nothing and lists every problem in the job summary. The body shows
+each screen's first state inline: an image link `![…](blob:<path>)` of the body file becomes the
+file's raw URL at the proposal's commit. A Revision that changes a mock renders again, so the
+pull request's Files tab shows the changed images as image diffs.
 
 ### A Revision
 
@@ -157,3 +184,9 @@ the Skills and the instruction file inlined into the prompt and `safe-outputs` i
 `publish` job. The reusable workflow `agent`, its view and its patch are the sandbox's
 Claude Code adapter and are not ported. Definitions, Skills and the instruction file move
 unchanged, and the real Standards replace the synthetic ones without touching a Skill.
+
+The Design images need a headless Chrome on the runner that renders them: GitHub's hosted
+Ubuntu runners have one, and a corporate self-hosted runner needs it installed, or `CHROME`
+naming it. The renderer and its checks are product scripts, so `gh-aw` runs the same
+`design.ts render` before its `safe-outputs` push; the static kit comes from the Devkit at the
+pinned tag on both runtimes.

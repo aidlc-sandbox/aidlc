@@ -1,8 +1,9 @@
-# Artifact checks: coverage, the Catalog consultation, Architecture and stories
+# Artifact checks: coverage, the Catalog consultation, Architecture, stories and designs
 
 These checks read the Artifacts of a Delivery repository and fail a pull request that silently
 drops a rule of the specification, skips a Catalog entry, cites a Standards rule that does not
-exist, proposes a Target that cannot be created or gives a Task an operation no Contract has
+exist, proposes a Target that cannot be created, gives a Task an operation no Contract has or
+leaves a state of a screen undrawn
 ([ADR-0009](../adr/0009-a-stage-sees-only-the-reference-material-it-is-entitled-to.md),
 [ADR-0010](../adr/0010-the-product-configuration-is-the-single-source.md)). Each
 is a pure core over the parsed front matter, with a thin executor run from the root of the
@@ -27,6 +28,9 @@ flowchart LR
   index --> storiesCheck
   manifest --> storiesCheck
   contracts --> storiesCheck
+  stories --> designsCheck[Designs check]
+  manifest --> designsCheck
+  designs[/Design proposals: design.md, mocks, screens/] --> designsCheck
 ```
 
 ## Coverage
@@ -128,6 +132,41 @@ For each story:
 An operation the story needs and no Contract has is a Gap on that Contract. The Agent leaves
 it out of `operations`, so the check stays green while the Gap is open.
 
+## Design proposals
+
+`product/scripts/design.ts` reads the design proposals under `docs/designs/`, with the stories
+and the manifest of the same repository. Its core is
+[`core/design.ts`](../../product/scripts/core/design.ts). It has three forms.
+
+- **`<epic-id>`**, the self-check of the Skill `design-proposal`, before the images exist. The
+  epic must have a design proposal.
+- **`<epic-id> --rendered`**, for that epic's Design pull request: the same, and `screens/`
+  holds exactly one image per screen and state.
+- **`all`**, for any other pull request: every design proposal, with its images. With no
+  design yet it has nothing to check.
+
+For each folder `docs/designs/<epic>/`:
+
+- it is named after an epic with at least one story whose Task names an `app` Target; an epic
+  without one skips Design;
+- it holds only `design.md`, `mocks/<screen>.html` and `screens/<screen>--<state>.png`;
+- the front matter of `design.md` has `id` and `epic` set to the epic, `stories` listing exactly
+  the epic's stories with an `app` Task, `targets` exactly their `app` Targets, and `screens`
+  the kebab-case name of every screen;
+- the body opens with the section Screens and ends with Badge mapping and Open questions;
+- it shows `screens/<screen>--<state>.png` for every declared state of every screen, and no
+  other image of `screens/`;
+- every Contract operation it cites, `<target>#<operationId>`, is an operation of an `app`
+  Task of the epic;
+- every screen has its mock, and every mock is a screen. A mock has no script or event handler,
+  no `style` attribute or element, no URL with a scheme and no element but `ds-` tags and plain
+  HTML for text; it declares its states in `<meta name="mock-states">`, and each declared state
+  is used by a `data-when`, and each used one declared.
+
+Which `ds-` tags exist is the static kit's knowledge: the
+[renderer](agents-and-runtimes.md#design-the-rendered-images) fails on a tag the kit does not
+draw.
+
 ## Where they run
 
 The executors print one line per problem, as a GitHub annotation inside Actions, and exit
@@ -151,6 +190,10 @@ non-zero. They need the Product's dependencies installed, because they parse YAM
   `aidlc/stories/<epic>`, it also runs the form for that epic, which fails until the epic has
   stories that cover it.
 - The Skill `story-with-tasks` runs `stories.ts <epic>` in its self-check.
+- The designs check is the required check `designs` of every Delivery repository. It runs `all`
+  on every pull request, and on a Design pull request, `aidlc/design/<epic>`, also
+  `<epic> --rendered`.
+- The Skill `design-proposal` runs `design.ts <epic>` in its self-check.
 
 ## Portability
 
