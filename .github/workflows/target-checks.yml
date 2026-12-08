@@ -465,6 +465,8 @@ jobs:
           private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
+          # markPullRequestReadyForReview refuses an App token with pull requests write alone.
+          permission-contents: write
           permission-pull-requests: write
 
       - name: Mark the draft ready for review
