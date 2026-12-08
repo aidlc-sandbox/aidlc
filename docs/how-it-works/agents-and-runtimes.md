@@ -51,7 +51,7 @@ its index file, because an Agent finds an entry through the index.
 | `catalog.capabilities` | every Catalog entry's `capabilities.md` |
 | `catalog.integration` | every Catalog entry's `integration.md` |
 | `catalog.integration.approved` | computed: the `integration.md` of the entries the approved decisions reuse for the Agent's Target |
-| `devkit`, `devkit.<id>` | every Devkit library and scaffolder, or one |
+| `devkit`, `devkit.<id>` | every Devkit entry (library, scaffolder or static kit), or one |
 | `standards.index`, `catalog.index`, `devkit.index` | only the family's index file: the list, readable even before it has an entry |
 
 Each definition's `reads` is on the [reference page](reference.md#agent-definitions).
