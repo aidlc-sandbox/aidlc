@@ -23,7 +23,7 @@ The level of relevance of each cut and the order in which cuts are taken up are 
 | A specification larger than a context window | [Synthetic pilot inputs and the vertical slice](issues/04-synthetic-pilot-inputs-and-the-vertical-slice.md) | Make Planning and Architecture read by section through the specification index, as later stages already do. |
 | A real Maven archetype and a real scaffolder | [Synthetic pilot inputs and the vertical slice](issues/04-synthetic-pilot-inputs-and-the-vertical-slice.md) | Replace the template and rename script of the devkit. The manifest already names a scaffolder per target. |
 | Extending an existing target repository | [Artifact layout, ownership and traceability](issues/09-artifact-layout-ownership-and-traceability.md) | A manifest entry that points at an existing repository, and provisioning that installs the stub and overlay without creating. |
-| The evaluation stage (judge, root-cause attribution, improvement loop) | [Release 1 map](map.md#out-of-scope) | A separate effort on top of the run metrics. |
+| The evaluation stage (judge, root-cause attribution, improvement loop) | [Release 1 map](map.md#out-of-scope) | Taken up on 2026-12-08 as the Retrospective: [its spec](../evaluation-stage/spec.md) and ADR-0018. |
 
 ## Agents and runtime
 
@@ -131,7 +131,19 @@ The level of relevance of each cut and the order in which cuts are taken up are 
 | --- | --- | --- |
 | A security analyzer of workflows (`zizmor`) | [How the product itself is tested](issues/38-how-the-product-itself-is-tested.md) | One more step in the workflow `test`, with its findings triaged once. |
 | A `replay` runtime that runs the workflows end to end at no usage cost | [How the product itself is tested](issues/38-how-the-product-itself-is-tested.md) | A `runtime: replay` in the environment file, whose adapter copies a prepared output from fixtures instead of calling `claude -p`. First remedy if the usage budget runs out during development. |
-| A regression suite of Agents on fixed inputs | [How the product itself is tested](issues/38-how-the-product-itself-is-tested.md) | A dispatched workflow that runs each Stage's Agent on a frozen input and checks its planted cases and output structure; it needs the usage budget measured first. |
+| A regression suite of Agents on fixed inputs | [How the product itself is tested](issues/38-how-the-product-itself-is-tested.md) | A dispatched workflow that runs each Stage's Agent on a frozen input and checks its planted cases and output structure; it needs the usage budget measured first. It also covers the Retrospective Agent, on a frozen evidence pack with known causes ([Retrospective spec](../evaluation-stage/spec.md#out-of-scope)). |
+
+## Retrospective
+
+Cuts of the [Retrospective](../evaluation-stage/spec.md), an effort after release 1. They are kept
+here so that the Roadmap orders one register.
+
+| Cut | Decided in | To take it up again |
+| --- | --- | --- |
+| A dispatch that applies one Improvement and opens its pull request | [Retrospective spec](../evaluation-stage/spec.md#out-of-scope) | A dispatch naming the Retrospective and the Improvement, whose job applies the diff and opens the pull request in the Home or Reference repository; it needs write access to the Home repository for the App. |
+| Reading the Retrospectives of other Runs | [Retrospective spec](../evaluation-stage/spec.md#out-of-scope) | A topic set by start-run on every Delivery repository, and a pure core that reads the front matter of their Retrospectives for recurring Findings and counts per cause. |
+| A second Retrospective of a Run, after its Run scope grew or after one made by dispatch on an unfinished Run | [Retrospective spec](../evaluation-stage/spec.md#out-of-scope) | A numbered branch `aidlc/retrospective/<code>-<n>` and one file per Retrospective, each explaining only the events newer than the last one. |
+| A Retrospective of a Run too large for one execution | [Retrospective spec](../evaluation-stage/spec.md#out-of-scope) | One execution per Stage over that Stage's part of the evidence pack, then one that joins the chains of causes across Stages (ADR-0018, Considered options). |
 
 ## Documentation
 

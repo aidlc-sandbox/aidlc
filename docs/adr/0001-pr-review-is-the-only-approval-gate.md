@@ -5,6 +5,9 @@
 > and owns the epics with the Product Manager. The review stays the only Gate, and Jira still
 > only mirrors approved work.
 >
+> Amended by ADR-0018 (2026-12-08): the Product steward is an eighth Role and owns the
+> Retrospective.
+>
 > The Artifacts and owners named below are the brief's. Later decisions add the design
 > proposal, owned by UI/UX (ADR-0005), the Contracts, owned with the architecture decisions,
 > and the repository manifest, owned by DevOps (ADR-0008). The approval matrix of the product

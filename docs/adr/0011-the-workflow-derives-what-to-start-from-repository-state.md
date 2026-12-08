@@ -4,6 +4,12 @@
 > `aidlc/amend/<stage>/<id>-<n>`, one open per Artifact. The run that publishes a pull request
 > evaluates "next work" again before it ends. A merged Amendment also starts a Revision, and
 > a changed Contract starts a Work item of Code.
+>
+> Amended by ADR-0018 (2026-12-08): a Run is over when its code is approved, no longer whenever
+> nothing can start and nothing is open, which was also true of a Run waiting for its Run
+> scope. The end of a Run starts one Work item, the Retrospective, on
+> `aidlc/retrospective/<code>`: "no work item is started by them", below, now holds for the end
+> of a story only.
 
 A run spans several repositories, fans out into many work items and must survive failed and
 limit-stopped jobs without a scheduler. So the workflow keeps no state of its own. An event
