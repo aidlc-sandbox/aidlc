@@ -10,6 +10,7 @@ import {
   pullRequestBody,
   readAgentBody,
   resolveLinks,
+  unresolveLinks,
   REVIEW_INSTRUCTIONS,
   roleName,
   statusCallout,
@@ -77,6 +78,16 @@ test("blob: links point at the proposal's commit, and diff: lines at the file un
   assert.equal(resolveLinks("[Plan](blob:docs/plan.md)", links), "[Plan](https://github.com/aidlc-sandbox/depreciation/blob/abc1234def/docs/plan.md)");
   assert.equal(resolveLinks("[l](blob:docs/plan.md#L4)", links), "[l](https://github.com/aidlc-sandbox/depreciation/blob/abc1234def/docs/plan.md#L4)");
   assert.equal(resolveLinks("[l](diff:docs/plan.md#L4)", links), "[l](https://github.com/aidlc-sandbox/depreciation/blob/abc1234def/docs/plan.md#L4)");
+});
+
+test("an image of the change shows its raw bytes at the proposal's commit, and comes back as blob: for a Revision", () => {
+  const image = "![category-parameters, list](blob:docs/designs/DEP-E01/screens/category-parameters--list.png)";
+  const resolved = "![category-parameters, list](https://github.com/aidlc-sandbox/depreciation/blob/abc1234def/docs/designs/DEP-E01/screens/category-parameters--list.png?raw=true)";
+  assert.equal(resolveLinks(image, links), resolved);
+  assert.equal(resolveLinks(`| [Category parameters](blob:docs/designs/DEP-E01/design.md#L12) | ${image} |`, links), `| [Category parameters](https://github.com/aidlc-sandbox/depreciation/blob/abc1234def/docs/designs/DEP-E01/design.md#L12) | ${resolved} |`);
+  assert.equal(unresolveLinks(resolved, links, []), image);
+  // An image of a line is no image: it stays as written.
+  assert.equal(resolveLinks("![a](diff:docs/plan.md#L4)", links), "![a](diff:docs/plan.md#L4)");
 });
 
 test("once the pull request exists, a diff: line opens that line in its Files tab", () => {

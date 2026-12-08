@@ -12,8 +12,8 @@
 //              reply file
 // Everything but `output/` is made read-only before the Agent starts.
 //
-// Release 1 builds the Planning, Architecture and Stories Work items here; later Stages add
-// theirs.
+// Release 1 builds the Planning, Architecture, Stories and Design Work items here; Code adds
+// its own.
 
 import type { AgentDefinition } from "./claude-code-flags.ts";
 import { parseIdentifier } from "./identifiers.ts";
@@ -31,11 +31,12 @@ export type FullAgentDefinition = AgentDefinition & {
   writes: readonly string[];
 };
 
-export type Stage = "planning" | "architecture" | "stories";
+export type Stage = "planning" | "architecture" | "stories" | "design";
 
 /**
  * A Work item the adapter runs an Agent for (work-items.ts). The subject of Planning and
- * Architecture is the Run, named by its Bounded context code; the subject of Stories is an epic.
+ * Architecture is the Run, named by its Bounded context code; the subject of Stories and Design is
+ * an epic.
  */
 export type WorkItem = Extract<AnyWorkItem, { kind: Stage }>;
 
@@ -64,12 +65,24 @@ export const STAGES: Readonly<Record<Stage, StageFacts>> = {
     repository: "delivery",
     inputs: ["docs/specification.index.md", "docs/specification.md", "docs/plan.md", "docs/epics/", "docs/adr/", "docs/contracts/", "docs/repositories.yaml"],
   },
+  // Design draws the screens of the epic's approved stories; the specification is read as for
+  // Stories, and the design system comes from the Reference material of its definition.
+  design: {
+    name: "Design",
+    agent: "design",
+    repository: "delivery",
+    inputs: ["docs/specification.index.md", "docs/specification.md", "docs/epics/", "docs/stories/", "docs/adr/", "docs/contracts/", "docs/repositories.yaml"],
+  },
 };
+
+/** The Stages whose subject is an epic. */
+type EpicItem = Extract<WorkItem, { epic: string }>;
+const isEpicItem = (item: WorkItem): item is EpicItem => item.kind === "stories" || item.kind === "design";
 
 const CODE = /^[A-Z][A-Z0-9]{1,9}$/;
 
 export function workItemOf(stage: string, subject: string): WorkItem {
-  if (stage === "stories") {
+  if (stage === "stories" || stage === "design") {
     const epic = parseIdentifier(subject);
     if (epic?.kind !== "epic" || !CODE.test(epic.context)) throw new Error(`"${subject}" is not an epic identifier`);
     return { kind: stage, epic: subject };
@@ -81,22 +94,22 @@ export function workItemOf(stage: string, subject: string): WorkItem {
 
 /** The Bounded context code of the Run the Work item belongs to. */
 export function codeOf(item: WorkItem): string {
-  return item.kind === "stories" ? parseIdentifier(item.epic)!.context : item.code;
+  return isEpicItem(item) ? parseIdentifier(item.epic)!.context : item.code;
 }
 
 /** The Work item's subject as its branch names it: `aidlc/<stage>/<subject>`. */
 export function subjectNameOf(item: WorkItem): string {
-  return item.kind === "stories" ? item.epic : item.code;
+  return isEpicItem(item) ? item.epic : item.code;
 }
 
 /** What fills the placeholders of the definition's `writes`. */
 export function identityOf(item: WorkItem): WorkItemIdentity {
-  return item.kind === "stories" ? { code: codeOf(item), epic: item.epic } : { code: item.code };
+  return isEpicItem(item) ? { code: codeOf(item), epic: item.epic } : { code: item.code };
 }
 
 /** How the head line names the subject. */
 export function subjectOf(item: WorkItem): string {
-  return item.kind === "stories" ? `epic \`${item.epic}\`` : `Run \`${item.code}\``;
+  return isEpicItem(item) ? `epic \`${item.epic}\`` : `Run \`${item.code}\``;
 }
 
 /**

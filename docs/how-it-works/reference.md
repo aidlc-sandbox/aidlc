@@ -55,7 +55,7 @@ visibility of new repositories is a setting of the environment.
 | --- | --- | --- | --- |
 | `role_team_access` | `write` | `write` | `write` |
 | `ruleset.require_code_owner_review` | yes | yes | yes |
-| `ruleset.required_checks` | `checks / specification-index`, `checks / plan-coverage`, `checks / architecture-decisions`, `checks / catalog-consultation`, `checks / repository-manifest`, `checks / stories` | `checks / devkit` | `checks / devkit` |
+| `ruleset.required_checks` | `checks / specification-index`, `checks / plan-coverage`, `checks / architecture-decisions`, `checks / catalog-consultation`, `checks / repository-manifest`, `checks / stories`, `checks / designs` | `checks / devkit` | `checks / devkit` |
 | `ruleset.dismiss_stale_reviews_on_push` | yes | yes | yes |
 | `ruleset.allowed_merge_methods` | `merge` | `merge` | `merge` |
 | `ruleset.bypass_actors` | none | none | none |
@@ -116,6 +116,7 @@ a definition with `commands` must list `execute` in `tools`.
 | Agent | `description` | `model` | `effort` | `skills` | `tools` | `commands` | `reads` | `writes` | `timeout` | `max_turns` |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | [`architecture`](../../product/agents/architecture.md) | Proposes the architecture decisions of a Run, each microservice's Contract and the repository manifest. | `opus` | `high` | `architecture-decision`, `contract` | `read`, `search`, `edit`, `execute` | `node` | `standards`, `catalog.capabilities`, `devkit.index` | `docs/adr/<code>-AD-*.md`, `docs/contracts/**`, `docs/repositories.yaml` | `30` | `100` |
+| [`design`](../../product/agents/design.md) | Proposes the design of one epic's screens, as HTML mocks in the design system's tags with every state declared. | `sonnet` | `medium` | `design-proposal` | `read`, `search`, `edit`, `execute` | `node` | `standards.frontend`, `devkit.design-system` | `docs/designs/<epic>/design.md`, `docs/designs/<epic>/mocks/*.html`, `docs/designs/<epic>/screens/*.png` | `30` | `100` |
 | [`planning`](../../product/agents/planning.md) | Proposes the Plan of a Run and its epics from the Bounded context's functional specification. | `opus` | `high` | `plan-and-epics` | `read`, `search`, `edit`, `execute` | `node` |  | `docs/plan.md`, `docs/epics/<code>-E*.md` | `30` | `100` |
 | [`stories`](../../product/agents/stories.md) | Proposes the stories of one epic, each with its Tasks on the Targets and the Contract operations they touch. | `sonnet` | `medium` | `story-with-tasks` | `read`, `search`, `edit`, `execute` | `node` |  | `docs/stories/<epic>-S*.md` | `30` | `100` |
 

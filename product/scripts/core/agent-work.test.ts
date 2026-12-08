@@ -80,8 +80,24 @@ test("the Stories Work item is an epic, on aidlc/stories/<epic>, and fills <code
   for (const subject of ["DEP", "DEP-E1", "DEP-E01-S01", "dep-e01", "D-E01"]) assert.throws(() => workItemOf("stories", subject), /not an epic identifier/, subject);
 });
 
+test("the Design Work item is an epic, on aidlc/design/<epic>, and fills <epic> in its folder of docs/designs/", () => {
+  const item = workItemOf("design", "DEP-E01");
+  assert.equal(branchOf(item), "aidlc/design/DEP-E01");
+  assert.deepEqual(identityOf(item), { code: "DEP", epic: "DEP-E01" });
+  assert.equal(subjectOf(item), "epic `DEP-E01`");
+  assert.equal(artifactNames(item, 2).changes, "changes-design-DEP-E01-2");
+  const design: FullAgentDefinition = { ...planning, name: "design", model: "sonnet", effort: "medium", skills: ["design-proposal"], writes: ["docs/designs/<epic>/design.md", "docs/designs/<epic>/mocks/*.html"] };
+  const work = workOf({ ...input, item, definition: design });
+  assert.equal(work.stage, "design");
+  assert.equal(work.code, "DEP");
+  assert.deepEqual(work.writes, ["docs/designs/DEP-E01/design.md", "docs/designs/DEP-E01/mocks/*.html"]);
+  const inputs = recordInputs({ work, referencePaths: [], reference: null, trigger: { event: "push to `main`", actor: "fabio-vitali" } });
+  assert.ok(inputs.some((i) => i.input === "`docs/stories/`"));
+  assert.throws(() => workItemOf("design", "DEP"), /not an epic identifier/);
+});
+
 test("a Stage without a Work item in the adapter, or a subject that is not a code, is refused", () => {
-  assert.throws(() => workItemOf("design", "DEP-E01"), /"design" has no Work item/);
+  assert.throws(() => workItemOf("code", "DEP-E01-S01"), /"code" has no Work item/);
   for (const code of ["dep", "DEP/x", "D", ""]) assert.throws(() => workItemOf("planning", code), /not a Bounded context code/, code);
 });
 

@@ -129,6 +129,50 @@ jobs:
           esac
           node ../home/product/scripts/stories.ts all
 
+  # The design proposals are well formed, their mocks hold only what the static kit draws, and
+  # screens/ holds exactly the rendered image of every state of every screen. Required on every
+  # pull request; before the first design it has nothing to check and passes, except on a Design
+  # pull request, which must hold its epic's design proposal.
+  designs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the Delivery repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: delivery
+          persist-credentials: false
+
+      - name: Check out the product at the commit this workflow runs from
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: product/scripts
+          path: home
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        working-directory: home
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+      - name: Every design proposal is well formed and rendered
+        working-directory: delivery
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          case "$HEAD_REF" in
+            aidlc/design/*) node ../home/product/scripts/design.ts "${HEAD_REF#aidlc/design/}" --rendered ;;
+          esac
+          node ../home/product/scripts/design.ts all
+
   # The architecture decisions are well formed and cite only rules of the Standards at the pinned
   # tag (ADR-0009). Required on every pull request; before Architecture it has nothing to check
   # and passes, except on an Architecture pull request, which fails without decisions.

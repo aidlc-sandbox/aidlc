@@ -76,16 +76,20 @@ export type LinkTarget = {
   pullRequest: number | null;
 };
 
-/** `blob:<path>[#L<n>]` and `diff:<path>#L<n>` link targets become URLs; nothing else changes. */
+/**
+ * `blob:<path>[#L<n>]` and `diff:<path>#L<n>` link targets become URLs; nothing else changes. An
+ * image, `![text](blob:<path>)`, links the file's raw bytes, so that the body shows it.
+ */
 export function resolveLinks(text: string, target: LinkTarget): string {
   const base = `${target.server}/${target.repository}`;
-  return text.replace(/\]\((blob|diff):([^)\s#]+)(?:#L(\d+))?\)/g, (whole, scheme: string, path: string, line: string | undefined) => {
+  return text.replace(/(!?\[[^\]\n]*)?\]\((blob|diff):([^)\s#]+)(?:#L(\d+))?\)/g, (whole, label: string | undefined = "", scheme: string, path: string, line: string | undefined) => {
     if (!isRelativePath(path)) return whole;
+    if (label.startsWith("!")) return scheme === "blob" && line === undefined ? `${label}](${base}/blob/${target.commit}/${path}?raw=true)` : whole;
     if (scheme === "diff" && line !== undefined && target.pullRequest !== null) {
       const anchor = createHash("sha256").update(path).digest("hex");
-      return `](${base}/pull/${target.pullRequest}/files#diff-${anchor}R${line})`;
+      return `${label}](${base}/pull/${target.pullRequest}/files#diff-${anchor}R${line})`;
     }
-    return `](${base}/blob/${target.commit}/${path}${line === undefined ? "" : `#L${line}`})`;
+    return `${label}](${base}/blob/${target.commit}/${path}${line === undefined ? "" : `#L${line}`})`;
   });
 }
 
@@ -99,7 +103,7 @@ export function unresolveLinks(text: string, target: Pick<LinkTarget, "server" |
   const base = escapeRegExp(`${target.server}/${target.repository}`);
   const anchors = new Map(paths.map((path) => [createHash("sha256").update(path).digest("hex"), path]));
   return text
-    .replace(new RegExp(`\\]\\(${base}/blob/[0-9a-f]{7,40}/([^)\\s#]+)(#L\\d+)?\\)`, "g"), (_whole, path: string, line: string | undefined) => `](blob:${path}${line ?? ""})`)
+    .replace(new RegExp(`\\]\\(${base}/blob/[0-9a-f]{7,40}/([^)\\s#?]+)(?:\\?raw=true)?(#L\\d+)?\\)`, "g"), (_whole, path: string, line: string | undefined) => `](blob:${path}${line ?? ""})`)
     .replace(new RegExp(`\\]\\(${base}/pull/\\d+/files#diff-([0-9a-f]{64})R(\\d+)\\)`, "g"), (whole, anchor: string, line: string) => {
       const path = anchors.get(anchor);
       return path === undefined ? whole : `](diff:${path}#L${line})`;

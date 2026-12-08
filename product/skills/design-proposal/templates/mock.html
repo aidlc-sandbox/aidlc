@@ -1,0 +1,45 @@
+<!doctype html>
+<!-- Mock of the screen <screen> of <epic>: ds- tags with their inputs and plain HTML for text.
+     The static kit draws it; the adapter renders each declared state to an image. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title><Screen title> (mock)</title>
+    <meta name="application-title" content="<application name>" />
+    <meta name="mock-states" content="<main-state> <loading-state> <refused-state>" />
+  </head>
+  <body>
+    <ds-page-layout pageTitle="<Screen title>" breadcrumbs="<level> › <level>">
+      <div slot="actions">
+        <ds-button variant="primary" data-when="<main-state> <refused-state>"><label></ds-button>
+      </div>
+
+      <div slot="message">
+        <p role="alert" data-when="<refused-state>"><the refusal, as the user reads it></p>
+      </div>
+
+      <div slot="content">
+        <section>
+          <h2><heading></h2>
+          <ds-table caption="<caption>" data-when="<main-state> <refused-state>">
+            <table>
+              <thead>
+                <tr><th><column></th><th data-type="amount"><column></th></tr>
+              </thead>
+              <tbody>
+                <tr><td><value></td><td data-type="amount"><value></td></tr>
+              </tbody>
+            </table>
+          </ds-table>
+          <ds-table caption="<caption>" loading data-when="<loading-state>">
+            <table>
+              <thead>
+                <tr><th><column></th><th data-type="amount"><column></th></tr>
+              </thead>
+            </table>
+          </ds-table>
+        </section>
+      </div>
+    </ds-page-layout>
+  </body>
+</html>

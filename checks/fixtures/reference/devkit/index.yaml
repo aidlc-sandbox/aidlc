@@ -1,2 +1,6 @@
-# Shaped like devkit/index.yaml of aidlc-sandbox/reference at v0.1.0, which is empty.
-entries: []
+# Shaped like devkit/index.yaml of aidlc-sandbox/reference at v0.6.0, with the static kit the
+# design Agent reads.
+entries:
+  - id: design-system
+    kind: static-kit
+    path: devkit/app-template/design-system

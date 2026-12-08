@@ -37,6 +37,11 @@
 //   check <home> <tree> <changes>
 //     Applies the patch and runs the path check; fails, listing the files, on any violation. A
 //     Revision may change no file: its reply still answers the reviews.
+//   render <home> <tree> <reference>
+//     Design only: renders every declared state of every mock of the epic with the static kit of
+//     the Reference checkout, writing screens/ anew, and stages the images; fails, naming each
+//     problem, on a mock with a script, a style attribute, an unused state or anything else the
+//     kit cannot draw.
 //   publish <home> <tree> <changes>
 //     With the agent App's token (GH_TOKEN) and slug (APP_SLUG): commits, pushes the Work item's
 //     branch and opens the pull request with its body. For a Revision (REVISION), the commit is
@@ -57,6 +62,8 @@ import { agentRecordSection, proxyReviewersOf, pullRequestBody, readAgentBody, r
 import { REFERENCE_INDEXES, referenceIndexes, resolveReads } from "./core/reference-reads.ts";
 import { admittedActors, agentPartOfBody, pathsOfFiles, readAgentReply, reviewInput, revisionPlan, revisionRecordInputs, revisionReply, type AnsweredReview, type ReviewState, type RevisionSnapshot } from "./core/revision.ts";
 import { environmentForOrganization } from "./core/stub-dispatches.ts";
+import { renderDesign } from "./design-render.ts";
+import { DESIGNS } from "./core/design.ts";
 import { call, github, paged } from "./github.ts";
 
 const TRANSCRIPT_RETENTION_DAYS = 30;
@@ -382,6 +389,19 @@ function check(home: string, tree: string, changes: string): void {
   summary(`- path check: ${changed.length} changed files, all inside \`writes\` and outside the protected paths`);
 }
 
+function render(home: string, tree: string, reference: string): void {
+  const c = context(home);
+  if (c.item.kind !== "design") fail(`only Design renders images, not ${c.stage.name}`);
+  const epic = c.item.epic;
+  const result = renderDesign(tree, epic, reference);
+  if (result.problems.length > 0) {
+    summary(["### Render failed: nothing is published", "", ...result.problems.map((p) => `- \`${p.path}\`: ${p.message}`)].join("\n"));
+    fail(`the mocks of ${epic} cannot be rendered: ${result.problems.map((p) => `${p.path.split("/").at(-1)}: ${p.message}`).join("; ")}`);
+  }
+  git(tree, ["add", "--all", "--", `${DESIGNS}/${epic}/screens`]);
+  summary(`- rendered ${result.images.length} images of ${epic} with the static kit at \`${c.reference.tag}\``);
+}
+
 async function publish(home: string, tree: string, changes: string): Promise<void> {
   const c = context(home);
   const token = required("GH_TOKEN");
@@ -575,7 +595,7 @@ async function read(home: string, out: string): Promise<void> {
 }
 
 const [command, ...args] = process.argv.slice(2);
-const usage = "usage: agent-job.ts plan | read <home> <out> | prepare <home> <tree> <view> <run> [<reference>] | plant-canary <tree> <run> | remove-canary <tree> | lock <view> | record <run> | canary <run> | patch <tree> <view> <run> <out> | check <home> <tree> <changes> | publish <home> <tree> <changes>";
+const usage = "usage: agent-job.ts plan | read <home> <out> | prepare <home> <tree> <view> <run> [<reference>] | plant-canary <tree> <run> | remove-canary <tree> | lock <view> | record <run> | canary <run> | patch <tree> <view> <run> <out> | check <home> <tree> <changes> | render <home> <tree> <reference> | publish <home> <tree> <changes>";
 try {
   if (command === "plan" && args.length === 0) plan();
   else if (command === "read" && args.length === 2) await read(args[0]!, args[1]!);
@@ -587,6 +607,7 @@ try {
   else if (command === "canary" && args.length === 1) canary(args[0]!);
   else if (command === "patch" && args.length === 4) patch(args[0]!, args[1]!, args[2]!, args[3]!);
   else if (command === "check" && args.length === 3) check(args[0]!, args[1]!, args[2]!);
+  else if (command === "render" && args.length === 3) render(args[0]!, args[1]!, args[2]!);
   else if (command === "publish" && args.length === 3) await publish(args[0]!, args[1]!, args[2]!);
   else {
     console.error(usage);
