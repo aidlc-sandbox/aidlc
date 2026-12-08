@@ -12,7 +12,7 @@
 //   catalog.integration             every Catalog entry's integration.md
 //   catalog.integration.approved    computed: the integration.md of the entries the approved
 //                                   architecture decisions reuse for the Agent's Target
-//   devkit                          every Devkit library and scaffolder
+//   devkit                          every Devkit entry: library, scaffolder or static kit
 //   devkit.<id>                     one of them
 //   <family>.index                  only the index file of standards, catalog or devkit: the
 //                                   list, defined even when the index has no entry yet

@@ -89,8 +89,8 @@ two commands.
     3.0. Every operation has an identifier, unique in its Target, because a Task names an
     operation as `<target>#<operationId>`.
 
-The manifest check cannot pass until the Devkit index lists a scaffolder for each kind the
-manifest uses. Until then the Architecture Agent reports the missing scaffolder as a Gap.
+The manifest check passes only when the Devkit index at the pinned tag lists every scaffolder
+the manifest names. The Architecture Agent reports a missing scaffolder as a Gap.
 
 ## Where they run
 

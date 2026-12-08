@@ -132,7 +132,7 @@ Both files share [one schema](../../product/schemas/environment.schema.json) ([A
 | `threat_detection` | _unknown_ | yes |
 | `github.organization` | _unknown_ | `aidlc-sandbox` |
 | `github.reference_repository` | _unknown_ | `reference` |
-| `github.reference_tag` | _unknown_ | `v0.2.0` |
+| `github.reference_tag` | _unknown_ | `v0.4.0` |
 | `github.new_repository_visibility` | `private` | `public` |
 | `github.operator` | _unknown_ | `fabio-vitali` |
 | `github.agent_app` | _unknown_ | `aidlc-sandbox-agent` |
