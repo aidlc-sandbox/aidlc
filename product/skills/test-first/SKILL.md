@@ -36,7 +36,7 @@ expectation the way the code does passes by construction and proves nothing.
    identifiers in its name (template below). Run only that test, and
    see it fail for the reason you expect: a missing behaviour, not a compile error elsewhere.
 3. **Green.** Write the least code that makes it pass, in the layer the Standards and the
-   template put it. Run the test again until it passes, then the tests of its class.
+   template put it. Run the test again until it passes, then the tests of its file.
 4. **Next.** Take the next slice. Do not write tests ahead of the code or code ahead of a test.
 5. **Whole build.** When every slice is green, run the whole build, which runs every test, the
    coverage gate and the formatter. Add a test only for behaviour the slices left untested, never
@@ -61,8 +61,8 @@ Write each test from [templates/test-names.md](templates/test-names.md).
 
 ## Self-check
 
-- Every rule and example in the story's `covers` that this Target decides or shows is named by
-  at least one test, qualified by the code.
+- On a service, every rule and example in the story's `covers` is named by at least one test,
+  qualified by the code; on an application, every one that a screen decides or shows itself.
 - Every operation of the Tasks has a test through the running application or, on an
   application, through the screen that calls it.
 - Every expected value in a test comes from the specification, the story or the Contract, never

@@ -85,7 +85,7 @@ export const STAGES: Readonly<Record<Exclude<Stage, "code">, StageFacts>> = {
  * specification by its index, the stories, the decisions, the approved Contracts and the
  * manifest. The Target's code and its Contract copies are the working tree.
  */
-export const CODE_DELIVERY_INPUTS = ["docs/specification.index.md", "docs/specification.md", "docs/stories/", "docs/adr/", "docs/contracts/", "docs/repositories.yaml"] as const;
+const CODE_DELIVERY_INPUTS = ["docs/specification.index.md", "docs/specification.md", "docs/stories/", "docs/adr/", "docs/contracts/", "docs/repositories.yaml"] as const;
 
 /**
  * What the Code Agent of a story reads of the Delivery repository: for an app also its epic's
@@ -93,10 +93,14 @@ export const CODE_DELIVERY_INPUTS = ["docs/specification.index.md", "docs/specif
  * mocks say the same in the design system's tags.
  */
 export function codeDeliveryInputs(kind: CodeTarget["kind"], story: string): string[] {
-  if (kind === "service") return [...CODE_DELIVERY_INPUTS];
+  return kind === "service" ? [...CODE_DELIVERY_INPUTS] : [...CODE_DELIVERY_INPUTS, ...designInputs(story)];
+}
+
+/** The epic's design proposal of a story, as a Code Agent on an app reads it. */
+function designInputs(story: string): string[] {
   const id = parseIdentifier(story);
   if (id?.kind !== "story") throw new Error(`"${story}" is not a story identifier`);
-  return [...CODE_DELIVERY_INPUTS, `docs/designs/${id.epic}/design.md`, `docs/designs/${id.epic}/mocks/`];
+  return [`docs/designs/${id.epic}/design.md`, `docs/designs/${id.epic}/mocks/`];
 }
 
 /**
@@ -104,9 +108,10 @@ export function codeDeliveryInputs(kind: CodeTarget["kind"], story: string): str
  * epic's design proposal must be on `main`, since the frontend queue waits for it.
  */
 export function codeInputsProblem(kind: CodeTarget["kind"], story: string, exists: (path: string) => boolean): string | null {
-  const design = codeDeliveryInputs(kind, story).filter((path) => path.startsWith("docs/designs/"));
-  const missing = design.filter((path) => !exists(path));
-  return missing.length === 0 ? null : `the design proposal of ${design[0]!.split("/")[2]} is not on main (${missing.join(", ")}): the code of an app waits for its approved Design`;
+  if (kind === "service") return null;
+  const missing = designInputs(story).filter((path) => !exists(path));
+  const epic = (parseIdentifier(story) as Extract<ReturnType<typeof parseIdentifier>, { kind: "story" }>).epic;
+  return missing.length === 0 ? null : `the design proposal of ${epic} is not on main (${missing.join(", ")}): the code of an app waits for its approved Design`;
 }
 
 /** The facts of the Work item's Stage; Code's follow its Target's kind. */

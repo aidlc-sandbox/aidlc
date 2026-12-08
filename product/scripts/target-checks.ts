@@ -64,7 +64,7 @@ import {
   type Target,
 } from "./core/target-checks.ts";
 import { output, required } from "./repository.ts";
-import { APP_SOURCES, CHECK_JOBS, designSystemProblems, failedChecks, redDraftComment, storyAndCodeOf } from "./core/code-work.ts";
+import { APP_SOURCES, CHECK_JOBS, designSystemProblems, FDS_001_ALLOWED, failedChecks, redDraftComment, storyAndCodeOf } from "./core/code-work.ts";
 import { OPERATOR, ownersOfPaths, type Ownership } from "./core/ownership.ts";
 import { call, paged, summary } from "./github.ts";
 
@@ -241,7 +241,7 @@ function selfCheck(workFile: string): void {
 /** An app's templates use the design system's components (FDS-001): the Code Agent's own check. */
 function designSystem(tree: string): void {
   const sources = files(tree, APP_SOURCES, (name) => name.endsWith(".ts") || name.endsWith(".html"));
-  finish(designSystemProblems(sources), `${sources.filter((f) => f.path.endsWith(".html")).length} templates use only the design system's ds- components, the application's own components and plain HTML for text`);
+  finish(designSystemProblems(sources), `${sources.filter((f) => f.path.endsWith(".html")).length} templates use only ${FDS_001_ALLOWED}`);
 }
 
 const [command, ...args] = process.argv.slice(2);

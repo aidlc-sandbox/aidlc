@@ -288,8 +288,9 @@ every one is required by the Target's ruleset; the list is on the
 The adapter does not run these checks again after the Agent: the draft's own run of the CI
 overlay is the verdict. The Code Agent runs the Devkit's build, lint and tests, and the
 product's Contract check with the rule-test check on a service or the design-system check on an
-app, in its own run before the adapter opens the draft, so a red draft is rare. What some checks cannot see is left to the Agent's self-review against the
-Standards and the story, and to the Tech Lead.
+app, in its own run before the adapter opens the draft, so a red draft is rare. What some
+checks cannot see is left to the Agent's self-review against the Standards, the story and the
+Design, and to the Tech Lead.
 
 ## Portability
 

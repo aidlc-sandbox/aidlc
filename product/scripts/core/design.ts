@@ -52,13 +52,27 @@ const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const META_STATES = /<meta\b[^>]*\bname\s*=\s*["']mock-states["'][^>]*>/i;
 const CONTENT = /\bcontent\s*=\s*["']([^"']*)["']/i;
 // Plain HTML for text structure; every other element is a `ds-` tag of the design system.
-export const PLAIN = new Set<string>(
+const PLAIN = new Set<string>(
   "html head meta title body div span p section header footer main nav article aside h1 h2 h3 h4 h5 h6 dl dt dd ul ol li table caption colgroup col thead tbody tfoot tr th td strong em b i u s small sub sup code kbd abbr time mark q blockquote br hr a".split(
     " ",
   ),
 );
 // An attribute value that leaves the page: a URL with a scheme, or protocol-relative.
 const URL_WITH_SCHEME = /\s(?:href|src|srcset|action|formaction|data|poster|background|cite)\s*=\s*["']?\s*(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
+
+/**
+ * The elements of an HTML text, comments left out, that are neither plain HTML for text nor
+ * allowed by `allowed`, in order of first use. Shared by the Design's mocks and an app's
+ * templates (FDS-001).
+ */
+export function foreignElements(html: string, allowed: (tag: string) => boolean): string[] {
+  const other = new Set<string>();
+  for (const match of html.replace(/<!--[\s\S]*?-->/g, "").matchAll(/<([a-z][a-z0-9-]*)\b/gi)) {
+    const tag = match[1]!.toLowerCase();
+    if (!PLAIN.has(tag) && !allowed(tag)) other.add(tag);
+  }
+  return [...other];
+}
 
 /** The image of one screen in one state, relative to the design folder. */
 export function screenImage(screen: string, state: string): string {
@@ -94,13 +108,9 @@ export function mockFindings(mock: string): string[] {
   if (/<style\b/i.test(text)) findings.push("the mock has a style element: the static kit draws the ds- tags from their inputs");
   if (URL_WITH_SCHEME.test(text)) findings.push("the mock links a URL with a scheme: a mock loads nothing");
   if (/<meta\b[^>]*\bhttp-equiv\b/i.test(text)) findings.push("the mock has a meta http-equiv: a mock loads nothing");
-  const other = new Set<string>();
-  for (const match of text.matchAll(/<([a-z][a-z0-9-]*)\b/gi)) {
-    const tag = match[1]!.toLowerCase();
-    // A script or a style element is reported above.
-    if (!tag.startsWith("ds-") && !PLAIN.has(tag) && tag !== "script" && tag !== "style") other.add(tag);
-  }
-  if (other.size > 0) findings.push(`the mock uses ${[...other].map((t) => `<${t}>`).join(", ")}: only ds- tags of the design system, and plain HTML for text`);
+  // A script or a style element is reported above.
+  const other = foreignElements(text, (tag) => tag.startsWith("ds-") || tag === "script" || tag === "style");
+  if (other.length > 0) findings.push(`the mock uses ${other.map((t) => `<${t}>`).join(", ")}: only ds- tags of the design system, and plain HTML for text`);
 
   const declared = declaredStates(text);
   if (declared.length === 0) findings.push('the mock declares no state in <meta name="mock-states">');

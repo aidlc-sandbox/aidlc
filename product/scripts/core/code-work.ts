@@ -20,7 +20,7 @@
 //   team for its review. A Revision of the draft receives that comment as `checks.md`.
 
 import type { Artifact, Problem } from "./coverage.ts";
-import { PLAIN } from "./design.ts";
+import { foreignElements } from "./design.ts";
 import { parseIdentifier } from "./identifiers.ts";
 import { contractCopies, CONSUMED_CONTRACTS, OWN_CONTRACT } from "./provisioning.ts";
 import type { SnapshotFile } from "./repository-plan.ts";
@@ -81,10 +81,13 @@ export function contractAlignment(target: CodeTarget, approved: readonly Snapsho
 
 /** The application's sources, and the design system's own folder inside it. */
 export const APP_SOURCES = "src/app";
-export const DESIGN_SYSTEM_SOURCES = "src/app/design-system";
+const DESIGN_SYSTEM_SOURCES = "src/app/design-system";
 
-/** Angular's own elements, and the form the design system's fields sit in. */
-const ANGULAR_ELEMENTS = new Set(["ng-container", "ng-template", "ng-content", "router-outlet", "form"]);
+/** What FDS-001 lets an app's templates use, as its self-check says it. */
+export const FDS_001_ALLOWED = "the design system's ds- components, the application's own components and plain HTML for text";
+
+/** Angular's own elements, and the plain `<form>` the design system's fields sit in. */
+const ANGULAR_AND_FORM = new Set(["ng-container", "ng-template", "ng-content", "router-outlet", "form"]);
 const SELECTOR = /\bselector\s*:\s*['"`]([a-z][a-z0-9]*(?:-[a-z0-9]+)+)['"`]/g;
 const INLINE_TEMPLATE = /\btemplate\s*:\s*(?:`([^`]*)`|'([^']*)'|"([^"]*)")/g;
 
@@ -104,18 +107,9 @@ export function designSystemProblems(files: readonly SnapshotFile[]): Problem[] 
       : file.path.endsWith(".ts")
         ? [...file.text.matchAll(INLINE_TEMPLATE)].map((m) => m[1] ?? m[2] ?? m[3] ?? "")
         : [];
-    const other = new Set<string>();
-    for (const template of templates) {
-      for (const match of template.replace(/<!--[\s\S]*?-->/g, "").matchAll(/<([a-z][a-z0-9-]*)\b/gi)) {
-        const tag = match[1]!.toLowerCase();
-        if (!declared.has(tag) && !ANGULAR_ELEMENTS.has(tag) && !PLAIN.has(tag)) other.add(tag);
-      }
-    }
-    if (other.size > 0) {
-      problems.push({
-        path: file.path,
-        message: `uses ${[...other].map((t) => `<${t}>`).join(", ")}: build the interface from the design system's ds- components, the application's own components and plain HTML for text (FDS-001); a missing component is a Gap under FDS-006`,
-      });
+    const other = [...new Set(templates.flatMap((template) => foreignElements(template, (tag) => declared.has(tag) || ANGULAR_AND_FORM.has(tag))))];
+    if (other.length > 0) {
+      problems.push({ path: file.path, message: `uses ${other.map((t) => `<${t}>`).join(", ")}: build the interface from ${FDS_001_ALLOWED} (FDS-001); a missing component is a Gap under FDS-006` });
     }
   }
   return problems;

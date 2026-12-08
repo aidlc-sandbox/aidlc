@@ -71,7 +71,7 @@ view), and `<delivery>` is `delivery.folder`. Every path under `docs/` below is 
 8. **Build.** Run `npm run build`, then `npm run lint`, then `npm test`, each as one command
    line from the working tree. Fix and run them again until all three pass. When only the
    format check of `npm run lint` fails, run `npm run format` and lint again. `npm test` fails
-   below 80 % line coverage: add a test for a behaviour the slices left untested, never one that
+   below the template's coverage threshold: add a test for a behaviour the slices left untested, never one that
    only reaches the figure. To run one spec while you work, run
    `npm test -- --coverage=false <path of the spec>`.
 9. **Mark assumptions.** Wherever the story, the Design, the specification or a Contract is
