@@ -95,10 +95,13 @@ export function waysOn(notice: Pick<StoppedNotice, "repository" | "branch" | "pu
     );
   }
   if (notice.pullRequest !== null) ways.push(`**push the change by hand** to \`${notice.branch}\`, then approve;`);
+  // Closing an Amendment refuses it (ADR-0016): its Gaps count as answered, so it never starts again.
   ways.push(
     notice.pullRequest === null
       ? `**delete \`${notice.branch}\` and ${dispatch}**, to start the Work item again from nothing.`
-      : `**close this pull request, delete \`${notice.branch}\` and ${dispatch}**, to start the Work item again from nothing, with no Revision counted.`,
+      : notice.branch.startsWith("aidlc/amend/")
+        ? `**close this pull request**, which refuses the Amendment: the Gaps it takes count as answered, and the assumptions they state stand.`
+        : `**close this pull request, delete \`${notice.branch}\` and ${dispatch}**, to start the Work item again from nothing, with no Revision counted.`,
   );
   return ways;
 }

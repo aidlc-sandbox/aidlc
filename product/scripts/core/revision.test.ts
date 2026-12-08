@@ -5,6 +5,7 @@ import { pullRequestBody, readAgentBody } from "./pull-request-body.ts";
 import {
   admittedActors,
   agentPartOfBody,
+  answeredMeanwhile,
   readAgentReply,
   reviewInput,
   revisionMarker,
@@ -370,4 +371,84 @@ test("a reviewer who requested changes twice is named once in the reply's headin
   const text = revisionReply({ number: 1, limit: 5, reviews: p.reviews, reply: readAgentReply(""), owners: context.owners, commit: "beef000", productSha: "0123456", record: "", links: (t) => t });
   assert.match(text, /^### Revision 1 of 5 · for the reviews of @fabio-vitali as Product Manager and Functional Expert\n/);
   assert.equal(text.match(/^#### /gm)?.length, 2);
+});
+
+// A Stories pull request that reported a Gap on the Contract, and the Amendment that answered it,
+// merged at 12:00, after the Agent's last commit at 10:00.
+const AMENDMENT = {
+  repository: "aidlc-sandbox/depreciation",
+  number: 9,
+  url: "https://github.com/aidlc-sandbox/depreciation/pull/9",
+  title: "Contract depreciation-service: 503 on listFiscalPeriods",
+  mergedAt: "2026-12-07T12:00:00Z",
+  artifact: "Contract `depreciation-service`",
+  files: [{ path: "docs/contracts/depreciation-service/openapi.yaml", patch: "@@ -10,3 +10,5 @@\n+        '503':\n+          $ref: '#/components/responses/ServiceUnavailable'" }],
+};
+
+test("an Amendment branch names its Amendment Work item, so a review on it starts a Revision", () => {
+  assert.deepEqual(workItemOfBranch("aidlc/amend/architecture/depreciation-service-1"), { kind: "amendment", stage: "architecture", artifact: "depreciation-service", n: 1, code: null });
+  assert.deepEqual(workItemOfBranch("aidlc/amend/stories/DEP-E01-S02-2"), { kind: "amendment", stage: "stories", artifact: "DEP-E01-S02", n: 2, code: "DEP" });
+  assert.equal(workItemOfBranch("aidlc/amend/review/DEP-E01-1"), null);
+  assert.equal(workItemOfBranch("aidlc/code/depreciation-app/depreciation-service-1"), null);
+});
+
+test("a merged Amendment newer than the last commit starts a Revision with no review, answering it as A1", () => {
+  const plan = revisionPlan(snapshot({ reviews: [], lineComments: [], readAt: "2026-12-07T12:05:00Z" }), { ...context, amendments: [AMENDMENT] });
+  assert.equal(plan.kind, "revise");
+  if (plan.kind !== "revise") return;
+  assert.equal(plan.number, 1);
+  assert.deepEqual(plan.reviews, []);
+  assert.deepEqual(plan.amendments.map((a) => [a.ref, a.number]), [["A1", 9]]);
+  const text = reviewInput(plan, { limit: 5, pullRequest: 1, branch: "aidlc/planning/DEP" });
+  assert.match(text, /^# Revision 1 of 5: what changed upstream/);
+  assert.match(text, /Answer every Amendment below in the reply file, under its id\./);
+  assert.match(text, /## A1 · Amendment aidlc-sandbox\/depreciation#9 of the Contract `depreciation-service` · merged 2026-12-07 12:00 UTC/);
+  assert.match(text, /### `docs\/contracts\/depreciation-service\/openapi.yaml`\n\n```diff\n@@ -10,3 \+10,5 @@/);
+});
+
+test("a merged Amendment older than the last commit starts nothing: an earlier Revision answered it", () => {
+  const later = snapshot({ reviews: [], lineComments: [], commits: [{ sha: "c0ffee0000", authorLogin: APP, committedAt: "2026-12-07T12:01:00Z" }], readAt: "2026-12-07T12:05:00Z" });
+  const plan = revisionPlan(later, { ...context, amendments: [AMENDMENT] });
+  assert.equal(plan.kind, "nothing-to-answer");
+  assert.match(plan.kind === "nothing-to-answer" ? plan.reason : "", /last commit is newer than the merge of #9/);
+});
+
+test("a review and a merged Amendment are answered by one Revision; at revision_limit an Amendment alone starts none", () => {
+  const both = revisionPlan(snapshot({ readAt: "2026-12-07T12:05:00Z" }), { ...context, amendments: [AMENDMENT] });
+  assert.equal(both.kind === "revise" && `${both.reviews.map((r) => r.ref)} ${both.amendments.map((a) => a.ref)}`, "R1 A1");
+  const replies = [1, 2, 3, 4, 5].map((n) => comment(200 + n, APP, revisionMarker(n), "2026-12-07T09:00:00Z", "Bot"));
+  const limited = revisionPlan(snapshot({ reviews: [], lineComments: [], comments: replies, readAt: "2026-12-07T12:05:00Z" }), { ...context, amendments: [AMENDMENT] });
+  assert.equal(limited.kind, "nothing-to-answer");
+});
+
+test("the reply names the Amendment it answers, with the Agent's table under A1", () => {
+  const reply = revisionReply({
+    number: 2,
+    limit: 5,
+    reviews: [],
+    amendments: [{ ...AMENDMENT, ref: "A1" }],
+    reply: readAgentReply("## A1\n\n| You asked | Done | Where |\n| --- | --- | --- |\n| 503 declared | Declared it | [x](diff:a#L1) |\n\n## Not changed\n\nNothing.\n\n## Open questions left\n\nNone."),
+    owners: ["product-manager"],
+    commit: "abcdef1234",
+    productSha: "0123456789abcdef",
+    record: "<details></details>",
+    links: (t) => t,
+  });
+  assert.match(reply, /^### Revision 2 of 5 · after the Amendment \[aidlc-sandbox\/depreciation#9\]\(https:\/\/github.com\/aidlc-sandbox\/depreciation\/pull\/9\)/);
+  assert.match(reply, /#### Amendment \[aidlc-sandbox\/depreciation#9\]\(.*\) of the Contract `depreciation-service` · merged\n\n\| You asked \| Done \| Where \|/);
+});
+
+test("a Revision whose push was refused ends quietly only when the new head answered all it read", () => {
+  const read = ["2026-12-08T10:00:00Z", "2026-12-08T10:05:00Z"];
+  assert.equal(answeredMeanwhile("2026-12-08T10:06:00Z", read), true);
+  assert.equal(answeredMeanwhile("2026-12-08T10:05:00Z", read), true);
+  assert.equal(answeredMeanwhile("2026-12-08T10:04:00Z", read), false);
+});
+
+test("an Amendment that changed nothing tells the Agent its owners kept the Artifact as it is", () => {
+  const plan = revisionPlan(snapshot({ reviews: [], lineComments: [], readAt: "2026-12-07T12:05:00Z" }), { ...context, amendments: [{ ...AMENDMENT, files: [] }] });
+  assert.equal(plan.kind, "revise");
+  if (plan.kind !== "revise") return;
+  const text = reviewInput(plan, { limit: 5, pullRequest: 1, branch: "aidlc/planning/DEP" });
+  assert.match(text, /answers it by changing nothing: its owners approved the Contract `depreciation-service` as it is on `main`\. Drop the assumption your Gap stated/);
 });

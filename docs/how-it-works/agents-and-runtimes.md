@@ -64,7 +64,8 @@ calls it for Planning ([The repositories of a Run](repositories.md#starting-a-ru
 reusable workflow `evaluate` for each Work item an evaluation claims
 ([The Run and "next work"](run-and-next-work.md#the-evaluations-jobs)), and the reusable
 workflow `aidlc` for a [Revision](#a-revision). The adapter runs the Planning, Architecture,
-Stories, Design and Code Agents so far; Code runs on a service and on an app. The subject of
+Stories, Design and Code Agents so far; Code runs on a service and on an app, and an
+[Amendment](#an-amendment) runs the Agent of the Stage that owns the amended Artifact. The subject of
 Planning and Architecture is the Run, named by its Bounded context code; the subject of Stories
 and Design is an epic, `aidlc/stories/<epic>` and `aidlc/design/<epic>`, which also fills
 `<epic>` in the definition's `writes`; the subject of Code is a story, `aidlc/code/<story>` in a
@@ -75,7 +76,7 @@ It has four jobs:
    names the logins it admits, the limits, the pinned CLI version and the Reference
    repository. It admits the operator, and for a review also the Proxy reviewers.
 2. **`read`** decides whether an Agent runs. For a proposal it reads nothing; for a Revision
-   see [below](#a-revision).
+   see [below](#a-revision), and for an Amendment [below](#an-amendment).
 3. **`agent`** runs only for the admitted logins, in the `agent` environment:
    1. it checks out the Work item's repository as the working tree and refuses to go on if it
       holds agent configuration ([Guardrails and audit](guardrails-and-audit.md#before-the-agent-agent-configuration));
@@ -214,6 +215,41 @@ the reviewer sees is on [What happens at a Gate](gate.md#a-revision). In the ada
 - **`publish`** commits even an empty change, dated when the reviews were read, as the App;
   pushes it onto the branch, which fails if anyone pushed in between; posts the reply; and
   rewrites the body.
+
+Every Revision also mints a read-only token for the organization and reads, in the Delivery
+repository, the merged Amendments whose body answers its pull request, with their changes; it
+keeps those merged after the pull request's last commit, whether an evaluation or a review
+started it. They reach the Agent in `review.md` as `A1`, `A2`, ..., each with its patch, and the
+reply has one table per Amendment. With no review and no such Amendment, no Agent runs. A
+Revision whose push is refused because the branch moved ends without publishing when the new
+head commit is newer than everything it read, since another Revision answered it; otherwise it
+stops the Work item.
+
+### An Amendment
+
+The evaluation calls the adapter with the Stage `amend`, the subject
+`<owning Stage>/<identifier>-<n>` and the pull requests whose Gaps it takes
+([Gaps and Amendments](amendments.md)). The Agent is the owning Stage's, with its own
+definition, Skills, Reference material and `writes`; the working tree is `main` of the Delivery
+repository.
+
+- **`guard`** checks out the Delivery repository's `main`, as for Code: it gives the Bounded
+  context code, which a Contract's identifier does not carry, and must hold the Artifact.
+- **`read`** mints the agent App's read-only token for the organization. It reads, from each
+  pull request named, the Gap sections on the Artifact
+  ([`gaps.ts`](../../product/scripts/core/gaps.ts)) into `gaps.md`, leaving out a pull request
+  that no longer reports one, and the open product pull requests of every repository of the
+  Run, for the Amendment's reach. A Revision of the Amendment reads the same, for the pull
+  requests its body's marker names.
+- **`agent`** adds `gaps.md` to the view's input folder and an `amendment` entry to
+  `work.json`: the Artifact, its kind, its files and the pull requests. The prompt says which
+  Artifact it amends before the definition's body.
+- **`publish`** adds the reach to the body: what the Amendment answers, and what cites the
+  Artifact among the approved Artifacts of the working tree and the open pull requests read
+  before ([`citing.ts`](../../product/scripts/core/citing.ts)). An Amendment of a design
+  proposal renders its images as Design does. An Amendment whose Agent changed nothing still
+  opens, with an empty commit: CODEOWNERS asks nobody for a pull request with no file, so the
+  App asks the teams of the Roles that own the Artifact's files.
 
 ### When a job fails
 

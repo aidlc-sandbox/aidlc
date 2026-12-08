@@ -75,3 +75,9 @@ test("the comment mentions nobody, even when the cause quotes a path the Agent c
   assert.equal(oneLine("one\n  two\r\nthree"), "one two three");
   assert.equal(oneLine("x".repeat(20), 10), `${"x".repeat(9)}…`);
 });
+
+test("on an Amendment, closing refuses it: no restart from nothing is offered", () => {
+  const text = workItemStopped({ ...notice, branch: "aidlc/amend/stories/DEP-E01-S06-1" });
+  assert.match(text, /\*\*close this pull request\*\*, which refuses the Amendment/);
+  assert.doesNotMatch(text, /delete `aidlc\/amend/);
+});

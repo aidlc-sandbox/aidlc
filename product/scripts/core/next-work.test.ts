@@ -264,6 +264,23 @@ test("a Gap in an open pull request with no Amendment starts one, taking every o
   ]);
 });
 
+test("a Gap starts an Amendment only when its Artifact is on main", () => {
+  const run = storied();
+  claim(run.delivery, "aidlc/design/DEP-E01");
+  const gaps = [
+    { stage: "architecture" as const, artifact: "DEP-AD-009" },
+    { stage: "architecture" as const, artifact: "asset-web" },
+    { stage: "stories" as const, artifact: "DEP-E01-S09" },
+    { stage: "design" as const, artifact: "DEP-E01" },
+    { stage: "planning" as const, artifact: "DEP-E07" },
+    { stage: "planning" as const, artifact: "DEP-PLAN" },
+    { stage: "stories" as const, artifact: "DEP-E01-S02" },
+  ];
+  publish(run.delivery, pr(7, "aidlc/design/DEP-E01", { gaps }));
+  const amendments = nextWork(run).start.filter((s) => s.item.kind === "amendment");
+  assert.deepEqual(amendments.map((s) => s.branch), ["aidlc/amend/design/DEP-E01-1", "aidlc/amend/planning/DEP-PLAN-1", "aidlc/amend/stories/DEP-E01-S02-1"]);
+});
+
 test("a Gap that an Amendment answers, merged or closed, starts nothing; the next Amendment of the Artifact takes the next number", () => {
   const run = storied();
   claim(run.delivery, "aidlc/design/DEP-E01", "aidlc/design/DEP-E02");

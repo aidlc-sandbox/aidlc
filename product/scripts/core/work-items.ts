@@ -32,3 +32,13 @@ export function branchOf(item: WorkItem): string {
       return `aidlc/code/${item.target}/${item.contract}-${item.n}`;
   }
 }
+
+/**
+ * The adapter's Stage and subject: the two parts of a Work item branch `aidlc/<stage>/<subject>`.
+ * An Amendment's Stage is `amend` and its subject `<owning-stage>/<id>-<n>`.
+ */
+export function agentInputsOf(branch: string): { stage: string; subject: string } {
+  const match = branch.match(/^aidlc\/([a-z]+)\/(.+)$/);
+  if (!match) throw new Error(`${branch} is not a Work item branch`);
+  return { stage: match[1]!, subject: match[2]! };
+}

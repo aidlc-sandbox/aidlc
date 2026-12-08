@@ -3,7 +3,8 @@
 # caller's, while `job.workflow_*` names this repository and the commit it runs from.
 #
 # It sends the stubs' repository dispatches; starts an evaluation of the Run (`evaluate.yml`)
-# for a push to `main` and for a dispatch of the stub with no inputs; and starts a Revision when
+# for a push to `main`, for a dispatch of the stub with no inputs and for an Amendment's pull
+# request closed without a merge, which unblocks what depends on it; and starts a Revision when
 # a "Request changes" review arrives on a Work item's pull request. A run whose evaluation
 # started Agents, or whose Revision published, evaluates the Run once more before it ends, so
 # that what they published (a Gap, say) starts its work at once and the claims of those that
@@ -111,7 +112,7 @@ jobs:
     secrets: inherit
     with:
       delivery: ${{ needs.guard.outputs.delivery }}
-      trigger: "`${{ github.event_name }}` on `main` of `${{ github.repository }}`"
+      trigger: "`${{ github.event_name }}`${{ github.event_name == 'pull_request' && format(' (#{0} closed)', github.event.pull_request.number) || ' on `main`' }} of `${{ github.repository }}`"
 
   # Once more at the end of a run whose Agents started, even if some failed: what the others
   # published is read, and the claims of the failed ones are listed.
@@ -124,7 +125,7 @@ jobs:
     secrets: inherit
     with:
       delivery: ${{ needs.guard.outputs.delivery }}
-      trigger: "the end of the Agents started by `${{ github.event_name }}` on `main` of `${{ github.repository }}`"
+      trigger: "the end of the Agents started by `${{ github.event_name }}`${{ github.event_name == 'pull_request' && format(' (#{0} closed)', github.event.pull_request.number) || ' on `main`' }} of `${{ github.repository }}`"
 
   revise:
     needs: guard

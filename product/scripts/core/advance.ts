@@ -7,8 +7,10 @@
 //   dispatch of a stub on `main` with no inputs, and once more at the end of a run whose
 //   evaluation started Agents or whose Revision published.
 
+import { refName } from "./gaps.ts";
 import type { NextWork } from "./next-work.ts";
 import type { StubEvent } from "./stub-dispatches.ts";
+import { agentInputsOf } from "./work-items.ts";
 
 /** A branch to create: the claim of a Work item, at the commit of `main` the evaluation read. */
 export type Claim = { repository: string; branch: string; sha: string };
@@ -19,11 +21,17 @@ export type Claim = { repository: string; branch: string; sha: string };
  */
 export type ClaimOutcome = { repository: string; branch: string; created: boolean; failed?: string };
 
-/** One call of the adapter's `agent` workflow: the inputs it is called with. */
-export type AgentCall = { stage: string; subject: string; repository: string; branch: string; pull_request: number };
+/**
+ * One call of the adapter's `agent` workflow: the inputs it is called with. `answers` names, for
+ * an Amendment, the pull requests whose Gaps it takes (`owner/name#n`, space-separated);
+ * `amendments`, for a Revision after merged Amendments, their numbers in the Delivery repository,
+ * for the summary only: the Revision's `read` finds them itself. Both are empty otherwise.
+ */
+export type AgentCall = { stage: string; subject: string; repository: string; branch: string; pull_request: number; answers: string; amendments: string };
 
 /** Whether the stub's event wakes an evaluation of the Run. */
-export function evaluates(event: Pick<StubEvent, "name" | "ref">): boolean {
+export function evaluates(event: Pick<StubEvent, "name" | "ref" | "action" | "pullRequest">): boolean {
+  if (event.name === "pull_request") return event.action === "closed" && event.pullRequest !== null && !event.pullRequest.merged && event.pullRequest.headRef.startsWith("aidlc/amend/");
   return (event.name === "push" || event.name === "workflow_dispatch") && event.ref === "refs/heads/main";
 }
 
@@ -73,15 +81,17 @@ export function matrixOf(work: NextWork, outcomes: readonly ClaimOutcome[]): Age
   return work.start.flatMap((start): AgentCall[] => {
     const item = start.item;
     if (item.kind !== "revision" && !outcomes.some((o) => o.repository === start.repository && o.branch === start.branch && o.created)) return [];
-    return [{ ...agentInputsOf(start.branch), repository: start.repository, branch: start.branch, pull_request: item.kind === "revision" ? item.pullRequest.number : 0 }];
+    return [
+      {
+        ...agentInputsOf(start.branch),
+        repository: start.repository,
+        branch: start.branch,
+        pull_request: item.kind === "revision" ? item.pullRequest.number : 0,
+        answers: item.kind === "amendment" ? item.gaps.map(refName).join(" ") : "",
+        amendments: item.kind === "revision" ? item.amendments.join(" ") : "",
+      },
+    ];
   });
-}
-
-/** The adapter's Stage and subject: the two parts of a Work item branch `aidlc/<stage>/<subject>`. */
-function agentInputsOf(branch: string): { stage: string; subject: string } {
-  const match = branch.match(/^aidlc\/([a-z]+)\/(.+)$/);
-  if (!match) throw new Error(`${branch} is not a Work item branch`);
-  return { stage: match[1]!, subject: match[2]! };
 }
 
 const WAYS_ON = "Ways on: re-run the failed job, which finds its claim; push by hand and approve; or close the pull request, delete the branch and dispatch the stub with no inputs.";
@@ -95,9 +105,11 @@ export function evaluationSummary(input: { delivery: string; trigger: string; wo
   if (input.matrix.length === 0 && input.outcomes.length === 0) lines.push("Nothing can start.");
   for (const run of input.matrix) {
     lines.push(
-      run.pull_request === 0
-        ? `- \`${run.branch}\` in \`${run.repository}\`: claimed, its Agent starts`
-        : `- Revision of \`${run.repository}#${run.pull_request}\` (\`${run.branch}\`) after a merged Amendment: its Agent starts`,
+      run.pull_request !== 0
+        ? `- Revision of \`${run.repository}#${run.pull_request}\` (\`${run.branch}\`) after the merged Amendment${run.amendments.includes(" ") ? "s" : ""} ${run.amendments.split(" ").map((n) => `#${n}`).join(", ")}: its Agent starts`
+        : run.answers !== ""
+          ? `- \`${run.branch}\` in \`${run.repository}\`: claimed, its Agent starts, taking the Gaps of ${run.answers.split(" ").map((r) => `\`${r}\``).join(", ")}`
+          : `- \`${run.branch}\` in \`${run.repository}\`: claimed, its Agent starts`,
     );
   }
   for (const o of lost) lines.push(`- \`${o.branch}\` in \`${o.repository}\`: already claimed by another evaluation, which starts it`);

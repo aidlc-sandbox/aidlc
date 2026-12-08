@@ -97,7 +97,7 @@ test("the Design Work item is an epic, on aidlc/design/<epic>, and fills <epic> 
 });
 
 test("a Stage without a Work item in the adapter, or a subject that is not a code, is refused", () => {
-  assert.throws(() => workItemOf("amend", "planning"), /"amend" has no Work item/);
+  assert.throws(() => workItemOf("review", "DEP"), /"review" has no Work item/);
   assert.throws(() => workItemOf("code", "depreciation-app/depreciation-service-1"), /not a story identifier: Code for a changed Contract/);
   for (const code of ["dep", "DEP/x", "D", ""]) assert.throws(() => workItemOf("planning", code), /not a Bounded context code/, code);
 });
@@ -127,8 +127,57 @@ test("work.json names the working tree, the view's folders, the Skills and the b
     },
     pull_request_body: "/home/runner/work/_temp/aidlc/output/pull-request.md",
     revision: null,
+    amendment: null,
   });
   assert.equal(workOf({ ...input, definition: { ...planning, reads: ["standards.backend"] } }).folders.reference, "/home/runner/work/_temp/aidlc/reference");
+});
+
+test("an Amendment is on aidlc/amend/<owning-stage>/<id>-<n>, run by the Agent of the Stage that owns the Artifact, with its writes", () => {
+  const item = workItemOf("amend", "stories/DEP-E01-S02-1");
+  assert.deepEqual(item, { kind: "amendment", stage: "stories", artifact: "DEP-E01-S02", n: 1, code: "DEP" });
+  assert.equal(branchOf(item), "aidlc/amend/stories/DEP-E01-S02-1");
+  assert.equal(subjectNameOf(item), "stories/DEP-E01-S02-1");
+  assert.equal(subjectOf(item), "Story `DEP-E01-S02`");
+  assert.deepEqual(identityOf(item), { code: "DEP", epic: "DEP-E01", story: "DEP-E01-S02" });
+  assert.equal(stageOf(item, null).agent, "stories");
+  assert.equal(stageOf(item, null).name, "Amendment");
+  assert.equal(artifactNames(item, 1).transcript, "transcript-amendment-stories-DEP-E01-S02-1-1", "an artifact's name holds no slash");
+  const stories: FullAgentDefinition = { ...planning, name: "stories", model: "sonnet", effort: "medium", skills: ["story-with-tasks"], writes: ["docs/stories/<epic>-S*.md"] };
+  const work = workOf({ ...input, item, definition: stories, answers: ["aidlc-sandbox/depreciation-app#2"] });
+  assert.equal(work.stage, "stories");
+  assert.equal(work.work_item, "aidlc/amend/stories/DEP-E01-S02-1");
+  assert.deepEqual(work.writes, ["docs/stories/DEP-E01-S*.md"]);
+  assert.deepEqual(work.amendment, {
+    artifact: "DEP-E01-S02",
+    kind: "Story",
+    files: ["docs/stories/DEP-E01-S02-*.md"],
+    gaps: "/home/runner/work/_temp/aidlc/input/gaps.md",
+    answers: ["aidlc-sandbox/depreciation-app#2"],
+  });
+  const prompt = agentPrompt(work, "Propose the stories of one epic.");
+  assert.match(prompt, /# This execution is an Amendment of the Story `DEP-E01-S02`/);
+  assert.match(prompt, /`aidlc-sandbox\/depreciation-app#2`; `\/home\/runner\/work\/_temp\/aidlc\/input\/gaps.md` quotes each Gap/);
+  assert.match(prompt, /# Your Stage's job, as first given\n\nIt made the Artifact you now correct/);
+  const inputs = recordInputs({ work, referencePaths: [], reference: null, trigger: { event: "push to `main`", actor: "fabio-vitali" } });
+  assert.ok(inputs.some((i) => i.input === "`docs/stories/DEP-E01-S02-*.md`"));
+  assert.ok(inputs.some((i) => i.input === "the Gaps on the Story `DEP-E01-S02`" && i.origin === "the bodies of `aidlc-sandbox/depreciation-app#2`"));
+});
+
+test("each owning Stage amends only its own kinds of Artifact; a Contract's Amendment waits for the Run's code", () => {
+  assert.deepEqual(workItemOf("amend", "planning/DEP-PLAN-2"), { kind: "amendment", stage: "planning", artifact: "DEP-PLAN", n: 2, code: "DEP" });
+  assert.equal(subjectOf(workItemOf("amend", "planning/DEP-E03-1")), "Epic `DEP-E03`");
+  assert.equal(subjectOf(workItemOf("amend", "architecture/DEP-AD-011-1")), "Decision `DEP-AD-011`");
+  assert.equal(subjectOf(workItemOf("amend", "design/DEP-E01-1")), "Design of `DEP-E01`");
+  assert.deepEqual(identityOf(workItemOf("amend", "design/DEP-E01-1")), { code: "DEP", epic: "DEP-E01" });
+  const contract = workItemOf("amend", "architecture/depreciation-service-1") as Extract<ReturnType<typeof workItemOf>, { kind: "amendment" }>;
+  assert.deepEqual(contract, { kind: "amendment", stage: "architecture", artifact: "depreciation-service", n: 1, code: null });
+  assert.equal(subjectOf(contract), "Contract `depreciation-service`");
+  assert.throws(() => identityOf(contract), /needs the Bounded context code of its Run/);
+  assert.deepEqual(identityOf({ ...contract, code: "DEP" }), { code: "DEP" });
+  assert.deepEqual(stageOf({ ...contract, code: "DEP" }, null).inputs.at(-1), "docs/contracts/depreciation-service/");
+  for (const subject of ["code/DEP-E01-S01-1", "planning/DEP-AD-001-1", "stories/DEP-E01-1", "design/DEP-E01-S01-1", "architecture/DEP-E01-1", "planning/DEP-PLAN", "planning/DEP-PLAN-0", "architecture/Depreciation-1"]) {
+    assert.throws(() => workItemOf("amend", subject), /not an Amendment's subject|not an Artifact the/, subject);
+  }
 });
 
 test("the Work item runs its Stage's Agent only", () => {

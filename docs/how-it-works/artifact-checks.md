@@ -191,8 +191,8 @@ non-zero. They need the Product's dependencies installed, because they parse YAM
   stories that cover it.
 - The Skill `story-with-tasks` runs `stories.ts <epic>` in its self-check.
 - The designs check is the required check `designs` of every Delivery repository. It runs `all`
-  on every pull request, and on a Design pull request, `aidlc/design/<epic>`, also
-  `<epic> --rendered`.
+  on every pull request, and on a Design pull request, `aidlc/design/<epic>`, or an Amendment
+  of a design proposal, `aidlc/amend/design/<epic>-<n>`, also `<epic> --rendered`.
 - The Skill `design-proposal` runs `design.ts <epic>` in its self-check.
 
 ## Portability

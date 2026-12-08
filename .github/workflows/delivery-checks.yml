@@ -170,6 +170,8 @@ jobs:
           set -euo pipefail
           case "$HEAD_REF" in
             aidlc/design/*) node ../home/product/scripts/design.ts "${HEAD_REF#aidlc/design/}" --rendered ;;
+            # An Amendment of a design proposal, aidlc/amend/design/<epic>-<n>.
+            aidlc/amend/design/*) amended="${HEAD_REF#aidlc/amend/design/}"; node ../home/product/scripts/design.ts "${amended%-*}" --rendered ;;
           esac
           node ../home/product/scripts/design.ts all
 

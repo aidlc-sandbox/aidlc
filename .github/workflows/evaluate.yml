@@ -12,8 +12,8 @@
 #   claim: GitHub creates it once, so of two evaluations racing for it only one starts it.
 #   Evaluations of one Run queue in each repository.
 # - `agent` runs the Claude Code adapter once per Work item claimed, and once per Revision after
-#   a merged Amendment. A re-run of a failed agent job runs with the same inputs and finds its
-#   claim: `advance` is not run again.
+#   a merged Amendment, which waits in the queue of its pull request. A re-run of a failed agent
+#   job runs with the same inputs and finds its claim: `advance` is not run again.
 name: evaluate
 
 on:
@@ -136,6 +136,12 @@ jobs:
     needs: advance
     if: needs.advance.outputs.matrix != '[]'
     name: ${{ matrix.branch }}
+    # A Revision after a merged Amendment joins the queue of its pull request, as one started by a
+    # review does (`aidlc`'s `revise`): two evaluations that find it run it one after the other,
+    # and the second finds the pull request's last commit newer than the merge.
+    concurrency:
+      group: ${{ matrix.pull_request != 0 && format('revise-{0}-{1}', matrix.repository, matrix.pull_request) || format('claim-{0}-{1}', matrix.repository, matrix.branch) }}
+      cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:
@@ -151,3 +157,4 @@ jobs:
       delivery: ${{ inputs.delivery }}
       trigger: ${{ inputs.trigger }}
       pull_request: ${{ matrix.pull_request }}
+      answers: ${{ matrix.answers }}

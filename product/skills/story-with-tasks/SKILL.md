@@ -56,7 +56,9 @@ absolute path, and `<epic>` is its `subject`.
 8. **Mark assumptions.** Wherever the epic, the specification or a Contract is silent or
    ambiguous and a story depends on the answer, choose, mark the assumption in the story and
    keep it for the body's Open questions (Product instructions).
-9. **Write.** Write one file per story from [templates/story.md](templates/story.md).
+9. **Write.** Write one file per story from [templates/story.md](templates/story.md). The
+   template's Clarifications section is written only by an Amendment that answers a gap in the
+   specification (Product instructions, "Amendments").
 10. **Self-check.** Walk the self-check below. Fix what fails and walk it again until all of it
     passes.
 11. **Body.** Write the pull request body file from

@@ -16,17 +16,21 @@
 //              reply file
 // Everything but `output/` is made read-only before the Agent starts.
 //
-// Release 1 builds the Planning, Architecture, Stories, Design and Code Work items here. The Code
-// Work item works in a Target repository: its Target comes from the Delivery repository's
-// manifest (core/code-work.ts), and its kind picks the Agent.
+// Release 1 builds the Planning, Architecture, Stories, Design, Code and Amendment Work items
+// here. The Code Work item works in a Target repository: its Target comes from the Delivery
+// repository's manifest (core/code-work.ts), and its kind picks the Agent. An Amendment is run by
+// the Agent of the Stage that owns the amended Artifact, on `main` of the Delivery repository,
+// with the Gaps it takes as an input (`input/gaps.md`); a Contract's Amendment learns the
+// Bounded context code from the Delivery repository, since its identifier is its Target's.
 
 import type { AgentRecord } from "./agent-record.ts";
+import { artifactLabel, kindOf, type GapKind } from "./gaps.ts";
 import type { AgentDefinition } from "./claude-code-flags.ts";
 import { parseIdentifier } from "./identifiers.ts";
 import { resolveWrites, type WorkItemIdentity } from "./path-check.ts";
 import type { CodeTarget } from "./code-work.ts";
 import type { RepositoryKind } from "./ownership.ts";
-import { branchOf as branchOfAny, type WorkItem as AnyWorkItem } from "./work-items.ts";
+import { branchOf as branchOfAny, type AmendableStage, type WorkItem as AnyWorkItem } from "./work-items.ts";
 
 /** The front matter of an Agent definition, as its schema checks it, and its body. */
 export type FullAgentDefinition = AgentDefinition & {
@@ -42,9 +46,15 @@ export type Stage = "planning" | "architecture" | "stories" | "design" | "code";
  * A Work item the adapter runs an Agent for (work-items.ts). The subject of Planning and
  * Architecture is the Run, named by its Bounded context code; the subject of Stories and Design is
  * an epic; the subject of Code is a story, and its Target is the repository it works in, which
- * the branch does not name.
+ * the branch does not name. The subject of an Amendment is the amended Artifact; `code` is null
+ * until the executor reads it, for a Contract, whose identifier is its Target's.
  */
-export type WorkItem = Extract<AnyWorkItem, { kind: Exclude<Stage, "code"> }> | { kind: "code"; story: string };
+export type WorkItem =
+  | Extract<AnyWorkItem, { kind: Exclude<Stage, "code"> }>
+  | { kind: "code"; story: string }
+  | (Extract<AnyWorkItem, { kind: "amendment" }> & { code: string | null });
+
+export type AmendmentItem = Extract<WorkItem, { kind: "amendment" }>;
 
 type StageFacts = {
   /** As people name it, in the head line. */
@@ -115,8 +125,27 @@ export function codeInputsProblem(kind: CodeTarget["kind"], story: string, exist
   return missing.length === 0 ? null : `the design proposal of ${epic} is not on main (${missing.join(", ")}): the code of an app waits for its approved Design`;
 }
 
-/** The facts of the Work item's Stage; Code's follow its Target's kind. */
+/** The files of an approved Artifact in the Delivery repository, as an Agent's input. */
+export function artifactPaths(item: Pick<AmendmentItem, "stage" | "artifact">, code: string): string[] {
+  switch (item.stage) {
+    case "planning":
+      return item.artifact === `${code}-PLAN` ? ["docs/plan.md"] : [`docs/epics/${item.artifact}-*.md`];
+    case "architecture":
+      return parseIdentifier(item.artifact)?.kind === "decision" ? [`docs/adr/${item.artifact}-*.md`] : [`docs/contracts/${item.artifact}/`];
+    case "stories":
+      return [`docs/stories/${item.artifact}-*.md`];
+    case "design":
+      return [`docs/designs/${item.artifact}/`];
+  }
+}
+
+/** The facts of the Work item's Stage; Code's follow its Target's kind, an Amendment's its owning Stage. */
 export function stageOf(item: WorkItem, target: CodeTarget | null): StageFacts {
+  if (item.kind === "amendment") {
+    const owner = STAGES[item.stage];
+    const own = item.code === null ? [] : artifactPaths(item, item.code);
+    return { ...owner, name: "Amendment", inputs: [...new Set([...owner.inputs, ...own])] };
+  }
   if (item.kind !== "code") return STAGES[item.kind];
   if (target === null) throw new Error(`the Code Work item of ${item.story} needs its Target`);
   return { name: "Code", agent: `code-${target.kind}`, repository: target.kind, inputs: ["the Target's code and its Contract copies"] };
@@ -127,13 +156,39 @@ export function branchOf(item: WorkItem): string {
   return item.kind === "code" ? `aidlc/code/${item.story}` : branchOfAny(item);
 }
 
+/** The branch segment of the Work item's Stage, as the adapter's `stage` input gives it. */
+export function stageInputOf(item: WorkItem): string {
+  return item.kind === "amendment" ? "amend" : item.kind;
+}
+
 /** The Stages whose subject is an epic. */
 type EpicItem = Extract<WorkItem, { epic: string }>;
 const isEpicItem = (item: WorkItem): item is EpicItem => item.kind === "stories" || item.kind === "design";
 
 const CODE = /^[A-Z][A-Z0-9]{1,9}$/;
+const AMENDABLE: readonly AmendableStage[] = ["planning", "architecture", "stories", "design"];
+/** A Target's identifier, which names its Contract. */
+const TARGET = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+
+/** The Amendment an `amend` subject `<owning-stage>/<id>-<n>` names. */
+function amendmentOf(subject: string): AmendmentItem {
+  const match = subject.match(/^([a-z]+)\/([A-Za-z0-9-]+)-(\d+)$/);
+  const stage = match?.[1] as AmendableStage | undefined;
+  if (!match || !stage || !AMENDABLE.includes(stage) || Number(match[3]) < 1) throw new Error(`"${subject}" is not an Amendment's subject <owning-stage>/<id>-<n>`);
+  const artifact = match[2]!;
+  const id = parseIdentifier(artifact);
+  const fits: Record<AmendableStage, boolean> = {
+    planning: id?.kind === "plan" || id?.kind === "epic",
+    architecture: id?.kind === "decision" || (id === null && TARGET.test(artifact)),
+    stories: id?.kind === "story",
+    design: id?.kind === "epic",
+  };
+  if (!fits[stage] || (id !== null && !CODE.test(id.context))) throw new Error(`"${artifact}" is not an Artifact the ${stage} Stage owns`);
+  return { kind: "amendment", stage, artifact, n: Number(match[3]), code: id?.context ?? null };
+}
 
 export function workItemOf(stage: string, subject: string): WorkItem {
+  if (stage === "amend") return amendmentOf(subject);
   if (stage === "code") {
     const story = parseIdentifier(subject);
     if (story?.kind !== "story" || !CODE.test(story.context)) throw new Error(`"${subject}" is not a story identifier: Code for a changed Contract has no Work item in the adapter yet`);
@@ -152,12 +207,17 @@ export function workItemOf(stage: string, subject: string): WorkItem {
 /** The Bounded context code of the Run the Work item belongs to. */
 export function codeOf(item: WorkItem): string {
   if (item.kind === "code") return parseIdentifier(item.story)!.context;
+  if (item.kind === "amendment") {
+    if (item.code === null) throw new Error(`the Amendment of ${artifactLabel(item)} needs the Bounded context code of its Run`);
+    return item.code;
+  }
   return isEpicItem(item) ? parseIdentifier(item.epic)!.context : item.code;
 }
 
 /** The Work item's subject as its branch names it: `aidlc/<stage>/<subject>`. */
 export function subjectNameOf(item: WorkItem): string {
   if (item.kind === "code") return item.story;
+  if (item.kind === "amendment") return `${item.stage}/${item.artifact}-${item.n}`;
   return isEpicItem(item) ? item.epic : item.code;
 }
 
@@ -167,12 +227,19 @@ export function identityOf(item: WorkItem): WorkItemIdentity {
     const story = parseIdentifier(item.story) as Extract<ReturnType<typeof parseIdentifier>, { kind: "story" }>;
     return { code: story.context, epic: story.epic, story: item.story };
   }
+  if (item.kind === "amendment") {
+    const code = codeOf(item);
+    const id = parseIdentifier(item.artifact);
+    if (item.stage === "stories" && id?.kind === "story") return { code, epic: id.epic, story: item.artifact };
+    return item.stage === "design" ? { code, epic: item.artifact } : { code };
+  }
   return isEpicItem(item) ? { code: codeOf(item), epic: item.epic } : { code: item.code };
 }
 
 /** How the head line names the subject. */
 export function subjectOf(item: WorkItem): string {
   if (item.kind === "code") return `story \`${item.story}\``;
+  if (item.kind === "amendment") return artifactLabel(item);
   return isEpicItem(item) ? `epic \`${item.epic}\`` : `Run \`${item.code}\``;
 }
 
@@ -182,7 +249,7 @@ export function subjectOf(item: WorkItem): string {
  * re-running a failed job downloads what the attempt before it uploaded.
  */
 export function artifactNames(item: WorkItem, attempt: number): { transcript: string; changes: string; revisionInput: string } {
-  const suffix = `${item.kind}-${subjectNameOf(item)}-${attempt}`;
+  const suffix = `${item.kind}-${subjectNameOf(item).replaceAll("/", "-")}-${attempt}`;
   return { transcript: `transcript-${suffix}`, changes: `changes-${suffix}`, revisionInput: `revision-${suffix}` };
 }
 
@@ -200,6 +267,7 @@ export type ViewPaths = {
   workFile: string;
   reviewFile: string;
   checksFile: string;
+  gapsFile: string;
   output: string;
   pullRequestBody: string;
   revisionReply: string;
@@ -219,6 +287,7 @@ export function viewPaths(view: string): ViewPaths {
     workFile: `${view}/input/work.json`,
     reviewFile: `${view}/input/review.md`,
     checksFile: `${view}/input/checks.md`,
+    gapsFile: `${view}/input/gaps.md`,
     output: `${view}/output`,
     pullRequestBody: `${view}/output/pull-request.md`,
     revisionReply: `${view}/output/revision-reply.md`,
@@ -227,6 +296,7 @@ export function viewPaths(view: string): ViewPaths {
 
 /** `work.json`: everything about the Work item the Agent needs and cannot see elsewhere. */
 export type Work = {
+  /** The owning Stage of an Amendment's Artifact. */
   stage: Stage;
   agent: string;
   subject: string;
@@ -255,6 +325,11 @@ export type Work = {
    * draft (null when there are none) and the reply file; null for a proposal.
    */
   revision: { number: number; limit: number; pull_request: number; review: string; checks: string | null; reply: string } | null;
+  /**
+   * An Amendment: the Artifact it corrects, its kind as Gap headings name it, its files, and the
+   * Gaps it takes with the pull requests that reported them; null for any other Work item.
+   */
+  amendment: { artifact: string; kind: GapKind; files: string[]; gaps: string; answers: string[] } | null;
 };
 
 export type WorkInput = {
@@ -273,6 +348,8 @@ export type WorkInput = {
   checks?: boolean;
   /** Code: its Target, the story's Tasks there and the Delivery repository read. */
   code?: { target: CodeTarget; tasks: readonly string[]; delivery: { repository: string; sha: string } };
+  /** An Amendment: the pull requests whose Gaps it takes, `owner/name#n`. */
+  answers?: readonly string[];
 };
 
 export function workOf(input: WorkInput): Work {
@@ -280,8 +357,9 @@ export function workOf(input: WorkInput): Work {
   const stage = stageOf(input.item, input.code?.target ?? null);
   if (input.definition.name !== stage.agent) throw new Error(`the ${stage.name} Work item runs the \`${stage.agent}\` Agent, not \`${input.definition.name}\``);
   if (input.item.kind !== "code" && input.code) throw new Error(`only Code has a Target, not ${stage.name}`);
+  const item = input.item;
   return {
-    stage: input.item.kind,
+    stage: item.kind === "amendment" ? item.stage : item.kind,
     agent: input.definition.name,
     subject: subjectNameOf(input.item),
     code: codeOf(input.item),
@@ -315,6 +393,10 @@ export function workOf(input: WorkInput): Work {
           reply: paths.revisionReply,
         }
       : null,
+    amendment:
+      item.kind === "amendment"
+        ? { artifact: item.artifact, kind: kindOf(item), files: artifactPaths(item, codeOf(item)), gaps: paths.gapsFile, answers: [...(input.answers ?? [])] }
+        : null,
   };
 }
 
@@ -329,6 +411,14 @@ export function agentPrompt(work: Work, definitionBody: string): string {
     "",
     ...work.folders.skills.map((skill) => `- \`${skill}\``),
     "",
+    ...(work.amendment
+      ? [
+          `# This execution is an Amendment of the ${work.amendment.kind} \`${work.amendment.artifact}\``,
+          "",
+          `The ${work.amendment.kind} is approved and on \`main\` (${work.amendment.files.map((f) => `\`${f}\``).join(", ")}). Agents downstream reported Gaps on it in their pull requests ${work.amendment.answers.map((a) => `\`${a}\``).join(", ")}; \`${work.amendment.gaps}\` quotes each Gap as its Agent wrote it. Follow the Product instructions on Amendments: correct only this ${work.amendment.kind}, answer every Gap, and keep the rest of your Stage's Artifacts as they are.`,
+          "",
+        ]
+      : []),
     ...(work.revision
       ? [
           `# This execution is Revision ${work.revision.number} of ${work.revision.limit}`,
@@ -344,7 +434,9 @@ export function agentPrompt(work: Work, definitionBody: string): string {
           "Your job, as first given:",
           "",
         ]
-      : ["# Your job", ""]),
+      : work.amendment
+        ? ["# Your Stage's job, as first given", "", "It made the Artifact you now correct. Its rules on what you write still hold.", ""]
+        : ["# Your job", ""]),
     definitionBody.trim(),
     "",
   ].join("\n");
@@ -391,6 +483,8 @@ export function recordInputs(input: {
   trigger: { event: string; actor: string };
   /** A Revision's reviews and comments, each with its author. */
   reviews?: ReadonlyArray<{ input: string; login: string }>;
+  /** The merged Amendments a Revision answers. */
+  amendments?: ReadonlyArray<{ ref: string; repository: string; number: number }>;
 }): RecordInput[] {
   const { work } = input;
   const product = `product at \`${work.product.sha.slice(0, 7)}\``;
@@ -403,13 +497,15 @@ export function recordInputs(input: {
           { input: "the Target's code and its Contract copies", origin: tree },
           ...(work.delivery?.inputs ?? []).map((path) => ({ input: `\`${path}\``, origin: delivery })),
         ]
-      : STAGES[work.stage].inputs.map((path) => ({ input: `\`${path}\``, origin: tree }));
+      : [...new Set([...STAGES[work.stage].inputs, ...(work.amendment?.files ?? [])])].map((path) => ({ input: `\`${path}\``, origin: tree }));
   return [
     { input: input.trigger.event, origin: `GitHub \`${input.trigger.actor}\`` },
     ...(input.reviews ?? []).map((review) => ({ input: review.input, origin: `GitHub \`${review.login}\`` })),
+    ...(input.amendments ?? []).map((a) => ({ input: `Amendment ${a.ref} and its change`, origin: `\`${a.repository}#${a.number}\`, merged` })),
     ...stageInputs,
     ...(work.revision ? [{ input: work.stage === "code" ? "the code and the body of the pull request" : "the Artifacts and the body of the pull request", origin: tree }] : []),
     ...(work.revision?.checks ? [{ input: "the failed checks of the red draft", origin: `the agent App's comment on this pull request` }] : []),
+    ...(work.amendment ? [{ input: `the Gaps on the ${work.amendment.kind} \`${work.amendment.artifact}\``, origin: `the bodies of ${work.amendment.answers.map((a) => `\`${a}\``).join(", ")}` }] : []),
     ...input.referencePaths.map((path) => ({ input: `\`${path}\``, origin: reference })),
     { input: `the \`${work.agent}\` Agent definition and the Product instruction file`, origin: product },
     ...work.folders.skills.map((skill) => ({ input: `Skill \`${skill.split("/").at(-2)}\``, origin: product })),

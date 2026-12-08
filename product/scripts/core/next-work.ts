@@ -25,9 +25,10 @@
 //   - Code for a changed Contract on that Contract;
 //   - a Revision after an Amendment on every Artifact its pull request reports a Gap on.
 //   An Amendment depends on nothing but its own Artifact.
-// - A Gap stays answered once an Amendment of its Artifact lists its pull request, whether that
-//   Amendment was merged or closed. Gaps and the pull requests an Amendment answers come parsed
-//   from the bodies, by the executor (ticket 65 defines their format).
+// - A Gap starts an Amendment only when its Artifact is on `main`: an Artifact still under review
+//   is corrected by its own Revision. A Gap stays answered once an Amendment of its Artifact lists
+//   its pull request, whether that Amendment was merged or closed. Gaps and the pull requests an
+//   Amendment answers come parsed from the bodies, by the executor (gaps.ts).
 // - A Revision started by a merged Amendment claims nothing. Its job checks again that the pull
 //   request's last commit is still older than the merge, since evaluations can find it twice,
 //   and always commits. A stopped pull request gets none: a failed Revision would otherwise start
@@ -38,12 +39,14 @@
 // - "Nothing is open" counts every open pull request and claim on an `aidlc/` branch, so a pull
 //   request of the Run scope keeps the Run going.
 
+import { sameRef, type Gap, type PullRequestRef } from "./gaps.ts";
 import { parseIdentifier } from "./identifiers.ts";
 import { revisionsMade } from "./revision.ts";
 import { branchOf as workItemBranch, type AmendableStage, type WorkItem } from "./work-items.ts";
 import { WORK_ITEM_STOPPED_MARKER } from "./work-item-stopped.ts";
 
 export type { AmendableStage } from "./work-items.ts";
+export type { Gap, PullRequestRef } from "./gaps.ts";
 
 export { WORK_ITEM_STOPPED_MARKER };
 
@@ -72,10 +75,6 @@ export type PullRequest = {
   /** An Amendment's: the pull requests whose Gaps it takes, as its body links them. */
   answers: readonly PullRequestRef[];
 };
-
-/** A Gap names the approved Artifact to amend and the Stage that owns it. */
-export type Gap = { stage: AmendableStage; artifact: string };
-export type PullRequestRef = { repository: string; number: number };
 
 /** One story on `main`, from its front matter. */
 export type Story = { id: string; tasks: ReadonlyArray<{ id: string; target: string }>; decisions: readonly string[] };
@@ -161,10 +160,6 @@ function isOpen(repository: RepositorySnapshot, branch: string): boolean {
   if (pulls.some((p) => p.state === "open")) return true;
   if (!repository.branches.includes(branch) || pulls.some((p) => p.mergedAt !== null)) return false;
   return !(NUMBERED_BRANCH.test(branch) && pulls.length > 0);
-}
-
-function sameRef(a: PullRequestRef, b: PullRequestRef): boolean {
-  return a.repository === b.repository && a.number === b.number;
 }
 
 function isMerged(repository: RepositorySnapshot, branch: string): boolean {
@@ -294,7 +289,7 @@ export function nextWork(snapshot: NextWorkSnapshot): NextWork {
     }
   }
   for (const [key, { gap, from }] of gapsByArtifact) {
-    if (amended.includes(key)) continue;
+    if (amended.includes(key) || !onMain(gap)) continue;
     const earlier = numbered(delivery, `aidlc/amend/${key}-`);
     const answered = delivery.pullRequests.filter((p) => earlier.some((a) => a.branch === p.headRef)).flatMap((p) => p.answers);
     const gaps = from.filter((ref) => !answered.some((a) => sameRef(a, ref)));
@@ -314,6 +309,20 @@ export function nextWork(snapshot: NextWorkSnapshot): NextWork {
         .filter((a) => a.answers.some((r) => sameRef(r, { repository: name, number: pull.number })) && Date.parse(pull.lastCommitAt) < Date.parse(a.mergedAt!))
         .map((a) => a.number);
       if (amendments.length > 0) add({ kind: "revision", pullRequest: { repository: name, number: pull.number }, branch: pull.headRef, amendments }, name);
+    }
+  }
+
+  /** Whether the Artifact a Gap names is approved. */
+  function onMain(gap: Gap): boolean {
+    switch (gap.stage) {
+      case "planning":
+        return gap.artifact === `${snapshot.code}-PLAN` ? main.plan !== null : main.epics.includes(gap.artifact);
+      case "architecture":
+        return main.decisions.includes(gap.artifact) || main.contracts[gap.artifact] !== undefined;
+      case "stories":
+        return main.stories.some((s) => s.id === gap.artifact);
+      case "design":
+        return main.designs.includes(gap.artifact);
     }
   }
 

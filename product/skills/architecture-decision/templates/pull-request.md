@@ -2,7 +2,7 @@
 
 ## Open questions
 
-<Each Gap under its `### Gap upstream · <identifier>: <what is wrong>` heading, then each Open
+<Each Gap under its `### Gap upstream · <Kind> <identifier>: <what is wrong>` heading, then each Open
 question under its `### Q<n> · <question>` heading, as the Product instructions give them, or
 the single line "None.">
 
