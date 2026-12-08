@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { agentPrompt, artifactNames, branchOf, canaryProblems, failureCause, identityOf, recordInputs, subjectNameOf, subjectOf, viewPaths, workItemOf, workOf, type FullAgentDefinition } from "./agent-work.ts";
+import { agentPrompt, artifactNames, branchOf, canaryProblems, failureCause, identityOf, recordInputs, stageOf, subjectNameOf, subjectOf, viewPaths, workItemOf, workOf, type FullAgentDefinition } from "./agent-work.ts";
 
 const planning: FullAgentDefinition = {
   name: "planning",
@@ -97,7 +97,8 @@ test("the Design Work item is an epic, on aidlc/design/<epic>, and fills <epic> 
 });
 
 test("a Stage without a Work item in the adapter, or a subject that is not a code, is refused", () => {
-  assert.throws(() => workItemOf("code", "DEP-E01-S01"), /"code" has no Work item/);
+  assert.throws(() => workItemOf("amend", "planning"), /"amend" has no Work item/);
+  assert.throws(() => workItemOf("code", "depreciation-app/depreciation-service-1"), /not a story identifier: Code for a changed Contract/);
   for (const code of ["dep", "DEP/x", "D", ""]) assert.throws(() => workItemOf("planning", code), /not a Bounded context code/, code);
 });
 
@@ -109,11 +110,13 @@ test("work.json names the working tree, the view's folders, the Skills and the b
     subject: "DEP",
     code: "DEP",
     target: null,
+    tasks: [],
     work_item: "aidlc/planning/DEP",
     repository: "aidlc-sandbox/depreciation",
     base: "abc1234def5678",
     base_ref: "main",
     product: { repository: "aidlc-sandbox/aidlc", sha: "0123456789abcdef" },
+    delivery: null,
     writes: ["docs/plan.md", "docs/epics/DEP-E*.md"],
     folders: {
       working_tree: "/home/runner/work/aidlc/aidlc/work",
@@ -158,6 +161,7 @@ test("a Revision works on the Work item's branch, and work.json names its review
     limit: 5,
     pull_request: 1,
     review: "/home/runner/work/_temp/aidlc/input/review.md",
+    checks: null,
     reply: "/home/runner/work/_temp/aidlc/output/revision-reply.md",
   });
 });
@@ -226,4 +230,69 @@ test("an Agent that did not end successfully publishes nothing, and the cause sa
   assert.match(failureCause("error_max_turns")!, /max_turns\. Nothing is published\.$/);
   assert.match(failureCause(null)!, /time limit, the usage limit or a crash/);
   assert.match(failureCause("error_during_execution")!, /ended with `error_during_execution`/);
+});
+
+const codeService: FullAgentDefinition = {
+  ...planning,
+  name: "code-service",
+  model: "sonnet",
+  effort: "medium",
+  skills: ["code-service", "test-first"],
+  commands: ["./mvnw", "node"],
+  reads: ["standards.backend", "catalog.integration.approved"],
+  writes: ["src/main/java/**", "src/test/java/**"],
+  timeout: 60,
+  max_turns: 200,
+};
+const code = {
+  target: { id: "depreciation-service", kind: "service" as const, consumes: [] },
+  tasks: ["DEP-E01-S01-T1"],
+  delivery: { repository: "aidlc-sandbox/depreciation", sha: "87135e6aabbccdd" },
+};
+const codeInput = { ...input, item: workItemOf("code", "DEP-E01-S01"), definition: codeService, repository: "aidlc-sandbox/depreciation-service", code };
+
+test("the Code Work item is a story on aidlc/code/<story>, run by the Agent of its Target's kind", () => {
+  const item = workItemOf("code", "DEP-E01-S01");
+  assert.deepEqual(item, { kind: "code", story: "DEP-E01-S01" });
+  assert.equal(branchOf(item), "aidlc/code/DEP-E01-S01");
+  assert.deepEqual(identityOf(item), { code: "DEP", epic: "DEP-E01", story: "DEP-E01-S01" });
+  assert.equal(subjectOf(item), "story `DEP-E01-S01`");
+  assert.equal(subjectNameOf(item), "DEP-E01-S01");
+  assert.equal(artifactNames(item, 1).changes, "changes-code-DEP-E01-S01-1");
+  assert.equal(stageOf(item, code.target).agent, "code-service");
+  assert.equal(stageOf(item, code.target).repository, "service");
+  assert.equal(stageOf(item, { ...code.target, kind: "app" }).agent, "code-app");
+  assert.throws(() => stageOf(item, null), /needs its Target/);
+  for (const subject of ["DEP-E01", "DEP", "DEP-E01-S01-T1", "dep-e01-s01"]) assert.throws(() => workItemOf("code", subject), /not a story identifier/, subject);
+});
+
+test("Code's work.json names its Target, the story's Tasks there and the Delivery repository's folder in the view", () => {
+  const work = workOf(codeInput);
+  assert.equal(work.stage, "code");
+  assert.equal(work.target, "depreciation-service");
+  assert.deepEqual(work.tasks, ["DEP-E01-S01-T1"]);
+  assert.equal(work.repository, "aidlc-sandbox/depreciation-service");
+  assert.deepEqual(work.delivery, { repository: "aidlc-sandbox/depreciation", sha: "87135e6aabbccdd", folder: "/home/runner/work/_temp/aidlc/delivery" });
+  assert.deepEqual(work.writes, ["src/main/java/**", "src/test/java/**"]);
+  assert.throws(() => workOf({ ...codeInput, code: { ...code, target: { ...code.target, kind: "app" } } }), /runs the `code-app` Agent, not `code-service`/);
+  assert.throws(() => workOf({ ...input, code }), /only Code has a Target, not Planning/);
+});
+
+test("Code's record names the Target's code from its branch, and the Delivery repository's files at the commit read", () => {
+  const work = workOf(codeInput);
+  const inputs = recordInputs({ work, referencePaths: ["catalog/fiscal-calendar/integration.md"], reference: { repository: "aidlc-sandbox/reference", tag: "v0.6.0" }, trigger: { event: "push to `main`", actor: "fabio-vitali" } });
+  assert.ok(inputs.some((i) => i.input === "the Target's code and its Contract copies" && i.origin === "this repository, `main` at `abc1234`"));
+  assert.ok(inputs.some((i) => i.input === "`docs/stories/`" && i.origin === "`aidlc-sandbox/depreciation`, `main` at `87135e6`"));
+  assert.ok(inputs.some((i) => i.input === "`catalog/fiscal-calendar/integration.md`"));
+  assert.ok(inputs.some((i) => i.input === "Skill `test-first`"));
+});
+
+test("a Revision of a red draft receives the failed checks, and its prompt says so", () => {
+  const work = workOf({ ...codeInput, revision: { number: 1, limit: 5, pullRequest: 2 }, checks: true });
+  assert.equal(work.revision?.checks, "/home/runner/work/_temp/aidlc/input/checks.md");
+  assert.equal(work.base_ref, "aidlc/code/DEP-E01-S01");
+  assert.match(agentPrompt(work, "Write the code."), /a red draft: `\/home\/runner\/work\/_temp\/aidlc\/input\/checks\.md` names each required check that failed/);
+  const inputs = recordInputs({ work, referencePaths: [], reference: null, trigger: { event: '"Request changes" review', actor: "fabio-vitali" } });
+  assert.ok(inputs.some((i) => i.input === "the failed checks of the red draft"));
+  assert.doesNotMatch(agentPrompt(workOf({ ...codeInput, revision: { number: 1, limit: 5, pullRequest: 2 } }), "x"), /red draft/);
 });

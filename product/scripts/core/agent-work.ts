@@ -7,21 +7,24 @@
 //   product/   the Product instruction file, the product's scripts and schemas
 //   skills/    only the Skills the definition names
 //   reference/ only the Reference material the definition `reads` (absent when it reads none)
-//   input/     work.json, and the reviews a Revision answers (review.md)
+//   delivery/  Code only: the Delivery repository's files the Code Agent reads (the index, the
+//              specification, the stories, the decisions, the Contracts and the manifest)
+//   input/     work.json, the reviews a Revision answers (review.md) and, for a Revision of a
+//              red draft, the failed checks (checks.md)
 //   output/    the one writable folder: the pull request body file and, for a Revision, the
 //              reply file
 // Everything but `output/` is made read-only before the Agent starts.
 //
-// Release 1 builds the Planning, Architecture, Stories and Design Work items here; Code adds
-// its own.
+// Release 1 builds the Planning, Architecture, Stories, Design and Code Work items here. The Code
+// Work item works in a Target repository: its Target comes from the Delivery repository's
+// manifest (core/code-work.ts), and its kind picks the Agent.
 
 import type { AgentDefinition } from "./claude-code-flags.ts";
 import { parseIdentifier } from "./identifiers.ts";
 import { resolveWrites, type WorkItemIdentity } from "./path-check.ts";
+import type { CodeTarget } from "./code-work.ts";
 import type { RepositoryKind } from "./ownership.ts";
-import { branchOf, type WorkItem as AnyWorkItem } from "./work-items.ts";
-
-export { branchOf } from "./work-items.ts";
+import { branchOf as branchOfAny, type WorkItem as AnyWorkItem } from "./work-items.ts";
 
 /** The front matter of an Agent definition, as its schema checks it, and its body. */
 export type FullAgentDefinition = AgentDefinition & {
@@ -31,14 +34,15 @@ export type FullAgentDefinition = AgentDefinition & {
   writes: readonly string[];
 };
 
-export type Stage = "planning" | "architecture" | "stories" | "design";
+export type Stage = "planning" | "architecture" | "stories" | "design" | "code";
 
 /**
  * A Work item the adapter runs an Agent for (work-items.ts). The subject of Planning and
  * Architecture is the Run, named by its Bounded context code; the subject of Stories and Design is
- * an epic.
+ * an epic; the subject of Code is a story, and its Target is the repository it works in, which
+ * the branch does not name.
  */
-export type WorkItem = Extract<AnyWorkItem, { kind: Stage }>;
+export type WorkItem = Extract<AnyWorkItem, { kind: Exclude<Stage, "code"> }> | { kind: "code"; story: string };
 
 type StageFacts = {
   /** As people name it, in the head line. */
@@ -50,7 +54,7 @@ type StageFacts = {
   inputs: readonly string[];
 };
 
-export const STAGES: Readonly<Record<Stage, StageFacts>> = {
+export const STAGES: Readonly<Record<Exclude<Stage, "code">, StageFacts>> = {
   planning: { name: "Planning", agent: "planning", repository: "delivery", inputs: ["docs/specification.md", "docs/specification.index.md"] },
   architecture: {
     name: "Architecture",
@@ -75,6 +79,25 @@ export const STAGES: Readonly<Record<Stage, StageFacts>> = {
   },
 };
 
+/**
+ * What the Code Agent reads of the Delivery repository, in the view's `delivery/` folder: the
+ * specification by its index, the stories, the decisions, the approved Contracts and the
+ * manifest. The Target's code and its Contract copies are the working tree.
+ */
+export const CODE_DELIVERY_INPUTS = ["docs/specification.index.md", "docs/specification.md", "docs/stories/", "docs/adr/", "docs/contracts/", "docs/repositories.yaml"] as const;
+
+/** The facts of the Work item's Stage; Code's follow its Target's kind. */
+export function stageOf(item: WorkItem, target: CodeTarget | null): StageFacts {
+  if (item.kind !== "code") return STAGES[item.kind];
+  if (target === null) throw new Error(`the Code Work item of ${item.story} needs its Target`);
+  return { name: "Code", agent: `code-${target.kind}`, repository: target.kind, inputs: ["the Target's code and its Contract copies"] };
+}
+
+/** The Work item's branch: its identity and its claim. */
+export function branchOf(item: WorkItem): string {
+  return item.kind === "code" ? `aidlc/code/${item.story}` : branchOfAny(item);
+}
+
 /** The Stages whose subject is an epic. */
 type EpicItem = Extract<WorkItem, { epic: string }>;
 const isEpicItem = (item: WorkItem): item is EpicItem => item.kind === "stories" || item.kind === "design";
@@ -82,6 +105,11 @@ const isEpicItem = (item: WorkItem): item is EpicItem => item.kind === "stories"
 const CODE = /^[A-Z][A-Z0-9]{1,9}$/;
 
 export function workItemOf(stage: string, subject: string): WorkItem {
+  if (stage === "code") {
+    const story = parseIdentifier(subject);
+    if (story?.kind !== "story" || !CODE.test(story.context)) throw new Error(`"${subject}" is not a story identifier: Code for a changed Contract has no Work item in the adapter yet`);
+    return { kind: "code", story: subject };
+  }
   if (stage === "stories" || stage === "design") {
     const epic = parseIdentifier(subject);
     if (epic?.kind !== "epic" || !CODE.test(epic.context)) throw new Error(`"${subject}" is not an epic identifier`);
@@ -94,21 +122,28 @@ export function workItemOf(stage: string, subject: string): WorkItem {
 
 /** The Bounded context code of the Run the Work item belongs to. */
 export function codeOf(item: WorkItem): string {
+  if (item.kind === "code") return parseIdentifier(item.story)!.context;
   return isEpicItem(item) ? parseIdentifier(item.epic)!.context : item.code;
 }
 
 /** The Work item's subject as its branch names it: `aidlc/<stage>/<subject>`. */
 export function subjectNameOf(item: WorkItem): string {
+  if (item.kind === "code") return item.story;
   return isEpicItem(item) ? item.epic : item.code;
 }
 
 /** What fills the placeholders of the definition's `writes`. */
 export function identityOf(item: WorkItem): WorkItemIdentity {
+  if (item.kind === "code") {
+    const story = parseIdentifier(item.story) as Extract<ReturnType<typeof parseIdentifier>, { kind: "story" }>;
+    return { code: story.context, epic: story.epic, story: item.story };
+  }
   return isEpicItem(item) ? { code: codeOf(item), epic: item.epic } : { code: item.code };
 }
 
 /** How the head line names the subject. */
 export function subjectOf(item: WorkItem): string {
+  if (item.kind === "code") return `story \`${item.story}\``;
   return isEpicItem(item) ? `epic \`${item.epic}\`` : `Run \`${item.code}\``;
 }
 
@@ -131,9 +166,11 @@ export type ViewPaths = {
   productScripts: string;
   skills: string;
   reference: string;
+  delivery: string;
   input: string;
   workFile: string;
   reviewFile: string;
+  checksFile: string;
   output: string;
   pullRequestBody: string;
   revisionReply: string;
@@ -148,9 +185,11 @@ export function viewPaths(view: string): ViewPaths {
     productScripts: `${view}/product/scripts`,
     skills: `${view}/skills`,
     reference: `${view}/reference`,
+    delivery: `${view}/delivery`,
     input: `${view}/input`,
     workFile: `${view}/input/work.json`,
     reviewFile: `${view}/input/review.md`,
+    checksFile: `${view}/input/checks.md`,
     output: `${view}/output`,
     pullRequestBody: `${view}/output/pull-request.md`,
     revisionReply: `${view}/output/revision-reply.md`,
@@ -163,7 +202,10 @@ export type Work = {
   agent: string;
   subject: string;
   code: string;
+  /** Code: the Target's identifier in the manifest; null for the other Stages. */
   target: string | null;
+  /** Code: the story's Tasks on the Target; empty for the other Stages. */
+  tasks: string[];
   work_item: string;
   repository: string;
   /** The commit the working tree holds: `main` for a proposal, the pull request's head for a Revision. */
@@ -171,11 +213,16 @@ export type Work = {
   /** `main`, or the Work item's branch for a Revision. */
   base_ref: string;
   product: { repository: string; sha: string };
+  /** Code: the Delivery repository, the `main` commit read and where its files are in the view; null for the other Stages. */
+  delivery: { repository: string; sha: string; folder: string } | null;
   writes: string[];
   folders: { working_tree: string; view: string; product_scripts: string; skills: string[]; reference: string | null };
   pull_request_body: string;
-  /** A Revision: its number, the pull request, the reviews it answers and the reply file; null for a proposal. */
-  revision: { number: number; limit: number; pull_request: number; review: string; reply: string } | null;
+  /**
+   * A Revision: its number, the pull request, the reviews it answers, the failed checks of a red
+   * draft (null when there are none) and the reply file; null for a proposal.
+   */
+  revision: { number: number; limit: number; pull_request: number; review: string; checks: string | null; reply: string } | null;
 };
 
 export type WorkInput = {
@@ -190,23 +237,30 @@ export type WorkInput = {
   view: string;
   /** Absent for a proposal. */
   revision?: RevisionNumber;
+  /** A Revision of a red draft: whether the failed checks are an input. */
+  checks?: boolean;
+  /** Code: its Target, the story's Tasks there and the Delivery repository read. */
+  code?: { target: CodeTarget; tasks: readonly string[]; delivery: { repository: string; sha: string } };
 };
 
 export function workOf(input: WorkInput): Work {
   const paths = viewPaths(input.view);
-  const stage = STAGES[input.item.kind];
+  const stage = stageOf(input.item, input.code?.target ?? null);
   if (input.definition.name !== stage.agent) throw new Error(`the ${stage.name} Work item runs the \`${stage.agent}\` Agent, not \`${input.definition.name}\``);
+  if (input.item.kind !== "code" && input.code) throw new Error(`only Code has a Target, not ${stage.name}`);
   return {
     stage: input.item.kind,
     agent: input.definition.name,
     subject: subjectNameOf(input.item),
     code: codeOf(input.item),
-    target: null,
+    target: input.code?.target.id ?? null,
+    tasks: [...(input.code?.tasks ?? [])],
     work_item: branchOf(input.item),
     repository: input.repository,
     base: input.base,
     base_ref: input.revision ? branchOf(input.item) : "main",
     product: input.product,
+    delivery: input.code ? { ...input.code.delivery, folder: paths.delivery } : null,
     writes: resolveWrites(input.definition.writes, identityOf(input.item)),
     folders: {
       working_tree: input.workingTree,
@@ -217,7 +271,14 @@ export function workOf(input: WorkInput): Work {
     },
     pull_request_body: paths.pullRequestBody,
     revision: input.revision
-      ? { number: input.revision.number, limit: input.revision.limit, pull_request: input.revision.pullRequest, review: paths.reviewFile, reply: paths.revisionReply }
+      ? {
+          number: input.revision.number,
+          limit: input.revision.limit,
+          pull_request: input.revision.pullRequest,
+          review: paths.reviewFile,
+          checks: input.checks ? paths.checksFile : null,
+          reply: paths.revisionReply,
+        }
       : null,
   };
 }
@@ -239,6 +300,12 @@ export function agentPrompt(work: Work, definitionBody: string): string {
           "",
           `Your pull request #${work.revision.pull_request} is open, and its owners asked for changes. Your working tree is its branch \`${work.base_ref}\`, and the body file already holds its current body. Read \`${work.revision.review}\` for what they wrote, and follow the Product instructions on Revisions: answer every review, change only what the reviews ask, update the body file to the current state and write the reply file \`${work.revision.reply}\`.`,
           "",
+          ...(work.revision.checks
+            ? [
+                `Your pull request is a red draft: \`${work.revision.checks}\` names each required check that failed on its last commit, with its output. Making every one of them pass is part of what the reviews ask.`,
+                "",
+              ]
+            : []),
           "Your job, as first given:",
           "",
         ]
@@ -275,11 +342,20 @@ export function recordInputs(input: {
   const product = `product at \`${work.product.sha.slice(0, 7)}\``;
   const reference = input.reference ? `\`${input.reference.repository}\` at \`${input.reference.tag}\`` : "";
   const tree = `this repository, \`${work.base_ref}\` at \`${work.base.slice(0, 7)}\``;
+  const delivery = work.delivery ? `\`${work.delivery.repository}\`, \`main\` at \`${work.delivery.sha.slice(0, 7)}\`` : "";
+  const stageInputs =
+    work.stage === "code"
+      ? [
+          { input: "the Target's code and its Contract copies", origin: tree },
+          ...CODE_DELIVERY_INPUTS.map((path) => ({ input: `\`${path}\``, origin: delivery })),
+        ]
+      : STAGES[work.stage].inputs.map((path) => ({ input: `\`${path}\``, origin: tree }));
   return [
     { input: input.trigger.event, origin: `GitHub \`${input.trigger.actor}\`` },
     ...(input.reviews ?? []).map((review) => ({ input: review.input, origin: `GitHub \`${review.login}\`` })),
-    ...STAGES[work.stage].inputs.map((path) => ({ input: `\`${path}\``, origin: tree })),
-    ...(work.revision ? [{ input: "the Artifacts and the body of the pull request", origin: tree }] : []),
+    ...stageInputs,
+    ...(work.revision ? [{ input: work.stage === "code" ? "the code and the body of the pull request" : "the Artifacts and the body of the pull request", origin: tree }] : []),
+    ...(work.revision?.checks ? [{ input: "the failed checks of the red draft", origin: `the agent App's comment on this pull request` }] : []),
     ...input.referencePaths.map((path) => ({ input: `\`${path}\``, origin: reference })),
     { input: `the \`${work.agent}\` Agent definition and the Product instruction file`, origin: product },
     ...work.folders.skills.map((skill) => ({ input: `Skill \`${skill.split("/").at(-2)}\``, origin: product })),

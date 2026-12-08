@@ -148,5 +148,6 @@ jobs:
       stage: ${{ matrix.stage }}
       subject: ${{ matrix.subject }}
       repository: ${{ matrix.repository }}
+      delivery: ${{ inputs.delivery }}
       trigger: ${{ inputs.trigger }}
       pull_request: ${{ matrix.pull_request }}

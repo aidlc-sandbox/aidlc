@@ -1,0 +1,209 @@
+// What the Claude Code adapter decides for a Code Work item (spec, "Code stage quality bar",
+// "Links from code"), and what the CI overlay of a Target says about a red draft. The executors
+// (agent-job.ts, target-checks.ts) read the Delivery repository and call GitHub; everything they
+// decide is here.
+//
+// - The Target of a Code Work item is the row of the Delivery repository's manifest whose
+//   repository is the one the Agent works in; its kind picks the Agent (`code-service`,
+//   `code-app`).
+// - Before the Agent the adapter brings the Target's Contract copies in line with the approved
+//   Contracts. It publishes that as its own commit, so the Agent's change alone meets the path
+//   check, which keeps every Contract copy out of reach.
+// - Every commit the adapter makes on a code branch carries `Refs: <story>`; the Agent's also
+//   `Implements: <tasks>`, the story's Tasks on this Target. The CI overlay reads the stories
+//   whose code a Target holds from those trailers.
+// - A red draft: the CI overlay's `verdict` job names every failed check, with the rules and
+//   Standards its output touches, in one comment of the agent App, and the App asks the owning
+//   team for its review. A Revision of the draft receives that comment as `checks.md`.
+
+import type { Artifact } from "./coverage.ts";
+import { parseIdentifier } from "./identifiers.ts";
+import { contractCopies, CONSUMED_CONTRACTS, OWN_CONTRACT } from "./provisioning.ts";
+import type { SnapshotFile } from "./repository-plan.ts";
+import { targetOfRepository } from "./target-checks.ts";
+
+/** The Target of a Code Work item, as the manifest has it. */
+export type CodeTarget = { id: string; kind: "service" | "app"; consumes: readonly string[] };
+
+/** The Target whose repository is `repository` (its name, without the owner), or why there is none. */
+export function codeTargetOf(manifest: unknown, repository: string): { target: CodeTarget } | { problem: string } {
+  const found = targetOfRepository(manifest, repository);
+  if ("problem" in found) return found;
+  const { id, kind, consumes } = found.target;
+  if (kind !== "service" && kind !== "app") return { problem: `the Target ${id} has the kind "${kind}": Code runs on a service or an app` };
+  return { target: { id, kind, consumes } };
+}
+
+/** The identifiers of the story's Tasks on the Target, in order; throws when it has none there. */
+export function tasksOnTarget(story: Artifact, target: string): string[] {
+  const id = String(story.frontMatter?.["id"] ?? story.path);
+  const tasks = Array.isArray(story.frontMatter?.["tasks"]) ? (story.frontMatter["tasks"] as unknown[]) : [];
+  const ids = tasks.flatMap((t) => (isRecord(t) && t["target"] === target && typeof t["id"] === "string" ? [t["id"]] : []));
+  if (ids.length === 0) throw new Error(`the story ${id} has no Task on ${target}`);
+  return ids;
+}
+
+/** The story file of `story` among the Delivery repository's stories; throws when it is not there once. */
+export function storyFile(stories: readonly Artifact[], story: string): Artifact {
+  const found = stories.filter((s) => s.frontMatter?.["id"] === story);
+  if (found.length !== 1) throw new Error(found.length === 0 ? `${story} is no story on main of the Delivery repository` : `${story} is the id of ${found.length} story files`);
+  return found[0]!;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Contract copies in line
+
+/** What brings the Target's Contract copies in line: the files to write and the copies to remove. */
+export type ContractAlignment = { write: SnapshotFile[]; remove: string[] };
+
+/**
+ * `approved` holds the files of the Delivery repository's `docs/contracts/`, paths relative to
+ * it; `copies` the Target's files under `src/main/contracts/` and `contracts/`, paths relative to
+ * the working tree.
+ */
+export function contractAlignment(target: CodeTarget, approved: readonly SnapshotFile[], copies: readonly SnapshotFile[]): ContractAlignment {
+  const expected = contractCopies(target, approved);
+  const current = new Map(copies.map((c) => [c.path, c.text]));
+  const write = expected.filter((e) => current.get(e.path) !== e.text).map(({ path, text }) => ({ path, text }));
+  const remove = copies
+    .map((c) => c.path)
+    .filter((path) => (path.startsWith(`${OWN_CONTRACT}/`) || path.startsWith(`${CONSUMED_CONTRACTS}/`)) && !expected.some((e) => e.path === path))
+    .sort();
+  return { write, remove };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Commits
+
+export type CommitInput = {
+  story: string;
+  /** The story's title, from its front matter. */
+  storyTitle: string;
+  /** The story's Tasks on this Target. */
+  tasks: readonly string[];
+  agent: string;
+  branch: string;
+  product: { repository: string; sha: string };
+  /** For a Revision: its number, the pull request and the reviews it answers. */
+  revision?: { number: number; pullRequest: number; reviews: readonly string[] };
+};
+
+/**
+ * The message of the Agent's commit, in Conventional Commits form: the story as scope, then the
+ * trailers `Refs`, `Implements` and `Product`. A merge commit keeps them on `main`.
+ */
+export function codeCommitMessage(input: CommitInput): string {
+  const subject = input.revision
+    ? `fix(${input.story}): revision ${input.revision.number} of ${input.storyTitle}`
+    : `feat(${input.story}): ${input.storyTitle}`;
+  const body = input.revision
+    ? `Revision ${input.revision.number} by the ${input.agent} Agent of the Work item ${input.branch}, answering ${input.revision.reviews.join(", ")} of pull request #${input.revision.pullRequest}.`
+    : `Proposed by the ${input.agent} Agent for the Work item ${input.branch}.`;
+  return `${oneLine(subject)}\n\n${body}\n\n${trailers(input.story, input.tasks, input.product)}`;
+}
+
+/** The message of the adapter's own commit that brings the Contract copies in line. */
+export function alignmentCommitMessage(input: { story: string; delivery: string; deliverySha: string; alignment: ContractAlignment; product: { repository: string; sha: string } }): string {
+  const files = [...input.alignment.write.map((f) => `- ${f.path}`), ...input.alignment.remove.map((path) => `- ${path} (removed)`)];
+  return [
+    `chore(${input.story}): bring the Contract copies in line`,
+    "",
+    `The approved Contracts of ${input.delivery} at ${input.deliverySha.slice(0, 7)}, copied by the adapter before the Agent ran:`,
+    "",
+    ...files,
+    "",
+    `Refs: ${input.story}\nProduct: ${input.product.repository}@${input.product.sha}`,
+  ].join("\n").concat("\n");
+}
+
+function trailers(story: string, tasks: readonly string[], product: { repository: string; sha: string }): string {
+  return `Refs: ${story}\nImplements: ${tasks.join(", ")}\nProduct: ${product.repository}@${product.sha}\n`;
+}
+
+function oneLine(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+// ---------------------------------------------------------------------------------------------
+// A red draft
+
+/** The marker of the agent App's comment that names a red draft's failed checks. */
+export const CHECKS_MARKER = "<!-- aidlc:failed-checks -->";
+
+/** The check jobs of the CI overlay, in the order the comment lists them. */
+export const CHECK_JOBS = ["devkit", "contracts", "rule-tests", "operations", "catalog-reuse", "deployment"] as const;
+
+/** Lines of a check's output that the comment keeps, from its end. */
+const OUTPUT_LINES = 60;
+
+/**
+ * The check jobs that did not pass, from `toJSON(needs)` of the job that judges them: any result
+ * other than `success`, a cancelled or skipped check included, since it is required.
+ */
+export function failedChecks(needs: unknown): string[] {
+  const results = isRecord(needs) ? needs : {};
+  return CHECK_JOBS.filter((job) => {
+    const need = results[job];
+    return !isRecord(need) || need["result"] !== "success";
+  });
+}
+
+/**
+ * The identifiers a check's output names: the specification's rules, examples, user functions
+ * and sections qualified by `code`, and Standards rules (three capitals and three digits).
+ */
+export function identifiersInOutput(output: string, code: string): string[] {
+  const found = new Set<string>();
+  for (const m of output.matchAll(new RegExp(`\\b${code}-(?:(?:BR|EX|UF)-\\d+|\\d+(?:\\.\\d+)*)\\b`, "g"))) found.add(m[0]);
+  for (const m of output.matchAll(/\b[A-Z]{3}-\d{3}\b/g)) if (!m[0].startsWith(`${code}-`)) found.add(m[0]);
+  return [...found].sort();
+}
+
+/** The `::error` lines of a workflow output as plain text, and its last lines otherwise. */
+function excerpt(output: string): string {
+  const lines = output.split("\n").map((l) => l.replace(/\s+$/, "")).filter((l) => l !== "");
+  const errors = lines.filter((l) => l.startsWith("::error")).map((l) => l.replace(/^::error(?: [^:]*)?::/, ""));
+  const kept = errors.length > 0 ? errors : lines;
+  return kept.slice(-OUTPUT_LINES).join("\n");
+}
+
+/**
+ * The agent App's comment on a red draft: each failed check with the rules and Standards its
+ * output names, then its output. A Revision of the draft reads it as `checks.md`.
+ */
+export function redDraftComment(input: { story: string | null; code: string | null; failed: ReadonlyArray<{ check: string; output: string | null }>; runUrl: string; commit: string }): string {
+  const lines = [
+    CHECKS_MARKER,
+    `> [!CAUTION]`,
+    `> **This draft is red.** ${input.failed.length === 1 ? "One required check" : `${input.failed.length} required checks`} failed on \`${input.commit.slice(0, 7)}\`: ${input.failed.map((f) => `\`checks / ${f.check}\``).join(", ")}. It stays a draft until every check passes. A "Request changes" review starts a Revision that receives this comment.`,
+    "",
+  ];
+  for (const f of input.failed) {
+    const ids = f.output !== null && input.code !== null ? identifiersInOutput(f.output, input.code) : [];
+    lines.push(`### \`checks / ${f.check}\``, "", ids.length > 0 ? `Touches ${ids.join(", ")}.` : "Names no rule or Standard.", "");
+    if (f.output === null || excerpt(f.output) === "") lines.push(`No output was kept: read the job in [the run](${input.runUrl}).`, "");
+    else lines.push("```text", excerpt(f.output).replace(/```/g, "'''"), "```", "");
+  }
+  lines.push(`[The run of the checks](${input.runUrl})${input.story ? ` · story \`${input.story}\`` : ""}`);
+  return `${lines.join("\n")}\n`;
+}
+
+/**
+ * The body of the latest red-draft comment of the agent App made after `after` (an ISO time, the
+ * pull request's last commit): the checks a Revision receives. Null when there is none.
+ */
+export function latestChecksComment(comments: ReadonlyArray<{ login: string; body: string; createdAt: string }>, appLogin: string, after: string): string | null {
+  const found = comments.filter((c) => c.login === appLogin && c.body.startsWith(CHECKS_MARKER) && c.createdAt > after).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  return found.length > 0 ? found.at(-1)!.body : null;
+}
+
+/** The story of a code branch's head ref and its Bounded context code, or nulls. */
+export function storyAndCodeOf(headRef: string): { story: string | null; code: string | null } {
+  const match = headRef.match(/^aidlc\/code\/([^/]+)$/);
+  const id = match ? parseIdentifier(match[1]!) : null;
+  return id?.kind === "story" ? { story: match![1]!, code: id.context } : { story: null, code: null };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}

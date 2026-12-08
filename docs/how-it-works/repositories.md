@@ -189,8 +189,8 @@ A Target repository has the same two, written by provisioning:
   Target's kind, which runs the Devkit template's own checks: for a service, the Devkit
   libraries installed from the Reference repository at the pinned tag, then the template's
   Maven build; for an app, the template's build, lint and tests. Next to them it runs the
-  product's own checks on code, and its last job marks a draft code pull request ready once
-  every check has passed: see
+  product's own checks on code. Its last jobs mark a draft code pull request ready once every
+  check has passed, or name the failed checks of a red one and ask its owning team: see
   [The code quality bar](agents-and-runtimes.md#the-code-quality-bar).
 
 A called workflow runs in its caller's context: `github.*`, its token and the `agent`

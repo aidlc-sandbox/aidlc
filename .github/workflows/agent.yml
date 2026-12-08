@@ -14,11 +14,17 @@
 #   read-only view outside it (the product's scripts and schemas, only the definition's Skills,
 #   only the Reference material it reads, work.json). The subscription token is in that one step
 #   and scrubbed from the Agent's shell. The job then carries the Agent's change out as a patch.
+#   For Code the working tree is the Target repository: before the Agent the job installs the
+#   Devkit libraries locally, copies the Delivery repository's files the Agent reads into the
+#   view, and brings the Contract copies in line with the approved Contracts.
 # - `publish` runs on a fresh runner, where nothing the Agent ran can still be running: it
 #   applies the patch to a fresh checkout at the same commit, runs the path check, for Design
 #   renders every state of every mock to an image with the Devkit's static kit, and only then
 #   mints the agent App's token, commits, pushes the Work item's branch and opens the pull request.
-#   A Revision pushes onto the branch, posts its reply and rewrites the body.
+#   Code commits the Contract copies in line first, when they changed, and every commit carries
+#   `Refs: <story>`; it opens a draft, which the Target's CI overlay marks ready once its required
+#   checks pass, or names as red and puts before the owning team. A Revision pushes onto the
+#   branch, posts its reply and rewrites the body.
 name: agent
 
 on:
@@ -33,13 +39,18 @@ on:
         type: string
         required: true
       subject:
-        description: "The Work item's subject, the rest of its branch: the Bounded context code for Planning and Architecture, the epic for Stories and Design"
+        description: "The Work item's subject, the rest of its branch: the Bounded context code for Planning and Architecture, the epic for Stories and Design, the story for Code"
         type: string
         required: true
       repository:
         description: "owner/name of the repository the Agent works in and the pull request goes to"
         type: string
         required: true
+      delivery:
+        description: "owner/name of the Run's Delivery repository; Code reads its Target, its story and its inputs there"
+        type: string
+        required: false
+        default: ""
       trigger:
         description: "What started the Agent, for its Agent record"
         type: string
@@ -75,6 +86,8 @@ jobs:
       transcript: ${{ steps.plan.outputs.transcript }}
       changes: ${{ steps.plan.outputs.changes }}
       revision_input: ${{ steps.plan.outputs.revision_input }}
+      target_kind: ${{ steps.plan.outputs.target_kind }}
+      delivery_sha: ${{ steps.plan.outputs.delivery_sha }}
     steps:
       - name: Check out the product at the commit this workflow runs from
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -91,12 +104,25 @@ jobs:
       - name: Install the product's dependencies
         run: npm ci --omit=dev --ignore-scripts
 
+      # Code: the Target, the story's Tasks and the commit every later job reads.
+      - name: Check out the Delivery repository's main
+        if: inputs.stage == 'code'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.delivery }}
+          ref: main
+          sparse-checkout: docs
+          path: delivery
+          persist-credentials: false
+
       - name: Read the Agent definition and the environment
         id: plan
         env:
           STAGE: ${{ inputs.stage }}
           SUBJECT: ${{ inputs.subject }}
           REPOSITORY: ${{ inputs.repository }}
+          DELIVERY: ${{ inputs.delivery }}
+          DELIVERY_CHECKOUT: ${{ github.workspace }}/delivery
         run: node product/scripts/agent-job.ts plan
 
   read:
@@ -113,6 +139,8 @@ jobs:
       SUBJECT: ${{ inputs.subject }}
       REPOSITORY: ${{ inputs.repository }}
       PULL_REQUEST: ${{ inputs.pull_request }}
+      DELIVERY: ${{ inputs.delivery }}
+      DELIVERY_CHECKOUT: ${{ github.workspace }}/delivery
     outputs:
       run_agent: ${{ steps.read.outputs.run_agent }}
       ref: ${{ steps.read.outputs.ref }}
@@ -132,6 +160,16 @@ jobs:
 
       - name: Install the product's dependencies
         run: npm ci --omit=dev --ignore-scripts
+
+      - name: Check out the Delivery repository at the commit the guard read
+        if: inputs.stage == 'code'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.delivery }}
+          ref: ${{ needs.guard.outputs.delivery_sha }}
+          sparse-checkout: docs
+          path: delivery
+          persist-credentials: false
 
       - name: Name the working repository
         run: echo "REPOSITORY_NAME=${REPOSITORY#*/}" >> "$GITHUB_ENV"
@@ -182,6 +220,8 @@ jobs:
       STAGE: ${{ inputs.stage }}
       SUBJECT: ${{ inputs.subject }}
       REPOSITORY: ${{ inputs.repository }}
+      DELIVERY: ${{ inputs.delivery }}
+      DELIVERY_CHECKOUT: ${{ github.workspace }}/delivery
     outputs:
       base: ${{ steps.prepare.outputs.base }}
       reference_paths: ${{ steps.prepare.outputs.reference_paths }}
@@ -234,6 +274,16 @@ jobs:
           name: ${{ needs.guard.outputs.revision_input }}
           path: ${{ runner.temp }}/revision
 
+      - name: Check out the Delivery repository at the commit the guard read
+        if: inputs.stage == 'code'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.delivery }}
+          ref: ${{ needs.guard.outputs.delivery_sha }}
+          sparse-checkout: docs
+          path: delivery
+          persist-credentials: false
+
       - name: Check out the Reference repository at its pinned tag
         if: needs.guard.outputs.reads == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -254,6 +304,27 @@ jobs:
           node home/product/scripts/agent-job.ts prepare home "$GITHUB_WORKSPACE/work" "$VIEW" "$RUN" "${reference[@]}"
           (cd "$VIEW" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
 
+      - name: Bring the Contract copies in line with the approved Contracts
+        if: inputs.stage == 'code'
+        run: node home/product/scripts/agent-job.ts align home "$GITHUB_WORKSPACE/work"
+
+      # A service: Java, and the Devkit libraries at the pinned tag in the local Maven repository,
+      # since they are published nowhere. No cache is saved: the Agent's build writes there.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: needs.guard.outputs.target_kind == 'service'
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Build and install the Devkit libraries locally
+        if: needs.guard.outputs.target_kind == 'service'
+        run: |
+          set -euo pipefail
+          node home/product/scripts/devkit.ts libraries reference | while read -r library; do
+            (cd "reference/$library" && ./mvnw -B -ntp install -DskipTests)
+            echo "- Devkit library \`$library\` installed locally" >> "$GITHUB_STEP_SUMMARY"
+          done
+
       - name: Plant the canary
         if: inputs.canary
         run: node home/product/scripts/agent-job.ts plant-canary "$GITHUB_WORKSPACE/work" "$RUN"
@@ -262,7 +333,7 @@ jobs:
         run: |
           set -euo pipefail
           node home/product/scripts/agent-job.ts lock "$VIEW"
-          rm -rf home reference
+          rm -rf home reference delivery
 
       - name: Install the Bash sandbox and the pinned Claude Code CLI
         env:
@@ -355,6 +426,8 @@ jobs:
       SUBJECT: ${{ inputs.subject }}
       REPOSITORY: ${{ inputs.repository }}
       BASE: ${{ needs.agent.outputs.base }}
+      DELIVERY: ${{ inputs.delivery }}
+      DELIVERY_CHECKOUT: ${{ github.workspace }}/delivery
     steps:
       - name: Name the product commit and the working repository
         env:
@@ -406,6 +479,16 @@ jobs:
         with:
           name: ${{ needs.guard.outputs.revision_input }}
           path: ${{ runner.temp }}/revision
+
+      - name: Check out the Delivery repository at the commit the guard read
+        if: inputs.stage == 'code'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.delivery }}
+          ref: ${{ needs.guard.outputs.delivery_sha }}
+          sparse-checkout: docs
+          path: delivery
+          persist-credentials: false
 
       - name: Apply the change and check its paths
         run: node home/product/scripts/agent-job.ts check home "$GITHUB_WORKSPACE/work" "$RUNNER_TEMP/changes"

@@ -97,7 +97,8 @@ test("a Work item branch names its Work item; other branches and unknown Stages 
   assert.deepEqual(workItemOfBranch("aidlc/planning/DEP"), { kind: "planning", code: "DEP" });
   assert.deepEqual(workItemOfBranch("aidlc/stories/DEP-E01"), { kind: "stories", epic: "DEP-E01" });
   assert.deepEqual(workItemOfBranch("aidlc/design/DEP-E01"), { kind: "design", epic: "DEP-E01" });
-  for (const ref of ["aidlc/planning/dep", "aidlc/stories/DEP", "aidlc/design/DEP", "aidlc/code/DEP-E01-S01", "aidlc/planning/DEP/x", "aidlc/scope/DEP", "main", "aidlc/planning/"]) assert.equal(workItemOfBranch(ref), null, ref);
+  assert.deepEqual(workItemOfBranch("aidlc/code/DEP-E01-S01"), { kind: "code", story: "DEP-E01-S01" });
+  for (const ref of ["aidlc/planning/dep", "aidlc/stories/DEP", "aidlc/design/DEP", "aidlc/code/DEP-E01", "aidlc/code/depreciation-app/depreciation-service-1", "aidlc/planning/DEP/x", "aidlc/scope/DEP", "main", "aidlc/planning/"]) assert.equal(workItemOfBranch(ref), null, ref);
 });
 
 test("the adapter admits the operator always, and a Proxy reviewer only for a review", () => {
