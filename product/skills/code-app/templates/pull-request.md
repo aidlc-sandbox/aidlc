@@ -2,10 +2,10 @@
 
 ## Open questions
 
-<Each Gap under its `### Gap upstream · <identifier>: <what is wrong>` heading, then each Open
+<Each Gap under its `### Gap upstream · <Kind> <identifier>: <what is wrong>` heading, then each Open
 question under its `### Q<n> · <question>` heading, as the Product instructions give them, or
 the single line "None.". A component or variant the design system lacks is a Gap on the
-epic's Design (`<epic>`), naming FDS-006.>
+epic's Design, `Design <epic>`, naming FDS-006.>
 
 ## What each owner checks
 

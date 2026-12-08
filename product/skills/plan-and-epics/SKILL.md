@@ -32,7 +32,9 @@ reason. The Plan carries no estimate, date, technology or Target; Architecture d
    for the body's Open questions (Product instructions).
 6. **Write.** Write `docs/plan.md` from [templates/plan.md](templates/plan.md) and one file per
    epic from [templates/epic.md](templates/epic.md). `covers` lists every rule identifier one by
-   one, and may also cite the examples, user functions and sections the epic realises.
+   one, and may also cite the examples, user functions and sections the epic realises. The
+   template's Clarifications section is written only by an Amendment that answers a gap in the
+   specification (Product instructions, "Amendments").
 7. **Self-check.** Walk the self-check below. Fix what fails and walk it again until all of it
    passes.
 8. **Body.** Write the pull request body file from

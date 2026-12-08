@@ -17,6 +17,12 @@
 #   For Code the working tree is the Target repository: before the Agent the job installs the
 #   Devkit libraries locally, copies the Delivery repository's files the Agent reads into the
 #   view, and brings the Contract copies in line with the approved Contracts.
+# - An Amendment (`stage: amend`, ADR-0016) runs the Agent of the Stage that owns the amended
+#   Artifact on `main` of the Delivery repository. `read` reads the Gaps it takes, from the pull
+#   requests `answers` names, and the Run's open pull requests with a read-only token for the
+#   organization; the Agent gets the Gaps as `input/gaps.md`, and `publish` adds the Amendment's
+#   reach to its body. A Revision the evaluation starts after merged Amendments (`amendments`)
+#   reads each of them and its change with that token, and answers them with no review.
 # - `publish` runs on a fresh runner, where nothing the Agent ran can still be running: it
 #   applies the patch to a fresh checkout at the same commit, runs the path check, for Design
 #   renders every state of every mock to an image with the Devkit's static kit, and only then
@@ -66,6 +72,16 @@ on:
         type: number
         required: false
         default: 0
+      answers:
+        description: "For an Amendment's proposal: the pull requests whose Gaps it takes, as owner/name#n separated by spaces"
+        type: string
+        required: false
+        default: ""
+      amendments:
+        description: "For a Revision after merged Amendments: their numbers in the Delivery repository, separated by spaces"
+        type: string
+        required: false
+        default: ""
       canary:
         description: "Plant a CLAUDE.md, an AGENTS.md and a .claude/skills/canary/ after the configuration check, and fail if the Agent saw them"
         type: boolean
@@ -94,6 +110,7 @@ jobs:
       changes: ${{ steps.plan.outputs.changes }}
       revision_input: ${{ steps.plan.outputs.revision_input }}
       target_kind: ${{ steps.plan.outputs.target_kind }}
+      owning_stage: ${{ steps.plan.outputs.owning_stage }}
       delivery_sha: ${{ steps.plan.outputs.delivery_sha }}
     steps:
       - name: Check out the product at the commit this workflow runs from
@@ -111,9 +128,10 @@ jobs:
       - name: Install the product's dependencies
         run: npm ci --omit=dev --ignore-scripts
 
-      # Code: the Target, the story's Tasks and the commit every later job reads.
+      # Code: the Target, the story's Tasks and the commit every later job reads. An Amendment: the
+      # Bounded context code and the Artifact it amends.
       - name: Check out the Delivery repository's main
-        if: inputs.stage == 'code'
+        if: inputs.stage == 'code' || inputs.stage == 'amend'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ inputs.delivery }}
@@ -148,10 +166,13 @@ jobs:
       PULL_REQUEST: ${{ inputs.pull_request }}
       DELIVERY: ${{ inputs.delivery }}
       DELIVERY_CHECKOUT: ${{ github.workspace }}/delivery
+      ANSWERS: ${{ inputs.answers }}
+      AMENDMENTS: ${{ inputs.amendments }}
     outputs:
       run_agent: ${{ steps.read.outputs.run_agent }}
       ref: ${{ steps.read.outputs.ref }}
       revision: ${{ steps.read.outputs.revision }}
+      inputs: ${{ steps.read.outputs.inputs }}
       refused: ${{ steps.read.outputs.refused }}
       cause: ${{ steps.read.outputs.cause }}
     steps:
@@ -171,7 +192,7 @@ jobs:
         run: npm ci --omit=dev --ignore-scripts
 
       - name: Check out the Delivery repository at the commit the guard read
-        if: inputs.stage == 'code'
+        if: inputs.stage == 'code' || inputs.stage == 'amend'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ inputs.delivery }}
@@ -197,16 +218,31 @@ jobs:
           permission-pull-requests: write
           permission-members: read
 
+      # An Amendment reads the pull requests that reported its Gaps and the Run's open pull requests,
+      # in every repository of the Run; a Revision after merged Amendments reads them in the
+      # Delivery repository. Read-only, and in a job where no Agent runs.
+      - name: Mint the agent App's read-only token for the organization
+        if: inputs.stage == 'amend' || inputs.amendments != ''
+        id: read-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-contents: read
+          permission-pull-requests: read
+
       - name: Read the reviews and decide whether an Agent runs
         id: read
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          GH_READ_TOKEN: ${{ steps.read-token.outputs.token }}
           PRODUCT_SHA: ${{ job.workflow_sha }}
         run: node product/scripts/agent-job.ts read . "$RUNNER_TEMP/revision"
 
-      - name: Keep the Revision's inputs
-        if: steps.read.outputs.revision != '0'
+      - name: Keep the Revision's or the Amendment's inputs
+        if: steps.read.outputs.inputs == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ needs.guard.outputs.revision_input }}
@@ -252,6 +288,7 @@ jobs:
             echo "PRODUCT_SHA=$PRODUCT_SHA"
             echo "VIEW=$RUNNER_TEMP/aidlc"
             echo "RUN=$RUNNER_TEMP/aidlc-run"
+            echo "INPUTS=$RUNNER_TEMP/revision"
             if [ "$PULL_REQUEST" != 0 ]; then echo "REVISION=$RUNNER_TEMP/revision"; fi
           } >> "$GITHUB_ENV"
           echo "began=true" >> "$GITHUB_OUTPUT"
@@ -282,15 +319,15 @@ jobs:
           path: work
           persist-credentials: false
 
-      - name: Download the Revision's inputs
-        if: inputs.pull_request != 0
+      - name: Download the Revision's or the Amendment's inputs
+        if: needs.read.outputs.inputs == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ needs.guard.outputs.revision_input }}
           path: ${{ runner.temp }}/revision
 
       - name: Check out the Delivery repository at the commit the guard read
-        if: inputs.stage == 'code'
+        if: inputs.stage == 'code' || inputs.stage == 'amend'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ inputs.delivery }}
@@ -478,6 +515,7 @@ jobs:
             echo "PRODUCT_REPOSITORY=$PRODUCT_REPOSITORY"
             echo "PRODUCT_SHA=$PRODUCT_SHA"
             echo "REPOSITORY_NAME=${REPOSITORY#*/}"
+            echo "INPUTS=$RUNNER_TEMP/revision"
             if [ "$PULL_REQUEST" != 0 ]; then echo "REVISION=$RUNNER_TEMP/revision"; fi
           } >> "$GITHUB_ENV"
 
@@ -512,15 +550,15 @@ jobs:
           name: ${{ needs.guard.outputs.changes }}
           path: ${{ runner.temp }}/changes
 
-      - name: Download the Revision's inputs
-        if: inputs.pull_request != 0
+      - name: Download the Revision's or the Amendment's inputs
+        if: needs.read.outputs.inputs == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ needs.guard.outputs.revision_input }}
           path: ${{ runner.temp }}/revision
 
       - name: Check out the Delivery repository at the commit the guard read
-        if: inputs.stage == 'code'
+        if: inputs.stage == 'code' || inputs.stage == 'amend'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ inputs.delivery }}
@@ -535,7 +573,7 @@ jobs:
 
       # Design: the images are rendered here, from the mocks as published, before any token exists.
       - name: Check out the Devkit's static kit at the pinned tag
-        if: inputs.stage == 'design'
+        if: needs.guard.outputs.owning_stage == 'design'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ needs.guard.outputs.reference_repository }}
@@ -545,7 +583,7 @@ jobs:
           persist-credentials: false
 
       - name: Render every state of every mock
-        if: inputs.stage == 'design'
+        if: needs.guard.outputs.owning_stage == 'design'
         id: render
         run: node home/product/scripts/agent-job.ts render home "$GITHUB_WORKSPACE/work" reference
 

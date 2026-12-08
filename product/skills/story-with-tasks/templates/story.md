@@ -54,3 +54,14 @@ screen calls.>
 ## Out of this story
 
 <What a reader might expect here and which story or epic delivers it instead, or "Nothing.">
+
+## Clarifications
+
+<Only once an Amendment answers a gap in the specification here; leave the section out until
+then. One entry per gap, in the order they were answered:>
+
+### <code>-BR-033 · <the question the specification leaves open, in a few words>
+
+**Answer:** <what holds for this Run, in the specification's words>
+**Asked in:** [<owner/name#n>](<the link of the pull request that reported the Gap>) ·
+**Decided by:** the Amendment on `<its branch, as work.json names it>`

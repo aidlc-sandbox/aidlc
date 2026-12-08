@@ -6,9 +6,11 @@
 // footer. In order:
 //
 //   1. head line          adapter
-//   2. status callout     adapter, only when there are Gaps or Open questions
-//   3. Open questions     Agent, Gaps first under fixed headings
+//   2. status callout     adapter, only when there are Gaps or Open questions, and a second one
+//                         when a Gap heading names no Artifact the workflow can amend
+//   3. Open questions     Agent, Gaps first under fixed headings (gaps.ts)
 //   4. what each owner checks, 5. what is proposed      Agent
+//      an Amendment's reach: the pull requests it answers and what cites the Artifact   adapter
 //   6. collapsed: how your review reaches the Agent, the Agent record      adapter
 //   7. footer: branch, the proposal's commit, product SHA                  adapter
 //
@@ -17,11 +19,13 @@
 
 import { createHash } from "node:crypto";
 import type { AgentRecord, UtilizationWindow } from "./agent-record.ts";
+import { answersMarker, refName, type PullRequestRef } from "./gaps.ts";
 
 /**
  * What the Agent wrote, read for the adapter: its title apart, and its questions counted. A
  * question a Revision answered keeps its heading and carries a `**Decided** by ...` line: it is
- * counted as decided, not as open.
+ * counted as decided, not as open. A Gap a merged Amendment answered carries an `**Answered** by
+ * ...` line, and is no longer counted.
  */
 export type AgentBody = { title: string | null; text: string; gaps: number; openQuestions: number; decided: number };
 
@@ -30,6 +34,7 @@ const OPEN_QUESTIONS = "## Open questions";
 const GAP_HEADING = /^### Gap upstream\b/;
 const QUESTION_HEADING = /^### Q\d+\b/;
 const DECIDED = /^\*\*Decided\*\*/;
+const ANSWERED = /^\*\*Answered\*\*/;
 
 export function readAgentBody(text: string): AgentBody {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
@@ -45,15 +50,24 @@ export function readAgentBody(text: string): AgentBody {
   let inQuestions = false;
   let inQuestion = false;
   let questionDecided = false;
+  let inGap = false;
   let fence: string | null = null;
   for (const line of lines) {
     const marker = line.match(/^(```|~~~)/)?.[1];
     if (marker && (fence === null || fence === marker)) fence = fence === null ? marker : null;
     if (fence !== null || marker) continue;
-    if (/^#{1,3} /.test(line)) inQuestion = false;
+    if (/^#{1,3} /.test(line)) {
+      inQuestion = false;
+      inGap = false;
+    }
     if (/^## /.test(line)) inQuestions = line.trim() === OPEN_QUESTIONS;
-    else if (inQuestions && GAP_HEADING.test(line)) gaps += 1;
-    else if (inQuestions && QUESTION_HEADING.test(line)) {
+    else if (inQuestions && GAP_HEADING.test(line)) {
+      gaps += 1;
+      inGap = true;
+    } else if (inGap && ANSWERED.test(line.trim())) {
+      gaps -= 1;
+      inGap = false;
+    } else if (inQuestions && QUESTION_HEADING.test(line)) {
       questions += 1;
       inQuestion = true;
       questionDecided = false;
@@ -181,6 +195,42 @@ export function statusCallout(body: Pick<AgentBody, "gaps" | "openQuestions" | "
   ].join("\n");
 }
 
+/** Where the adapter's part of an Amendment's body starts after the Agent's. */
+export const AMENDMENT_REACH_START = "## What this Amendment answers and reaches";
+
+/** An Amendment's reach, computed by script: the pull requests it answers and what cites the Artifact. */
+export type AmendmentReach = {
+  /** The amended Artifact, as people name it. */
+  artifact: string;
+  answers: ReadonlyArray<PullRequestRef & { title: string; url: string }>;
+  /** The approved Artifacts that cite it, with their paths in the Delivery repository. */
+  approved: ReadonlyArray<{ path: string; id: string }>;
+  open: ReadonlyArray<PullRequestRef & { title: string; url: string }>;
+};
+
+export function amendmentReach(reach: AmendmentReach): string {
+  const pull = (p: AmendmentReach["answers"][number]) => `- [${refName(p)}](${p.url}) ${cell(p.title)}`;
+  return [
+    AMENDMENT_REACH_START,
+    "",
+    `**It answers the Gaps on the ${reach.artifact}** reported by:`,
+    "",
+    ...reach.answers.map(pull),
+    "",
+    "Merging it starts a Revision of each of them that is still open. Closing it refuses the correction: each assumption their Gaps state then stands, and the Gaps count as answered.",
+    "",
+    `**Approved Artifacts that cite the ${reach.artifact}**, listed by script and not redone:`,
+    "",
+    ...(reach.approved.length === 0 ? ["None."] : reach.approved.map((a) => `- [\`${a.id}\`](blob:${a.path})`)),
+    "",
+    "**Open pull requests that cite it**, which wait for their reviewers:",
+    "",
+    ...(reach.open.length === 0 ? ["None."] : reach.open.map(pull)),
+    "",
+    answersMarker(reach.answers),
+  ].join("\n");
+}
+
 /** Where the adapter's part of the body starts again after the Agent's. */
 export const REVIEW_INSTRUCTIONS_START = "<details><summary><b>How your review reaches the Agent</b></summary>";
 
@@ -275,13 +325,39 @@ export function footer(f: Footer): string {
   return `---\n<sub>Northwind AI-SDLC · Work item <code>${f.branch}</code> · proposal at <code>${short(f.commit)}</code> · product <code>${short(f.productSha)}</code></sub>`;
 }
 
+/**
+ * The callout for Gap headings that name no Artifact the workflow can amend (gaps.ts): they start
+ * no Amendment until a Revision writes them in the fixed form.
+ */
+export function unreadableGapsCallout(unreadable: ReadonlyArray<{ heading: string; problem: string }>): string | null {
+  if (unreadable.length === 0) return null;
+  return [
+    "> [!IMPORTANT]",
+    `> **${unreadable.length === 1 ? "A Gap starts" : `${unreadable.length} Gaps start`} no Amendment:** ${unreadable.length === 1 ? "its heading names" : "their headings name"} no approved Artifact the workflow can amend. Request changes to have ${unreadable.length === 1 ? "it" : "them"} written as \`### Gap upstream · <Kind> <identifier>: <what is wrong>\`, or answer ${unreadable.length === 1 ? "it" : "them"} here.`,
+    ...unreadable.map((u) => `> - ${cell(u.heading.replace(/^### /, ""))}: ${cell(u.problem)}`),
+  ].join("\n");
+}
+
 /** The whole body, in the template's order. */
-export function pullRequestBody(parts: { head: HeadLine; agentBody: AgentBody; record: string; footer: Footer; links: LinkTarget }): string {
+export function pullRequestBody(parts: {
+  head: HeadLine;
+  agentBody: AgentBody;
+  record: string;
+  footer: Footer;
+  links: LinkTarget;
+  /** The Gap headings that start no Amendment. */
+  unreadableGaps?: ReadonlyArray<{ heading: string; problem: string }>;
+  /** An Amendment's reach. */
+  amendment?: AmendmentReach;
+}): string {
   const callout = statusCallout(parts.agentBody);
+  const unreadable = unreadableGapsCallout(parts.unreadableGaps ?? []);
   return [
     headLine(parts.head),
     ...(callout ? [callout] : []),
+    ...(unreadable ? [unreadable] : []),
     resolveLinks(parts.agentBody.text, parts.links),
+    ...(parts.amendment ? [resolveLinks(amendmentReach(parts.amendment), parts.links)] : []),
     REVIEW_INSTRUCTIONS,
     parts.record,
     footer(parts.footer),

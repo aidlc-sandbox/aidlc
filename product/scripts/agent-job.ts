@@ -5,6 +5,8 @@
 // PRODUCT_SHA, and finds the environment file by the organization (GITHUB_REPOSITORY_OWNER).
 // Code also reads the Delivery repository (DELIVERY, `owner/name`) from a checkout of its `main`
 // (DELIVERY_CHECKOUT), for its Target, its story and what its Agent reads (core: core/code-work.ts).
+// An Amendment reads the same checkout for the Bounded context code and its Artifact on `main`;
+// it works in the Delivery repository itself (cores: core/gaps.ts, core/citing.ts).
 //
 // In the `guard` job, which holds no secret:
 //   plan
@@ -18,7 +20,12 @@
 //     team memberships of their authors. Ends without an Agent when nothing asks for changes,
 //     answers each new "Request changes" with the limit comment at `revision_limit`, and
 //     otherwise writes revision.json, review.md and the Agent's part of the body to <out>.
-//     For a proposal it prints `run_agent=true` and reads nothing.
+//     For a proposal it prints `run_agent=true` and reads nothing. For an Amendment, with the
+//     agent App's read-only token for the organization (GH_READ_TOKEN), it also reads the Gaps it
+//     takes from the pull requests that reported them (ANSWERS for a proposal, the answers marker
+//     of its body for a Revision) and the Run's open pull requests, for its reach. For a Revision
+//     after merged Amendments (AMENDMENTS, their numbers in the Delivery repository) it reads
+//     each Amendment and its change with that token. It prints `inputs=true` when it wrote <out>.
 // In the `agent` job, which runs the Agent:
 //   prepare <home> <tree> <view> <run> [<reference>]
 //     Refuses a working tree that holds agent configuration. Builds the Agent's view from the
@@ -26,7 +33,8 @@
 //     work.json there; writes the prompt, the CLI's arguments and environment under <run>. For
 //     a Revision (REVISION names the folder `read` wrote) it adds review.md, and checks.md for a
 //     red draft, and starts the body file from the pull request's current body. For Code it
-//     copies the Delivery repository's files the Agent reads into the view.
+//     copies the Delivery repository's files the Agent reads into the view. For an Amendment
+//     (INPUTS names that folder) it adds gaps.md.
 //   align <home> <tree>
 //     Code only, after `prepare`: brings the Target's Contract copies in line with the approved
 //     Contracts and commits that locally, so that the Agent's change is carried alone.
@@ -55,7 +63,8 @@
 //     branch and opens the pull request with its body. For a Revision (REVISION), the commit is
 //     dated when its reviews were read; it is pushed onto the branch, the reply is posted and
 //     the body rewritten. Code commits the Contract copies first when they changed, then the
-//     Agent's change, each with its trailers, and opens a draft.
+//     Agent's change, each with its trailers, and opens a draft. An Amendment's body also carries
+//     its reach: the pull requests it answers and what cites its Artifact.
 // In the `notify` job, after a failed or cancelled job, which runs no Agent (core:
 // core/work-item-stopped.ts):
 //   stopped <out>
@@ -72,8 +81,10 @@ import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readdirSync, 
 import { dirname, join, relative, sep } from "node:path";
 import { parse } from "yaml";
 import { readEnvironments, readProduct } from "./configuration.ts";
-import { agentPrompt, artifactNames, branchOf, canaryProblems, codeInputsProblem, failureCause, identityOf, recordInputs, stageOf, subjectNameOf, subjectOf, viewPaths, workItemOf, workOf, type FullAgentDefinition, type RevisionNumber, type Work, type WorkInput } from "./core/agent-work.ts";
-import { readArtifacts, readYaml } from "./artifacts.ts";
+import { agentPrompt, artifactNames, branchOf, canaryProblems, codeInputsProblem, codeOf, failureCause, identityOf, recordInputs, stageOf, subjectNameOf, subjectOf, viewPaths, workItemOf, workOf, type AmendmentItem, type FullAgentDefinition, type RevisionNumber, type Work, type WorkInput } from "./core/agent-work.ts";
+import { frontMatterOf, readArtifact, readArtifacts, readYaml } from "./artifacts.ts";
+import { citingArtifacts, citingPullRequests, isOwnFile, type CitableArtifact, type OpenPullRequest } from "./core/citing.ts";
+import { artifactLabel, gapSections, parseRef, readAnswers, readGaps, refName, type PullRequestRef } from "./core/gaps.ts";
 import { DECISIONS, MANIFEST } from "./core/architecture.ts";
 import { alignmentCommitMessage, codeCommitMessage, codeTargetOf, contractAlignment, latestChecksComment, storyFile, tasksOnTarget, type CodeTarget, type ContractAlignment } from "./core/code-work.ts";
 import { CONSUMED_CONTRACTS, OWN_CONTRACT } from "./core/provisioning.ts";
@@ -83,9 +94,9 @@ import { agentRecord, type AgentRecord } from "./core/agent-record.ts";
 import { claudeCodeInvocation } from "./core/claude-code-flags.ts";
 import { ownersOfPaths, type Ownership } from "./core/ownership.ts";
 import { agentConfigurationInCheckout, changedFilesOfRawDiff, checkChangedPaths, notRegularFiles, type PathViolation } from "./core/path-check.ts";
-import { agentRecordSection, proxyReviewersOf, pullRequestBody, readAgentBody, resolveLinks, type LinkTarget } from "./core/pull-request-body.ts";
+import { agentRecordSection, proxyReviewersOf, pullRequestBody, readAgentBody, resolveLinks, type AmendmentReach, type LinkTarget } from "./core/pull-request-body.ts";
 import { REFERENCE_INDEXES, referenceIndexes, resolveReads } from "./core/reference-reads.ts";
-import { admittedActors, agentPartOfBody, pathsOfFiles, readAgentReply, reviewInput, revisionPlan, revisionRecordInputs, revisionReply, type AnsweredReview, type ReviewState, type RevisionSnapshot } from "./core/revision.ts";
+import { admittedActors, agentPartOfBody, pathsOfFiles, workItemOfBranch, readAgentReply, reviewInput, revisionPlan, revisionRecordInputs, revisionReply, type AnsweredAmendment, type AnsweredReview, type MergedAmendment, type ReviewState, type RevisionSnapshot } from "./core/revision.ts";
 import { environmentForOrganization } from "./core/stub-dispatches.ts";
 import { renderDesign } from "./design-render.ts";
 import { ADAPTER_JOBS, oneLine, stopOf, workItemStopped, type JobState } from "./core/work-item-stopped.ts";
@@ -96,6 +107,8 @@ const TRANSCRIPT_RETENTION_DAYS = 30;
 const RUN_FILES = { prompt: "prompt.md", invocation: "invocation.json", transcript: "transcript.jsonl", record: "record.json", canary: "canary.json" };
 const CHANGES_FILES = { patch: "changes.patch", body: "pull-request.md", reply: "revision-reply.md", record: "record.json" };
 const REVISION_FILES = { facts: "revision.json", review: "review.md", body: "pull-request.md", checks: "checks.md" };
+/** Written by `read` for an Amendment, next to a Revision's files. */
+const AMENDMENT_FILES = { facts: "amendment.json", gaps: "gaps.md" };
 /** Written by `check` next to the change: the tree with the Contract copies in line, which the patch applies to. */
 const ALIGNED_TREE = "aligned-tree";
 
@@ -107,8 +120,25 @@ type RevisionFacts = RevisionNumber & {
   /** The pull request's paths when it was read, for its owning Roles. */
   paths: string[];
   reviews: AnsweredReview[];
+  /** The merged Amendments it answers. */
+  amendments: Array<Pick<AnsweredAmendment, "ref" | "repository" | "number" | "url" | "artifact">>;
   comments: Array<{ login: string }>;
 };
+
+/** What `read` found for an Amendment, for the jobs after it. */
+type AmendmentFacts = {
+  /** The pull requests whose Gaps it takes. */
+  answers: Array<PullRequestRef & { title: string; url: string }>;
+  /** The Run's open pull requests when it was read, its own and those it answers included. */
+  open: OpenPullRequest[];
+};
+
+/** The Amendment this execution is for, from the folder `read` wrote (INPUTS); null for any other Work item. */
+function currentAmendment(): AmendmentFacts | null {
+  const folder = process.env["INPUTS"] ?? "";
+  const file = join(folder, AMENDMENT_FILES.facts);
+  return folder !== "" && existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as AmendmentFacts) : null;
+}
 
 /** The Revision this execution is, from the folder `read` wrote (REVISION); null for a proposal. */
 function currentRevision(): { folder: string; facts: RevisionFacts } | null {
@@ -194,6 +224,8 @@ function context(home: string) {
   const repository = required("REPOSITORY");
   if (repository.split("/")[0] !== github.organization) fail(`${repository} is not in the organization ${github.organization}`);
   const code = item.kind === "code" ? codeContext(item.story, repository, github.organization) : null;
+  const amendment = item.kind === "amendment" ? amendmentContext(item, repository, github.organization) : null;
+  if (item.kind === "amendment" && amendment) item.code = amendment.item.code;
   const stage = stageOf(item, code?.target ?? null);
   const definitionFile = join(home, "product/agents", `${stage.agent}.md`);
   if (!existsSync(definitionFile)) fail(`the ${stage.name} Work item of ${subjectOf(item)} runs the \`${stage.agent}\` Agent, which is not in the adapter yet`);
@@ -207,6 +239,7 @@ function context(home: string) {
     stage,
     repository,
     code,
+    amendment,
     definition,
     body: text.slice(match[0].length),
     environment,
@@ -237,6 +270,30 @@ function codeContext(story: string, repository: string, organization: string) {
   };
 }
 
+/**
+ * An Amendment: the Delivery repository's checkout of `main`, where it works, gives the Bounded
+ * context code and must hold the Artifact it amends.
+ */
+function amendmentContext(item: AmendmentItem, repository: string, organization: string) {
+  const delivery = required("DELIVERY");
+  if (delivery.split("/")[0] !== organization) fail(`the Delivery repository ${delivery} is not in the organization ${organization}`);
+  if (delivery !== repository) fail(`an Amendment works in the Delivery repository ${delivery}, not in ${repository}`);
+  const checkout = required("DELIVERY_CHECKOUT");
+  const indexFile = join(checkout, "docs/specification.index.md");
+  const code = existsSync(indexFile) ? frontMatterOf(readFileSync(indexFile, "utf8"))?.["code"] : undefined;
+  if (typeof code !== "string") fail(`docs/specification.index.md of ${delivery} names no Bounded context code`);
+  if (item.code !== null && item.code !== code) fail(`the ${artifactLabel(item)} is not of the Bounded context ${code} of ${delivery}`);
+  const amended: AmendmentItem = { ...item, code };
+  const files = filesOf(join(checkout, "docs")).map((path) => `docs/${path}`);
+  if (!files.some((path) => isOwnFile(amended, path, code))) fail(`${delivery}: the ${artifactLabel(item)} is not on main, so it cannot be amended`);
+  return { item: amended, checkout, delivery: { repository: delivery, sha: git(checkout, ["rev-parse", "HEAD"]).trim() } };
+}
+
+/** The Amendment part of a Work item's input: the pull requests whose Gaps it takes. */
+function amendmentInput(item: ReturnType<typeof context>["item"]): Pick<WorkInput, "answers"> {
+  return item.kind === "amendment" ? { answers: (currentAmendment()?.answers ?? []).map(refName) } : {};
+}
+
 /** The Code part of a Work item's input. */
 function codeInput(code: ReturnType<typeof codeContext> | null): Pick<WorkInput, "code"> {
   return code ? { code: { target: code.target, tasks: code.tasks, delivery: code.delivery } } : {};
@@ -260,8 +317,10 @@ function plan(): void {
     reference_repository: c.reference.repository,
     reference_tag: c.reference.tag,
     target_kind: c.code?.target.kind ?? "",
+    // The Stage whose Agent runs: an Amendment's owns its Artifact.
+    owning_stage: c.item.kind === "amendment" ? c.item.stage : c.item.kind,
     // The commit of the Delivery repository every later job checks out, so that all of them read the same.
-    delivery_sha: c.code?.delivery.sha ?? "",
+    delivery_sha: c.code?.delivery.sha ?? c.amendment?.delivery.sha ?? "",
     transcript: names.transcript,
     changes: names.changes,
     revision_input: names.revisionInput,
@@ -303,6 +362,7 @@ function prepare(home: string, tree: string, view: string, run: string, referenc
     view,
     ...revisionInput(revision),
     ...codeInput(c.code),
+    ...amendmentInput(c.item),
     checks: current !== null && existsSync(join(current.folder, REVISION_FILES.checks)),
   });
 
@@ -329,6 +389,7 @@ function prepare(home: string, tree: string, view: string, run: string, referenc
   mkdirSync(paths.input, { recursive: true });
   mkdirSync(paths.output, { recursive: true });
   writeFileSync(paths.workFile, `${JSON.stringify(work, null, 2)}\n`);
+  if (work.amendment) cpSync(join(required("INPUTS"), AMENDMENT_FILES.gaps), paths.gapsFile);
   if (current) {
     cpSync(join(current.folder, REVISION_FILES.review), paths.reviewFile);
     cpSync(join(current.folder, REVISION_FILES.body), paths.pullRequestBody);
@@ -347,6 +408,7 @@ function prepare(home: string, tree: string, view: string, run: string, referenc
       `- working tree: \`${c.repository}\` \`${work.base_ref}\` at \`${base.slice(0, 7)}\``,
       ...(work.delivery ? [`- Target \`${work.target}\` (${c.code!.target.kind}), Tasks ${work.tasks.map((t) => `\`${t}\``).join(", ")}; the Delivery repository \`${work.delivery.repository}\` at \`${work.delivery.sha.slice(0, 7)}\``] : []),
       ...(work.revision?.checks ? ["- the failed checks of the red draft"] : []),
+      ...(work.amendment ? [`- the Gaps on the ${work.amendment.kind} \`${work.amendment.artifact}\` of ${work.amendment.answers.map((a) => `\`${a}\``).join(", ")}`] : []),
       `- Skills: ${c.definition.skills.map((s) => `\`${s}\``).join(", ")}`,
       `- Reference material: ${referencePaths.length === 0 ? "none" : referencePaths.map((p) => `\`${p}\``).join(", ")}`,
       `- may write: ${work.writes.map((w) => `\`${w}\``).join(", ")}`,
@@ -493,6 +555,7 @@ function staged(home: string, tree: string, changes: string): { work: Work; viol
     view: "/view",
     ...revisionInput(currentRevision()?.facts),
     ...codeInput(c.code),
+    ...amendmentInput(c.item),
   });
   const violations = [
     ...notRegularFiles(files),
@@ -537,8 +600,8 @@ function check(home: string, tree: string, changes: string): void {
 
 function render(home: string, tree: string, reference: string): void {
   const c = context(home);
-  if (c.item.kind !== "design") fail(`only Design renders images, not ${c.stage.name}`);
-  const epic = c.item.epic;
+  const epic = c.item.kind === "design" ? c.item.epic : c.item.kind === "amendment" && c.item.stage === "design" ? c.item.artifact : null;
+  if (epic === null) fail(`only Design renders images, not ${c.stage.name}`);
   const result = renderDesign(tree, epic, reference);
   if (result.problems.length > 0) {
     summary(["### Render failed: nothing is published", "", ...result.problems.map((p) => `- \`${p.path}\`: ${p.message}`)].join("\n"));
@@ -577,10 +640,10 @@ async function publish(home: string, tree: string, changes: string): Promise<voi
         agent: c.definition.name,
         branch,
         product,
-        ...(revision ? { revision: { number: revision.number, pullRequest: revision.pullRequest, reviews: revision.reviews.map((r) => r.ref) } } : {}),
+        ...(revision ? { revision: { number: revision.number, pullRequest: revision.pullRequest, reviews: [...revision.reviews, ...revision.amendments].map((r) => r.ref) } } : {}),
       })
     : revision
-      ? `${title}\n\nRevision ${revision.number} by the ${c.definition.name} Agent of the Work item ${branch}, answering ${revision.reviews.map((r) => r.ref).join(", ")} of pull request #${revision.pullRequest}.\n\nProduct: ${productRepository}@${productSha}\n`
+      ? `${title}\n\nRevision ${revision.number} by the ${c.definition.name} Agent of the Work item ${branch}, answering ${[...revision.reviews, ...revision.amendments].map((r) => r.ref).join(", ")} of pull request #${revision.pullRequest}.\n\nProduct: ${productRepository}@${productSha}\n`
       : `${title}\n\nProposed by the ${c.definition.name} Agent for the Work item ${branch}.\n\nProduct: ${productRepository}@${productSha}\n`;
   if (c.code) {
     // The Contract copies in line, as the adapter's own commit before the Agent's.
@@ -621,6 +684,7 @@ async function publish(home: string, tree: string, changes: string): Promise<voi
       reference: c.reference,
       trigger: { event: required("TRIGGER"), actor: required("ACTOR") },
       reviews: revision ? revisionRecordInputs(revision.reviews, revision.comments) : [],
+      amendments: revision?.amendments ?? [],
     }),
     transcript: { artifact: required("TRANSCRIPT"), runUrl, retentionDays: TRANSCRIPT_RETENTION_DAYS },
     ...(revision ? { label: "Agent record of this Revision" } : {}),
@@ -628,6 +692,13 @@ async function publish(home: string, tree: string, changes: string): Promise<voi
   const proxyReviewers = proxyReviewersOf(c.environment.roles);
   const ownership = c.product.approval_matrix[c.stage.repository]!;
   const draft = c.item.kind === "code";
+  const unreadableGaps = readGaps(agentBody.text, codeOf(c.item)).unreadable;
+  let reach: AmendmentReach | undefined;
+  if (c.item.kind === "amendment") {
+    const facts = currentAmendment();
+    if (!facts) fail("the Amendment's inputs from `read` are missing");
+    reach = amendmentReachOf(c.item, tree, facts);
+  }
   const bodyOf = (links: LinkTarget, owners: string[]) =>
     pullRequestBody({
       head: { stage: c.stage.name, subject: subjectOf(c.item), agent: c.definition.name, owners, proxyReviewers },
@@ -635,6 +706,8 @@ async function publish(home: string, tree: string, changes: string): Promise<voi
       record: recordSection,
       footer: { branch, commit, productSha },
       links,
+      unreadableGaps,
+      ...(reach ? { amendment: reach } : {}),
     });
   const links: LinkTarget = { server, repository: c.repository, commit, pullRequest: null };
 
@@ -647,6 +720,7 @@ async function publish(home: string, tree: string, changes: string): Promise<voi
       number: revision.number,
       limit: revision.limit,
       reviews: revision.reviews,
+      amendments: revision.amendments,
       reply: readAgentReply(existsSync(join(changes, CHANGES_FILES.reply)) ? readFileSync(join(changes, CHANGES_FILES.reply), "utf8") : ""),
       owners,
       commit,
@@ -672,10 +746,127 @@ async function publish(home: string, tree: string, changes: string): Promise<voi
 
 type User = { login: string; type: string } | null;
 
+type PullRequestAnswer = { number: number; state: string; title: string; body: string | null; html_url: string; merged_at: string | null; head: { ref: string; repo: { full_name: string } | null } };
+
+/**
+ * The merged Amendments the evaluation started this Revision for (AMENDMENTS), read from the
+ * Delivery repository with the read-only token: only those whose body answers this pull request.
+ */
+async function mergedAmendments(repository: string, number: number): Promise<MergedAmendment[]> {
+  const numbers = (process.env["AMENDMENTS"] ?? "").split(/\s+/).filter((n) => n !== "").map(Number);
+  if (numbers.length === 0) return [];
+  const token = required("GH_READ_TOKEN");
+  const delivery = required("DELIVERY");
+  const found: MergedAmendment[] = [];
+  for (const n of numbers) {
+    const pr = (await call(token, "GET", `/repos/${delivery}/pulls/${n}`)) as PullRequestAnswer;
+    const item = workItemOfBranch(pr.head.ref);
+    const answers = readAnswers(pr.body ?? "");
+    if (pr.merged_at === null || item?.kind !== "amendment" || !answers.some((a) => a.repository === repository && a.number === number)) {
+      summary(`- \`${delivery}#${n}\` is not a merged Amendment that answers \`${repository}#${number}\`: left out`);
+      continue;
+    }
+    const files = await paged<{ filename: string; patch?: string }>(token, `/repos/${delivery}/pulls/${n}/files`);
+    found.push({
+      repository: delivery,
+      number: n,
+      url: pr.html_url,
+      title: pr.title,
+      mergedAt: pr.merged_at,
+      artifact: artifactLabel(item),
+      files: files.map((f) => ({ path: f.filename, patch: f.patch ?? null })),
+    });
+  }
+  return found;
+}
+
+/**
+ * An Amendment's inputs, with the read-only token for the organization: the Gaps on its Artifact
+ * that the pull requests it answers report (gaps.md), and the Run's open pull requests, for its
+ * reach (amendment.json). A proposal takes only the pull requests that still report a Gap on it;
+ * a Revision keeps every one its body answers.
+ */
+async function readAmendmentInputs(c: ReturnType<typeof context>, answers: readonly PullRequestRef[], out: string, options: { proposal: boolean; own?: number }): Promise<void> {
+  const item = c.item as AmendmentItem;
+  const code = codeOf(item);
+  const gap = { stage: item.stage, artifact: item.artifact };
+  const label = artifactLabel(item);
+  const token = required("GH_READ_TOKEN");
+  const kept: AmendmentFacts["answers"] = [];
+  const sections: string[] = [`# The Gaps on the ${label}`, "", "Each pull request below reported them; each Gap is quoted as its Agent wrote it, with the link to the line it marked."];
+  for (const ref of answers) {
+    const pr = (await call(token, "GET", `/repos/${ref.repository}/pulls/${ref.number}`)) as PullRequestAnswer;
+    const found = gapSections(pr.body ?? "", gap, code);
+    if (found.length === 0 && options.proposal) {
+      summary(`- \`${refName(ref)}\` no longer reports a Gap on the ${label}: left out`);
+      continue;
+    }
+    kept.push({ ...ref, title: pr.title, url: pr.html_url });
+    sections.push("", `## ${refName(ref)} · ${pr.title}${pr.state === "open" ? "" : ` (${pr.state})`}`, "", pr.html_url, "", ...(found.length === 0 ? ["(Its body no longer reports a Gap on it.)"] : found.flatMap((f) => [f, ""])));
+  }
+  if (kept.length === 0) fail(`none of ${answers.map(refName).join(", ")} still reports a Gap on the ${label}, so there is nothing to amend: delete the claim`);
+
+  // The Run's repositories: the Delivery repository and the Targets of its manifest that exist.
+  const delivery = required("DELIVERY");
+  const owner = delivery.split("/")[0]!;
+  const manifest = readYaml(required("DELIVERY_CHECKOUT"), MANIFEST);
+  const targets = "value" in manifest ? ((manifest.value as { targets?: Array<{ repository?: unknown }> } | null)?.targets ?? []) : [];
+  const repositories = [delivery, ...targets.flatMap((t) => (typeof t.repository === "string" ? [`${owner}/${t.repository}`] : []))];
+  const open: OpenPullRequest[] = [];
+  for (const repository of repositories) {
+    const answer = await github(token, "GET", `/repos/${repository}/pulls?state=open&per_page=100`);
+    if (answer.status === 404) continue;
+    if (answer.status !== 200) fail(`listing the open pull requests of ${repository} answered ${answer.status}`);
+    for (const p of answer.body as PullRequestAnswer[]) {
+      if (!p.head.ref.startsWith("aidlc/") || p.head.repo?.full_name !== repository || (repository === delivery && p.number === options.own)) continue;
+      open.push({ repository, number: p.number, title: p.title, body: p.body ?? "", headRef: p.head.ref, url: p.html_url });
+    }
+  }
+  mkdirSync(out, { recursive: true });
+  const facts: AmendmentFacts = { answers: kept, open };
+  writeFileSync(join(out, AMENDMENT_FILES.facts), `${JSON.stringify(facts, null, 2)}\n`);
+  writeFileSync(join(out, AMENDMENT_FILES.gaps), `${sections.join("\n").trimEnd()}\n`);
+  summary(`- the Gaps on the ${label} of ${kept.map((k) => `\`${refName(k)}\``).join(", ")}; ${open.length} open pull requests in ${repositories.length} repositories of the Run, for its reach`);
+}
+
+/** An Amendment's reach (core: core/citing.ts): what it answers, and what cites its Artifact in the tree and among the open pull requests. */
+function amendmentReachOf(item: AmendmentItem, tree: string, facts: AmendmentFacts): AmendmentReach {
+  const code = codeOf(item);
+  const gap = { stage: item.stage, artifact: item.artifact };
+  const designs = existsSync(join(tree, DESIGNS)) ? readdirSync(join(tree, DESIGNS)).sort().flatMap((epic) => readArtifact(tree, `${DESIGNS}/${epic}/design.md`) ?? []) : [];
+  const manifest = readYaml(tree, MANIFEST);
+  const artifacts: CitableArtifact[] = [
+    ...[readArtifact(tree, "docs/plan.md")].flatMap((a) => a ?? []),
+    ...readArtifacts(tree, "docs/epics"),
+    ...readArtifacts(tree, DECISIONS),
+    ...(existsSync(join(tree, MANIFEST)) && "value" in manifest ? [{ path: MANIFEST, frontMatter: manifest.value }] : []),
+    ...readArtifacts(tree, STORIES),
+    ...designs,
+  ];
+  const approved = citingArtifacts(gap, artifacts, code).map((a) => {
+    const id = (a.frontMatter as { id?: unknown } | null)?.id;
+    return { path: a.path, id: typeof id === "string" ? id : a.path.split("/").at(-1)! };
+  });
+  const owner = required("DELIVERY").split("/")[0]!;
+  const targets = "value" in manifest ? ((manifest.value as { targets?: Array<{ kind?: unknown; repository?: unknown }> } | null)?.targets ?? []) : [];
+  const apps = targets.flatMap((t) => (t.kind === "app" && typeof t.repository === "string" ? [`${owner}/${t.repository}`] : []));
+  const stories = approved.filter((a) => a.path.startsWith(`${STORIES}/`)).map((a) => a.id);
+  const open = citingPullRequests(gap, facts.open, { stories, apps, exclude: facts.answers }).map((p) => ({ repository: p.repository, number: p.number, title: p.title, url: p.url }));
+  return { artifact: artifactLabel(item), answers: facts.answers, approved, open };
+}
+
 /** Reads a Revision's pull request and decides: no Agent, the limit comment, or the Agent's inputs. */
 async function read(home: string, out: string): Promise<void> {
   const number = Number(process.env["PULL_REQUEST"] ?? "0");
   if (!Number.isInteger(number) || number <= 0) {
+    if (required("STAGE") === "amend") {
+      const c = context(home);
+      const answers = (process.env["ANSWERS"] ?? "").split(/\s+/).filter((a) => a !== "").map(parseRef);
+      if (answers.length === 0) fail("an Amendment starts with the pull requests whose Gaps it takes, and ANSWERS names none");
+      await readAmendmentInputs(c, answers, out, { proposal: true });
+      output({ run_agent: "true", ref: "main", revision: "0", inputs: "true" });
+      return;
+    }
     output({ run_agent: "true", ref: "main", revision: "0" });
     return;
   }
@@ -722,6 +913,7 @@ async function read(home: string, out: string): Promise<void> {
   }
 
   const limit = c.product.revision_limit;
+  const amendments = await mergedAmendments(repo, number);
   const plan = revisionPlan(snapshot, {
     item: c.item,
     repository: repo,
@@ -733,6 +925,7 @@ async function read(home: string, out: string): Promise<void> {
     limit,
     run: runOf(),
     productSha: required("PRODUCT_SHA"),
+    amendments,
   });
   const heading = `### Revision of [${repo}#${number}](${pr.html_url}) on \`${pr.head.ref}\``;
   if (plan.kind === "refused") {
@@ -753,7 +946,17 @@ async function read(home: string, out: string): Promise<void> {
   }
 
   mkdirSync(out, { recursive: true });
-  const facts: RevisionFacts = { number: plan.number, limit, pullRequest: number, readAt, headSha: pr.head.sha, paths, reviews: plan.reviews, comments: plan.comments.map((k) => ({ login: k.login })) };
+  const facts: RevisionFacts = {
+    number: plan.number,
+    limit,
+    pullRequest: number,
+    readAt,
+    headSha: pr.head.sha,
+    paths,
+    reviews: plan.reviews,
+    amendments: plan.amendments.map((a) => ({ ref: a.ref, repository: a.repository, number: a.number, url: a.url, artifact: a.artifact })),
+    comments: plan.comments.map((k) => ({ login: k.login })),
+  };
   writeFileSync(join(out, REVISION_FILES.facts), `${JSON.stringify(facts, null, 2)}\n`);
   writeFileSync(join(out, REVISION_FILES.review), reviewInput(plan, { limit, pullRequest: number, branch: pr.head.ref }));
   // A red draft: the failed checks of its last commit, from the agent App's comment.
@@ -762,13 +965,16 @@ async function read(home: string, out: string): Promise<void> {
   if (checks !== null) writeFileSync(join(out, REVISION_FILES.checks), checks);
   const server = process.env["GITHUB_SERVER_URL"] ?? "https://github.com";
   writeFileSync(join(out, REVISION_FILES.body), agentPartOfBody(pr.body ?? "", pr.title, { server, repository: repo, paths: files.map((f) => f.filename) }));
-  output({ run_agent: "true", ref: pr.head.sha, revision: String(plan.number) });
+  // A Revision of an Amendment keeps the pull requests it answers, and reads its reach again.
+  if (c.item.kind === "amendment") await readAmendmentInputs(c, readAnswers(pr.body ?? ""), out, { proposal: false, own: number });
+  output({ run_agent: "true", ref: pr.head.sha, revision: String(plan.number), inputs: "true" });
   summary(
     [
       heading,
       "",
       `Revision ${plan.number} of ${limit}, at \`${pr.head.sha.slice(0, 7)}\`, read at ${readAt}:`,
       ...plan.reviews.map((r) => `- ${r.ref}: \`${r.login}\` (${r.state}) with ${r.lineComments.length} line comments`),
+      ...plan.amendments.map((a) => `- ${a.ref}: the Amendment \`${a.repository}#${a.number}\` of the ${a.artifact}, merged at ${a.mergedAt}, with ${a.files.length} changed files`),
       `- ${plan.comments.length} comments outside a review; ${plan.leftOut} left out`,
       ...(checks !== null ? ["- the failed checks of the red draft, from the agent App's comment"] : []),
     ].join("\n"),

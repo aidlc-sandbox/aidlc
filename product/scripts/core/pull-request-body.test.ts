@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import type { AgentRecord } from "./agent-record.ts";
 import {
+  amendmentReach,
+  unreadableGapsCallout,
   agentRecordSection,
   footer,
   headLine,
@@ -228,4 +230,42 @@ test("only a Role whose holders decide in Jira, and that has a Proxy reviewer, g
     }),
     { "functional-expert": "aidlc-proxy-reviewer" },
   );
+});
+
+test("a Gap a merged Amendment answered is no longer counted", () => {
+  const body = readAgentBody(
+    [
+      "# T",
+      "",
+      "## Open questions",
+      "",
+      "### Gap upstream · Contract depreciation-service: no 503",
+      "**Answered** by [aidlc-sandbox/depreciation#9](https://github.com/aidlc-sandbox/depreciation/pull/9): the Contract declares 503.",
+      "",
+      "### Gap upstream · Decision DEP-AD-011: no roles",
+      "**Assumed:** a stand-in session.",
+    ].join("\n"),
+  );
+  assert.equal(body.gaps, 1);
+});
+
+test("an Amendment's body names the pull requests it answers, what cites the Artifact, and carries the answers marker", () => {
+  const reach = amendmentReach({
+    artifact: "Contract `depreciation-service`",
+    answers: [{ repository: "aidlc-sandbox/depreciation-service", number: 2, title: "DEP-E01-S01 Fiscal periods", url: "https://github.com/aidlc-sandbox/depreciation-service/pull/2" }],
+    approved: [{ path: "docs/stories/DEP-E01-S01-fiscal-periods.md", id: "DEP-E01-S01" }],
+    open: [],
+  });
+  assert.match(reach, /^## What this Amendment answers and reaches\n\n\*\*It answers the Gaps on the Contract `depreciation-service`\*\* reported by:\n\n- \[aidlc-sandbox\/depreciation-service#2\]\(https:\/\/github.com\/aidlc-sandbox\/depreciation-service\/pull\/2\) DEP-E01-S01 Fiscal periods/);
+  assert.match(reach, /Closing it refuses the correction/);
+  assert.match(reach, /- \[`DEP-E01-S01`\]\(blob:docs\/stories\/DEP-E01-S01-fiscal-periods.md\)/);
+  assert.match(reach, /\*\*Open pull requests that cite it\*\*, which wait for their reviewers:\n\nNone\./);
+  assert.match(reach, /<!-- aidlc:answers aidlc-sandbox\/depreciation-service#2 -->$/);
+});
+
+test("Gap headings that name no amendable Artifact get their own callout", () => {
+  assert.equal(unreadableGapsCallout([]), null);
+  const callout = unreadableGapsCallout([{ heading: "### Gap upstream · devkit/index.yaml: no scaffolder", problem: "it does not read the form" }]);
+  assert.match(callout!, /^> \[!IMPORTANT\]\n> \*\*A Gap starts no Amendment:\*\* its heading names no approved Artifact/);
+  assert.match(callout!, /> - Gap upstream · devkit\/index.yaml: no scaffolder: it does not read the form$/);
 });

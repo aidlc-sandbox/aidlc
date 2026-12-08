@@ -21,6 +21,7 @@
 
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { readEnvironments, readProduct } from "./configuration.ts";
+import { readAnswers, readGaps } from "./core/gaps.ts";
 import { claimOutcome, claimRepositories, claimsOf, evaluationSummary, isWorkItemPullRequest, matrixOf, type Claim, type ClaimOutcome } from "./core/advance.ts";
 import { nextWork, type NextWork, type NextWorkSnapshot, type PullRequest, type RepositorySnapshot } from "./core/next-work.ts";
 import { admittedActors } from "./core/revision.ts";
@@ -50,18 +51,23 @@ function plan(): void {
 type User = { login: string } | null;
 
 /**
- * The `aidlc/` branches and their pull requests. Only an open pull request's reviews, comments and
- * last commit matter to "next work". Gaps and the pull requests an Amendment answers are parsed
- * from the bodies by ticket 65; until then none is read.
+ * The `aidlc/` branches and their pull requests. Only an open pull request's reviews, comments,
+ * last commit and Gaps matter to "next work"; the pull requests an Amendment answers are read from
+ * every Amendment's body, closed ones included (core: core/gaps.ts).
  */
-async function readWork(token: string, repository: string): Promise<RepositorySnapshot> {
+async function readWork(token: string, repository: string, code: string): Promise<RepositorySnapshot> {
   const refs = (await call(token, "GET", `/repos/${repository}/git/matching-refs/heads/aidlc/`)) as Array<{ ref: string }>;
   const pulls = (
-    await paged<{ number: number; state: "open" | "closed"; merged_at: string | null; head: { ref: string; sha: string; repo: { full_name: string } | null } }>(token, `/repos/${repository}/pulls?state=all`)
+    await paged<{ number: number; state: "open" | "closed"; merged_at: string | null; body: string | null; head: { ref: string; sha: string; repo: { full_name: string } | null } }>(
+      token,
+      `/repos/${repository}/pulls?state=all`,
+    )
   ).filter((p) => isWorkItemPullRequest({ headRef: p.head.ref, headRepository: p.head.repo?.full_name ?? null }, repository));
   const pullRequests = await Promise.all(
     pulls.map(async (p): Promise<PullRequest> => {
-      const closed = { number: p.number, headRef: p.head.ref, state: p.state, mergedAt: p.merged_at, lastCommitAt: "", reviews: [], comments: [], gaps: [], answers: [] };
+      const body = p.body ?? "";
+      const answers = p.head.ref.startsWith("aidlc/amend/") ? readAnswers(body) : [];
+      const closed = { number: p.number, headRef: p.head.ref, state: p.state, mergedAt: p.merged_at, lastCommitAt: "", reviews: [], comments: [], gaps: [], answers };
       if (p.state !== "open") return closed;
       const [reviews, comments, head] = await Promise.all([
         paged<{ user: User; state: string; submitted_at: string | null }>(token, `/repos/${repository}/pulls/${p.number}/reviews`),
@@ -71,6 +77,7 @@ async function readWork(token: string, repository: string): Promise<RepositorySn
       return {
         ...closed,
         lastCommitAt: head.commit.committer.date,
+        gaps: readGaps(body, code).gaps,
         reviews: reviews.filter((r) => r.submitted_at !== null).map((r) => ({ login: r.user?.login ?? "", state: r.state, submittedAt: r.submitted_at! })),
         comments: comments.map((c) => ({ login: c.user?.login ?? "", body: c.body ?? "", createdAt: c.created_at })),
       };
@@ -97,13 +104,13 @@ async function evaluate(file: string): Promise<void> {
     const read = await readMain(token, target.repository);
     if (!read) continue;
     mainShas[target.repository] = read.sha;
-    targets[target.id] = { ...(await readWork(token, target.repository)), main: targetMain(read.files.tree, target) };
+    targets[target.id] = { ...(await readWork(token, target.repository, code)), main: targetMain(read.files.tree, target) };
   }
   const snapshot: NextWorkSnapshot = {
     code,
     revisionLimit: product.revision_limit,
     appLogin: `${required("APP_SLUG")}[bot]`,
-    delivery: { name: delivery, ...(await readWork(token, delivery)), main },
+    delivery: { name: delivery, ...(await readWork(token, delivery, code)), main },
     targets,
   };
 

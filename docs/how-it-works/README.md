@@ -23,13 +23,15 @@ value.
    Code adapter runs one and opens its pull request.
 8. [What happens at a Gate](gate.md): the Gate loop, the pull request body and Revisions,
    from the reviewer's side.
-9. [Guardrails and audit](guardrails-and-audit.md): what an Agent can reach, the path check
-   and the Agent record.
-10. [Testing](testing.md): how the Product itself is tested.
-11. [Reference](reference.md): every configured value (the Approval matrix, the baseline, the
+9. [Gaps and Amendments](amendments.md): a Gap reported downstream, the Amendment it starts
+   upstream, and the Revision after it.
+10. [Guardrails and audit](guardrails-and-audit.md): what an Agent can reach, the path check
+    and the Agent record.
+11. [Testing](testing.md): how the Product itself is tested.
+12. [Reference](reference.md): every configured value (the Approval matrix, the baseline, the
     Agent definitions and both environments), generated from the Product configuration.
 
-More pages are added as each mechanism is built: Amendments, Jira and measuring.
+More pages are added as each mechanism is built: Jira and measuring.
 
 ## Portability
 

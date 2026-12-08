@@ -19,19 +19,23 @@
 //   and left out, since a public repository lets anyone comment.
 // - Only a pull request whose branch is in the repository itself is a Work item: a fork can
 //   name its branch like one.
+// - A merged Amendment the pull request asked for starts a Revision too, with no review (ADR-0016).
+//   The evaluation names the Amendments; the Revision answers those merged after the pull
+//   request's last commit, since two evaluations can find the same one, and each gets an id for
+//   the Agent (`A1`, `A2`, ...) with the change it made.
 
 import { branchOf, workItemOf, type WorkItem } from "./agent-work.ts";
+import { agentInputsOf } from "./work-items.ts";
 import { OPERATOR } from "./ownership.ts";
-import { listOf, REVIEW_INSTRUCTIONS_START, roleName, unresolveLinks } from "./pull-request-body.ts";
+import { AMENDMENT_REACH_START, listOf, REVIEW_INSTRUCTIONS_START, roleName, unresolveLinks } from "./pull-request-body.ts";
 import type { StubEvent } from "./stub-dispatches.ts";
 import { workItemStopped } from "./work-item-stopped.ts";
 
 /** The Work item a Work item branch names, or null for any other branch. */
 export function workItemOfBranch(ref: string): WorkItem | null {
-  const match = ref.match(/^aidlc\/([a-z-]+)\/([^/]+)$/);
-  if (!match) return null;
   try {
-    const item = workItemOf(match[1]!, match[2]!);
+    const { stage, subject } = agentInputsOf(ref);
+    const item = workItemOf(stage, subject);
     return branchOf(item) === ref ? item : null;
   } catch {
     return null;
@@ -91,7 +95,25 @@ export type RevisionContext = {
   /** The run reading the pull request and the product SHA it runs, for the limit's comment. */
   run: { url: string; attempt: number };
   productSha: string;
+  /** The merged Amendments the evaluation started this Revision for; none for a review. */
+  amendments?: readonly MergedAmendment[];
 };
+
+/** A merged Amendment in the Delivery repository, as the adapter read it. */
+export type MergedAmendment = {
+  repository: string;
+  number: number;
+  url: string;
+  title: string;
+  mergedAt: string;
+  /** The amended Artifact, as people name it: "Contract `depreciation-service`". */
+  artifact: string;
+  /** Its files and their patches; a patch is null when GitHub gives none, as for a large file. */
+  files: ReadonlyArray<{ path: string; patch: string | null }>;
+};
+
+/** A merged Amendment the Revision answers, with its id for the Agent (`A1`, `A2`, ...). */
+export type AnsweredAmendment = MergedAmendment & { ref: string };
 
 /** A review the Revision answers, with its id for the Agent (`R1`, `R2`, ...). */
 export type AnsweredReview = {
@@ -115,6 +137,7 @@ export type RevisionPlan =
       kind: "revise";
       number: number;
       reviews: AnsweredReview[];
+      amendments: AnsweredAmendment[];
       comments: Array<{ login: string; roles: string[]; body: string; createdAt: string; url: string }>;
       leftOut: number;
       lastCommit: string | null;
@@ -191,18 +214,23 @@ export function revisionPlan(snapshot: RevisionSnapshot, context: RevisionContex
     else comments.push({ login: c.login, roles, body: `On \`${c.path}\`${c.line === null ? "" : ` line ${c.line}`}: ${c.body.trim()}`, createdAt: c.createdAt, url: pr.url });
   }
 
+  // The Amendments merged after the pull request's last commit, whoever made it.
+  const lastCommitAt = snapshot.commits.map((c) => c.committedAt).sort().at(-1) ?? null;
+  const amendments: AnsweredAmendment[] = (context.amendments ?? [])
+    .filter((a) => lastCommitAt === null || Date.parse(a.mergedAt) > Date.parse(lastCommitAt))
+    .map((a, i) => ({ ...a, ref: `A${i + 1}` }));
+
   const requests = reviews.filter((r) => r.state === "CHANGES_REQUESTED");
-  if (requests.length === 0) {
-    return {
-      kind: "nothing-to-answer",
-      reason:
-        cutoff === null
-          ? "no review by an owner requests changes"
-          : `no review by an owner requests changes after the Agent's last commit \`${last!.sha.slice(0, 7)}\``,
-    };
+  if (requests.length === 0 && amendments.length === 0) {
+    const reviewed = cutoff === null ? "no review by an owner requests changes" : `no review by an owner requests changes after the Agent's last commit \`${last!.sha.slice(0, 7)}\``;
+    const amended = (context.amendments ?? []).length > 0 ? `, and the pull request's last commit is newer than the merge of ${listOf(context.amendments!.map((a) => `#${a.number}`))}` : "";
+    return { kind: "nothing-to-answer", reason: `${reviewed}${amended}` };
   }
 
   const count = revisionsMade(snapshot, context.appLogin);
+  if (count >= context.limit && requests.length === 0) {
+    return { kind: "nothing-to-answer", reason: `the Work item has had ${count} of ${context.limit} Revisions (\`revision_limit\`), so a merged Amendment starts none` };
+  }
   if (count >= context.limit) {
     const answered = new Set(snapshot.comments.filter((c) => c.login === context.appLogin).flatMap((c) => [...c.body.matchAll(LIMIT_MARKER)].map((m) => Number(m[1]))));
     return {
@@ -214,7 +242,7 @@ export function revisionPlan(snapshot: RevisionSnapshot, context: RevisionContex
     };
   }
 
-  return { kind: "revise", number: count + 1, reviews, comments, leftOut, lastCommit: last?.sha ?? null };
+  return { kind: "revise", number: count + 1, reviews, amendments, comments, leftOut, lastCommit: last?.sha ?? null };
 }
 
 /** "@login as Product Manager and Functional Expert". */
@@ -251,9 +279,9 @@ export function limitAnswer(input: {
 /** `review.md`: what the Agent answers, by review, with the reviewers' own words quoted. */
 export function reviewInput(plan: Extract<RevisionPlan, { kind: "revise" }>, context: { limit: number; pullRequest: number; branch: string }): string {
   const lines = [
-    `# Revision ${plan.number} of ${context.limit}: what the owners wrote`,
+    `# Revision ${plan.number} of ${context.limit}: ${plan.reviews.length > 0 ? "what the owners wrote" : "what changed upstream"}`,
     "",
-    `Pull request #${context.pullRequest} on \`${context.branch}\`${plan.lastCommit ? `, after your last commit \`${plan.lastCommit.slice(0, 7)}\`` : ""}. Answer every review below in the reply file, under its id. Each review is quoted as its author wrote it.`,
+    `Pull request #${context.pullRequest} on \`${context.branch}\`${plan.lastCommit ? `, after your last commit \`${plan.lastCommit.slice(0, 7)}\`` : ""}. Answer every ${plan.reviews.length > 0 && plan.amendments.length > 0 ? "review and Amendment" : plan.reviews.length > 0 ? "review" : "Amendment"} below in the reply file, under its id.${plan.reviews.length > 0 ? " Each review is quoted as its author wrote it." : ""}`,
   ];
   for (const review of plan.reviews) {
     lines.push("", `## ${review.ref} · ${reviewerName(review.login, review.roles)} · ${STATE_NAMES[review.state]} · ${time(review.submittedAt)}`, "");
@@ -262,6 +290,24 @@ export function reviewInput(plan: Extract<RevisionPlan, { kind: "revise" }>, con
       lines.push("", "Line comments:", "");
       for (const c of review.lineComments) {
         lines.push(`- \`${c.path}\`${c.line === null ? " (a line no longer in the file)" : ` line ${c.line}`}${c.reply ? ", replying in a thread" : ""}:`, "", indent(quote(c.body)), "");
+      }
+    }
+  }
+  let room = AMENDMENT_PATCH_LIMIT;
+  for (const amendment of plan.amendments) {
+    lines.push(
+      "",
+      `## ${amendment.ref} · Amendment ${amendment.repository}#${amendment.number} of the ${amendment.artifact} · merged ${time(amendment.mergedAt)}`,
+      "",
+      `"${amendment.title}" (${amendment.url}). Your pull request reported a Gap on the ${amendment.artifact}, and this Amendment answers it: bring your work in line with the ${amendment.artifact} as it now is on \`main\`, and mark the Gap answered, as the Product instructions say. What it changed:`,
+    );
+    for (const file of amendment.files) {
+      lines.push("", `### \`${file.path}\``, "");
+      if (file.patch === null) lines.push("(no patch: GitHub gives none for this file; read it on `main` of the Delivery repository)");
+      else if (file.patch.length > room) lines.push("(patch left out: the patches above already fill this input; read the file on `main` of the Delivery repository)");
+      else {
+        room -= file.patch.length;
+        lines.push("```diff", file.patch, "```");
       }
     }
   }
@@ -293,7 +339,7 @@ export function readAgentReply(text: string): { byReview: Record<string, string>
   };
   const byReview: Record<string, string> = {};
   for (const key of Object.keys(sections)) {
-    const ref = key.match(/^(R\d+)\b/)?.[1];
+    const ref = key.match(/^([RA]\d+)\b/)?.[1];
     const value = body(key);
     if (ref && value !== null) byReview[ref] = value;
   }
@@ -305,6 +351,8 @@ export function revisionReply(input: {
   number: number;
   limit: number;
   reviews: readonly AnsweredReview[];
+  /** The merged Amendments it answers; none for a Revision started by a review only. */
+  amendments?: ReadonlyArray<Pick<AnsweredAmendment, "ref" | "repository" | "number" | "url" | "artifact">>;
   reply: ReturnType<typeof readAgentReply>;
   /** The owning Roles, who decide again. */
   owners: readonly string[];
@@ -316,12 +364,21 @@ export function revisionReply(input: {
   links: (text: string) => string;
 }): string {
   const requests = input.reviews.filter((r) => r.state === "CHANGES_REQUESTED");
+  const amendments = input.amendments ?? [];
   // A reviewer who requested changes twice is named once.
   const whose = [...new Set(requests.map((r) => reviewerName(r.login, r.roles)))];
-  const lines = [`### Revision ${input.number} of ${input.limit} · for the review${requests.length === 1 ? "" : "s"} of ${listOf(whose)}`];
+  const reasons = [
+    ...(requests.length > 0 ? [`for the review${requests.length === 1 ? "" : "s"} of ${listOf(whose)}`] : []),
+    ...(amendments.length > 0 ? [`after the Amendment${amendments.length === 1 ? "" : "s"} ${listOf(amendments.map((a) => `[${a.repository}#${a.number}](${a.url})`))}`] : []),
+  ];
+  const lines = [`### Revision ${input.number} of ${input.limit} · ${reasons.join(" and ")}`];
   for (const review of input.reviews) {
     lines.push("", `#### ${reviewerName(review.login, review.roles)} · [${STATE_NAMES[review.state]}](${review.url})`, "");
     lines.push(input.reply.byReview[review.ref] ? input.links(input.reply.byReview[review.ref]!) : "_The Agent wrote no table for this review: read the commit._");
+  }
+  for (const amendment of amendments) {
+    lines.push("", `#### Amendment [${amendment.repository}#${amendment.number}](${amendment.url}) of the ${amendment.artifact} · merged`, "");
+    lines.push(input.reply.byReview[amendment.ref] ? input.links(input.reply.byReview[amendment.ref]!) : "_The Agent wrote no table for this Amendment: read the commit._");
   }
   lines.push(
     "",
@@ -348,7 +405,8 @@ export function revisionReply(input: {
 export function agentPartOfBody(body: string, title: string, links: { server: string; repository: string; paths: readonly string[] }): string {
   const text = body.replace(/\r\n/g, "\n");
   const start = text.search(/^## /m);
-  const end = text.indexOf(REVIEW_INSTRUCTIONS_START);
+  // The Agent's part ends where the adapter's starts again: an Amendment's reach, or how a review reaches the Agent.
+  const end = [text.indexOf(AMENDMENT_REACH_START), text.indexOf(REVIEW_INSTRUCTIONS_START)].filter((i) => i >= 0).sort((a, b) => a - b)[0] ?? -1;
   const middle = start < 0 ? "" : text.slice(start, end < 0 ? undefined : end).trim();
   return `# ${title}\n\n${unresolveLinks(middle, links, links.paths)}\n`;
 }
@@ -366,6 +424,9 @@ export function revisionRecordInputs(reviews: ReadonlyArray<Pick<AnsweredReview,
     ...[...new Set(comments.map((c) => c.login))].map((login) => ({ input: `${plural(comments.filter((c) => c.login === login).length, "comment")} outside a review`, login })),
   ];
 }
+
+/** How much of the merged Amendments' patches a Revision's input carries, in characters. */
+const AMENDMENT_PATCH_LIMIT = 60_000;
 
 const STATE_NAMES: Record<ReviewState, string> = {
   CHANGES_REQUESTED: "Request changes",

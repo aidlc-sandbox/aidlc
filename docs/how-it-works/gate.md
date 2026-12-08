@@ -45,12 +45,16 @@ the adapter writes the rest ([`pull-request-body.ts`](../../product/scripts/core
    changed. A Role with a holder who decides in Jira says so, and names the
    [Proxy reviewer](../../GLOSSARY.md#language) whose review records that decision.
 2. **A warning**, only when the Agent reported a [Gap](../../GLOSSARY.md#workflow) or an
-   [Open question](../../GLOSSARY.md#workflow): how many, and what to do about them.
+   [Open question](../../GLOSSARY.md#workflow): how many, and what to do about them. A second
+   callout names each Gap whose heading names no Artifact the workflow can amend, since it
+   starts no [Amendment](amendments.md).
 3. **Open questions**: Gaps first, then each question with what the Agent assumed, the
    alternative, and a link to the marked line in the Files tab.
 4. **What each owner checks**: one row per Role, leaving out what the required checks prove.
 5. **What is proposed**: one row per Artifact, with what it says, what it covers and its Open
-   questions, each linked at the proposal's commit.
+   questions, each linked at the proposal's commit. An Amendment adds the Gaps it answers, then
+   its reach: the pull requests that asked, and the approved Artifacts and open pull requests
+   that cite the amended one ([Gaps and Amendments](amendments.md#the-amendments-run)).
 6. Collapsed: **how your review reaches the Agent**, then the **Agent record**
    ([Guardrails and audit](guardrails-and-audit.md#the-agent-record)).
 7. **The footer**: the Work item's branch, the proposal's commit and the product commit that
@@ -143,7 +147,8 @@ sequenceDiagram
 5. **The reply.** One comment of the agent App:
    - "Revision n of `revision_limit`", for whose review and as which Role;
    - one **You asked / Done / Where** table per review, written by the Agent; a review without
-     its table says so;
+     its table says so. A Revision after a merged [Amendment](amendments.md) that the pull
+     request asked for has one table per Amendment too, and may have no review at all;
    - **Not changed** and **Open questions left**;
    - a note that the commit dismissed earlier approvals, which owners decide again, and that a
      request for changes stays until its reviewer approves;
@@ -151,7 +156,8 @@ sequenceDiagram
      the commit and the product SHA it ran on.
 6. **The body is rewritten to the current state.** An answered question keeps its heading and
    its link and reads "**Decided** by @reviewer (Role): …"; once every question is decided the
-   warning becomes a `NOTE`. The head line's owners are those of every file of the pull
+   warning becomes a `NOTE`. A Gap a merged Amendment answered reads "**Answered** by …" and is
+   no longer counted. The head line's owners are those of every file of the pull
    request, and the Agent record and footer are the Revision's. History stays in the replies.
 7. **Approvals lapse.** The ruleset dismisses stale approvals on every push, so nobody's
    approval covers a commit they have not seen. A "Request changes" review is not dismissed:

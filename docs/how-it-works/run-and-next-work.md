@@ -7,7 +7,8 @@ GitHub already holds in every repository of the Run and starts every
 [Work item](../../GLOSSARY.md#workflow) that can start and has not started. A lost event
 therefore never leaves the Run stuck: the next event, or a dispatch by hand, finds the same
 work. Gaps add Amendments to this
-([ADR-0016](../adr/0016-a-gap-found-downstream-is-corrected-upstream-by-an-amendment.md)).
+([ADR-0016](../adr/0016-a-gap-found-downstream-is-corrected-upstream-by-an-amendment.md);
+[Gaps and Amendments](amendments.md)).
 
 ## What wakes an evaluation
 
@@ -55,7 +56,9 @@ flowchart TB
   in the Plan's order and stories by number, and a frontend queue stops at the first story
   whose epic has no approved Design. The backend and frontend of one story start together when
   both can. A changed Contract goes before the next story.
-- **Nothing that depends on an Artifact under an open Amendment** starts.
+- **An Amendment** starts for an approved Artifact that an open pull request reports a Gap on,
+  one open per Artifact; **nothing that depends on an Artifact under an open Amendment** starts
+  ([Gaps and Amendments](amendments.md#what-starts-an-amendment)).
 - **Removing an epic from the Run scope** closes nothing: it only keeps new work from starting.
 
 The Run is over when nothing can start and nothing is open. Nothing is started by that
@@ -137,7 +140,9 @@ event wakes an evaluation, and calls the reusable workflow `evaluate`
 3. **`agent`** runs the Claude Code adapter once per Work item
    ([Agents and Runtimes](agents-and-runtimes.md)). The Agent's commit goes onto the claimed
    branch. A Stage whose Agent the adapter does not have yet fails in the adapter's `guard`,
-   and its claim stays.
+   and its claim stays. An Amendment also receives the pull requests whose Gaps it takes, and a
+   Revision after merged Amendments their numbers; that Revision waits in the queue of its pull
+   request, as one started by a review does.
 
 The adapter mints its own token only after its Agent has finished, as for Planning.
 
@@ -207,8 +212,6 @@ The ways on are native gestures:
 
 ## Not built yet
 
-- Gaps and the pull requests an Amendment answers are not read from the bodies yet, so no
-  Amendment starts.
 - The Run-over evaluation does not dispatch `report` yet.
 
 ## Portability

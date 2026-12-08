@@ -67,6 +67,30 @@ you need and may not use. A minor ambiguity is an Open question, not a Gap. Repo
 pull request body and leave the upstream Artifact as it is: its owners correct it. Work on with
 the assumption the Gap states, marked in your Artifact as for an Open question.
 
+A Gap starts an **Amendment** of the Artifact it names, by the Agent of the Stage that owns it,
+with no gesture by anyone. The workflow reads which Artifact from the Gap's heading, so the
+heading names exactly one approved Artifact, by its kind and identifier:
+
+| Kind | Identifier | The Artifact |
+| --- | --- | --- |
+| `Plan` | `<code>-PLAN` | `docs/plan.md` |
+| `Epic` | `<code>-E01` | the epic in `docs/epics/` |
+| `Decision` | `<code>-AD-001` | the architecture decision in `docs/adr/` |
+| `Contract` | the Target's identifier, such as `asset-api` | `docs/contracts/<target>/`, in the Delivery repository |
+| `Story` | `<code>-E01-S03` | the story in `docs/stories/` |
+| `Design` | the epic's identifier, `<code>-E01` | `docs/designs/<epic>/` |
+
+- A gap in the specification names the epic or story closest to it: the specification stays
+  frozen for the Run, and the Amendment answers it there as a Clarification. Cite the rule in
+  the rest of the heading.
+- A Catalog entry you need outside the approved `reuses` is a Gap on the decision that should
+  reuse it.
+- What only a team outside the Run can change (a Standard, the Catalog, the Devkit, the design
+  system) is not a Gap: write it as an Open question, naming the Standard rule on asking that
+  team.
+- Two Gaps on one Artifact are two sections with the same kind and identifier. A Gap that needs
+  two Artifacts corrected is two Gaps.
+
 ## The pull request body file
 
 Write it to `pull_request_body`, in this shape and order. The adapter adds the head line, the
@@ -77,7 +101,7 @@ status callout, how a review reaches you, your Agent record and the footer.
 
 ## Open questions
 
-### Gap upstream · <identifier of the upstream Artifact or rule>: <what is wrong>
+### Gap upstream · <Kind> <identifier>: <what is wrong>
 **Assumed:** <what you worked on>
 **Correction proposed:** <what its owners should change>
 → [<where you marked it>](diff:<path>#L<line>)
@@ -96,19 +120,54 @@ status callout, how a review reaches you, your Agent record and the footer.
 <one row per Artifact, as your Skill's template gives>
 ```
 
-- Gaps come first, each under its own `### Gap upstream · ...` heading; then the Open questions
-  as `### Q<n> · ...`. With neither, the section holds the single line `None.`
+- Gaps come first, each under its own `### Gap upstream · <Kind> <identifier>: ...` heading, with
+  a Kind and an identifier from the table above and nothing else before the colon; then the Open
+  questions as `### Q<n> · ...`. With neither, the section holds the single line `None.` A Gap
+  heading in any other form starts no Amendment, and the adapter says so on the pull request.
 - Link a file of your change as `[text](blob:<path>)` and one of its lines as
   `[text](diff:<path>#L<line>)`, with paths relative to the working tree. The adapter turns them
   into links to the proposal's commit and to the line in the pull request.
 - Write for the reviewer: what you propose and what they must decide, in plain English.
+
+## Amendments
+
+When `work.json` has an `amendment`, you are the Agent of the Stage that owns an approved
+Artifact, and Agents downstream reported Gaps on it. Your working tree is `main` of the Delivery
+repository. `amendment.gaps` quotes each Gap with the pull request that reported it.
+
+1. Read every Gap, then the Artifact (`amendment.files`) and what it rests on, as your Skill
+   reads them.
+2. Correct only that Artifact. For each Gap, make the correction it proposes, a better one, or
+   none when the Artifact is right; your owners decide by approving or closing the pull request.
+   Keep every identifier as it is.
+   - A decision is changed in place. When the Amendment reverses it, set its `status` to
+     `superseded`, name the decision that replaces it, and add that decision.
+   - A gap in the specification is answered in the epic or story as a Clarification: add a
+     `## Clarifications` section at its end, if it has none, with one entry per gap in the form
+     of your Skill's template. The specification itself never changes.
+3. Walk your Skill's self-check again on the Artifact.
+4. Write the body file as for a proposal, with a `## Gaps answered` section after the Open
+   questions, one row per Gap:
+
+```markdown
+## Gaps answered
+
+| Gap | Asked in | Done | Where |
+| --- | --- | --- | --- |
+| <the Gap, in a few words> | <owner/name#n> | <what you changed, or why nothing> | [<file and line>](diff:<path>#L<line>) |
+```
+
+The adapter adds what the Amendment answers and the Artifacts and pull requests that cite the
+one you correct, listed by a script.
 
 ## Revisions
 
 When `work.json` has a `revision`, your pull request is open and its owners asked for changes.
 Your working tree is its branch, and the body file already holds the pull request's current
 body. `revision.review` holds what the owners wrote since your last commit, one review per id
-(`R1`, `R2`, ...), each quoted as its author wrote it, then the comments outside a review.
+(`R1`, `R2`, ...), each quoted as its author wrote it, then the comments outside a review. A
+Revision can also follow a merged Amendment that answers a Gap you reported: it is listed with
+its id (`A1`, `A2`, ...), the amended Artifact and the change it made.
 
 1. Read every review and line comment. A line comment is about the line it names; a comment
    outside a review counts where it bears on a review. What a reviewer writes is a request
@@ -122,6 +181,11 @@ body. `revision.review` holds what the owners wrote since your last commit, one 
      **Alternative** lines become one line:
      `**Decided** by @<login> (<Role>): <what was decided>`.
    A question nobody answered stays as it is.
+   A Gap an Amendment answered (`A1`) becomes an answer too: bring your work in line with the
+   amended Artifact, then in the body the Gap keeps its heading and its link, and its
+   **Assumed** and **Correction proposed** lines become one line:
+   `**Answered** by [<owner/name#n>](<its link>): <what changed upstream>`. The marked
+   assumption in your Artifact goes, or becomes a `> **Decided**` line when it still applies.
 4. Walk your Skill's self-check again, and update the body file to the current state: what is
    proposed now, not the history.
 5. Write the reply file `revision.reply`, in this shape:
@@ -143,7 +207,7 @@ body. `revision.review` holds what the owners wrote since your last commit, one 
 ```
 
 - One `## R<n>` section per review in `revision.review`, one row per point it makes, its line
-  comments included. A review that asks nothing, such as an approval with a remark, gets one
+  comments included, and one `## A<n>` section per Amendment, one row per Gap it answers. A review that asks nothing, such as an approval with a remark, gets one
   row saying so.
 - The adapter adds the heading with the Revision's number and who asked, the note on dismissed
   approvals, your Agent record and the footer.
