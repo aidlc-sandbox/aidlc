@@ -8,6 +8,11 @@
 // stay empty when the CLI does not write one, and the record never fails on its absence. A
 // transcript cut short by the job's timeout has no `result` event and may end in half a line;
 // what it holds is still read.
+//
+// One session may hold several `result` events: when a command the Agent ran in the background
+// ends after its answer, the CLI resumes the session for the notification, with its own turns and
+// result. Turns, duration, tokens and denials are each result's own, so the record adds them up;
+// the outcome is the first that is not `success`, or the last.
 
 export type UtilizationWindow = { utilization: number; resetsAt: string | null };
 
@@ -28,7 +33,8 @@ type Json = Record<string, unknown>;
 export function agentRecord(transcript: string): AgentRecord {
   const events = transcript.split("\n").flatMap(parseLine);
   const init = events.find((event) => event["type"] === "system" && event["subtype"] === "init");
-  const result = events.findLast((event) => event["type"] === "result");
+  const results = events.filter((event) => event["type"] === "result");
+  const result = results.find((event) => event["subtype"] !== "success") ?? results.at(-1);
 
   const utilization: AgentRecord["utilization"] = { fiveHour: null, sevenDay: null };
   for (const event of events) {
@@ -47,26 +53,35 @@ export function agentRecord(transcript: string): AgentRecord {
     }
   }
 
-  const usage = result ? asObject(result["usage"]) : null;
+  const usages = results.map((r) => asObject(r["usage"]));
   return {
     model: text(init?.["model"]) ?? (result ? (Object.keys(asObject(result["modelUsage"]))[0] ?? null) : null),
     outcome: text(result?.["subtype"]),
-    durationMs: count(result?.["duration_ms"]),
-    turns: count(result?.["num_turns"]),
-    tokens: usage
-      ? {
-          input: count(usage["input_tokens"]) ?? 0,
-          output: count(usage["output_tokens"]) ?? 0,
-          cacheRead: count(usage["cache_read_input_tokens"]) ?? 0,
-          cacheCreation: count(usage["cache_creation_input_tokens"]) ?? 0,
-        }
-      : null,
+    durationMs: sum(results.map((r) => r["duration_ms"])),
+    turns: sum(results.map((r) => r["num_turns"])),
+    tokens:
+      results.length > 0
+        ? {
+            input: sum(usages.map((u) => u["input_tokens"])) ?? 0,
+            output: sum(usages.map((u) => u["output_tokens"])) ?? 0,
+            cacheRead: sum(usages.map((u) => u["cache_read_input_tokens"])) ?? 0,
+            cacheCreation: sum(usages.map((u) => u["cache_creation_input_tokens"])) ?? 0,
+          }
+        : null,
     utilization,
-    permissionDenials: (Array.isArray(result?.["permission_denials"]) ? (result["permission_denials"] as unknown[]) : []).map((denial) => {
-      const { tool_name, tool_input } = asObject(denial);
-      return { tool: text(tool_name) ?? "unknown", input: inputOf(asObject(tool_input)) };
-    }),
+    permissionDenials: results
+      .flatMap((r) => (Array.isArray(r["permission_denials"]) ? (r["permission_denials"] as unknown[]) : []))
+      .map((denial) => {
+        const { tool_name, tool_input } = asObject(denial);
+        return { tool: text(tool_name) ?? "unknown", input: inputOf(asObject(tool_input)) };
+      }),
   };
+}
+
+/** The sum of the counts among `values`; null when none is a count. */
+function sum(values: readonly unknown[]): number | null {
+  const counts = values.map(count).filter((value): value is number => value !== null);
+  return counts.length === 0 ? null : counts.reduce((a, b) => a + b, 0);
 }
 
 function parseLine(line: string): Json[] {

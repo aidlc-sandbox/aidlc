@@ -113,3 +113,30 @@ test("a transcript cut short has no result: what it has is kept, the rest is emp
 test("without an init event the model comes from the result's model usage", () => {
   assert.equal(agentRecord(transcript(result)).model, "claude-sonnet-5-5");
 });
+
+// Seen on depreciation-app#2: a background command the Agent started ended after its answer,
+// and the CLI resumed the session for the notification with one more turn and a second result.
+const resumed = {
+  ...result,
+  duration_ms: 2_304,
+  num_turns: 1,
+  usage: { input_tokens: 4, cache_creation_input_tokens: 1_237, cache_read_input_tokens: 236_119, output_tokens: 155 },
+  permission_denials: [],
+};
+
+test("a session the CLI resumed after the answer counts every result: turns, duration, tokens and denials", () => {
+  const record = agentRecord(transcript(init, assistant, denied, result, { ...init }, resumed));
+  assert.equal(record.outcome, "success");
+  assert.equal(record.turns, 15);
+  assert.equal(record.durationMs, 185_554);
+  assert.deepEqual(record.tokens, { input: 35, output: 10_025, cacheRead: 638_232, cacheCreation: 21_717 });
+  assert.deepEqual(record.permissionDenials, [
+    { tool: "Bash", input: "touch made.txt" },
+    { tool: "Write", input: "/etc/hosts" },
+  ]);
+});
+
+test("a resumed session keeps the first result that did not succeed as its outcome", () => {
+  const stopped = { ...result, subtype: "error_max_turns", is_error: true };
+  assert.equal(agentRecord(transcript(init, stopped, resumed)).outcome, "error_max_turns");
+});
