@@ -16,9 +16,13 @@
 //              reply file
 // Everything but `output/` is made read-only before the Agent starts.
 //
-// Release 1 builds the Planning, Architecture, Stories, Design, Code and Amendment Work items
-// here. The Code Work item works in a Target repository: its Target comes from the Delivery
-// repository's manifest (core/code-work.ts), and its kind picks the Agent. An Amendment is run by
+// Release 1 builds every Work item of "next work" here. The Code Work item works in a Target
+// repository: its Target comes from the Delivery repository's manifest (core/code-work.ts), and
+// its kind picks the Agent. Code for a changed Contract is a Code Work item with no story: the
+// adapter brings the Target's Contract copies in line, as before every Code job, and the Agent of
+// the Target's kind brings the code in line with them, reading the change as `input/contract.diff`;
+// it learns the Bounded context code from the Delivery repository, since its branch names only
+// the Target and the Contract. An Amendment is run by
 // the Agent of the Stage that owns the amended Artifact, on `main` of the Delivery repository,
 // with the Gaps it takes as an input (`input/gaps.md`); a Contract's Amendment learns the
 // Bounded context code from the Delivery repository, since its identifier is its Target's.
@@ -29,6 +33,7 @@ import type { AgentDefinition } from "./claude-code-flags.ts";
 import { parseIdentifier } from "./identifiers.ts";
 import { resolveWrites, type WorkItemIdentity } from "./path-check.ts";
 import type { CodeTarget } from "./code-work.ts";
+import { CONSUMED_CONTRACTS, OWN_CONTRACT } from "./provisioning.ts";
 import type { RepositoryKind } from "./ownership.ts";
 import { branchOf as branchOfAny, type AmendableStage, type WorkItem as AnyWorkItem } from "./work-items.ts";
 
@@ -47,14 +52,23 @@ export type Stage = "planning" | "architecture" | "stories" | "design" | "code";
  * Architecture is the Run, named by its Bounded context code; the subject of Stories and Design is
  * an epic; the subject of Code is a story, and its Target is the repository it works in, which
  * the branch does not name. The subject of an Amendment is the amended Artifact; `code` is null
- * until the executor reads it, for a Contract, whose identifier is its Target's.
+ * until the executor reads it, for a Contract, whose identifier is its Target's. Code for a
+ * changed Contract names its Target and the Contract by their identifiers, so its `code` is null
+ * until the executor reads it.
  */
 export type WorkItem =
   | Extract<AnyWorkItem, { kind: Exclude<Stage, "code"> }>
   | { kind: "code"; story: string }
-  | (Extract<AnyWorkItem, { kind: "amendment" }> & { code: string | null });
+  | (Extract<AnyWorkItem, { kind: "amendment" }> & { code: string | null })
+  | (Extract<AnyWorkItem, { kind: "contract-code" }> & { code: string | null });
 
 export type AmendmentItem = Extract<WorkItem, { kind: "amendment" }>;
+export type ContractCodeItem = Extract<WorkItem, { kind: "contract-code" }>;
+
+/** The Code Work items: the code of a story, and Code for a changed Contract. */
+export function isCode(item: WorkItem): item is Extract<WorkItem, { kind: "code" | "contract-code" }> {
+  return item.kind === "code" || item.kind === "contract-code";
+}
 
 type StageFacts = {
   /** As people name it, in the head line. */
@@ -101,10 +115,11 @@ const CODE_DELIVERY_INPUTS = ["docs/specification.index.md", "docs/specification
 /**
  * What the Code Agent of a story reads of the Delivery repository: for an app also its epic's
  * approved design proposal, the Markdown and the mocks. The rendered images are for UI/UX; the
- * mocks say the same in the design system's tags.
+ * mocks say the same in the design system's tags. Code for a changed Contract (no story) reads no
+ * design proposal: it changes how the code calls or serves the Contract, not what a screen shows.
  */
-export function codeDeliveryInputs(kind: CodeTarget["kind"], story: string): string[] {
-  return kind === "service" ? [...CODE_DELIVERY_INPUTS] : [...CODE_DELIVERY_INPUTS, ...designInputs(story)];
+export function codeDeliveryInputs(kind: CodeTarget["kind"], story: string | null): string[] {
+  return kind === "service" || story === null ? [...CODE_DELIVERY_INPUTS] : [...CODE_DELIVERY_INPUTS, ...designInputs(story)];
 }
 
 /** The epic's design proposal of a story, as a Code Agent on an app reads it. */
@@ -146,8 +161,8 @@ export function stageOf(item: WorkItem, target: CodeTarget | null): StageFacts {
     const own = item.code === null ? [] : artifactPaths(item, item.code);
     return { ...owner, name: "Amendment", inputs: [...new Set([...owner.inputs, ...own])] };
   }
-  if (item.kind !== "code") return STAGES[item.kind];
-  if (target === null) throw new Error(`the Code Work item of ${item.story} needs its Target`);
+  if (!isCode(item)) return STAGES[item.kind];
+  if (target === null) throw new Error(`the Code Work item of ${subjectOf(item)} needs its Target`);
   return { name: "Code", agent: `code-${target.kind}`, repository: target.kind, inputs: ["the Target's code and its Contract copies"] };
 }
 
@@ -158,7 +173,7 @@ export function branchOf(item: WorkItem): string {
 
 /** The branch segment of the Work item's Stage, as the adapter's `stage` input gives it. */
 export function stageInputOf(item: WorkItem): string {
-  return item.kind === "amendment" ? "amend" : item.kind;
+  return item.kind === "amendment" ? "amend" : isCode(item) ? "code" : item.kind;
 }
 
 /** The Stages whose subject is an epic. */
@@ -187,12 +202,21 @@ function amendmentOf(subject: string): AmendmentItem {
   return { kind: "amendment", stage, artifact, n: Number(match[3]), code: id?.context ?? null };
 }
 
+/** Code for a changed Contract: a `code` subject `<target>/<contract>-<n>`, both Target identifiers. */
+function contractCodeOf(subject: string): ContractCodeItem | null {
+  const match = subject.match(/^([a-z][a-z0-9-]*)\/([a-z][a-z0-9-]*)-(\d+)$/);
+  if (!match || !TARGET.test(match[1]!) || !TARGET.test(match[2]!) || Number(match[3]) < 1) return null;
+  return { kind: "contract-code", target: match[1]!, contract: match[2]!, n: Number(match[3]), code: null };
+}
+
 export function workItemOf(stage: string, subject: string): WorkItem {
   if (stage === "amend") return amendmentOf(subject);
   if (stage === "code") {
     const story = parseIdentifier(subject);
-    if (story?.kind !== "story" || !CODE.test(story.context)) throw new Error(`"${subject}" is not a story identifier: Code for a changed Contract has no Work item in the adapter yet`);
-    return { kind: "code", story: subject };
+    if (story?.kind === "story" && CODE.test(story.context)) return { kind: "code", story: subject };
+    const contract = contractCodeOf(subject);
+    if (contract) return contract;
+    throw new Error(`"${subject}" is neither a story identifier nor Code for a changed Contract <target>/<contract>-<n>`);
   }
   if (stage === "stories" || stage === "design") {
     const epic = parseIdentifier(subject);
@@ -207,8 +231,8 @@ export function workItemOf(stage: string, subject: string): WorkItem {
 /** The Bounded context code of the Run the Work item belongs to. */
 export function codeOf(item: WorkItem): string {
   if (item.kind === "code") return parseIdentifier(item.story)!.context;
-  if (item.kind === "amendment") {
-    if (item.code === null) throw new Error(`the Amendment of ${artifactLabel(item)} needs the Bounded context code of its Run`);
+  if (item.kind === "amendment" || item.kind === "contract-code") {
+    if (item.code === null) throw new Error(`the ${item.kind === "amendment" ? `Amendment of ${artifactLabel(item)}` : `Code for the changed Contract ${item.contract}`} needs the Bounded context code of its Run`);
     return item.code;
   }
   return isEpicItem(item) ? parseIdentifier(item.epic)!.context : item.code;
@@ -218,6 +242,7 @@ export function codeOf(item: WorkItem): string {
 export function subjectNameOf(item: WorkItem): string {
   if (item.kind === "code") return item.story;
   if (item.kind === "amendment") return `${item.stage}/${item.artifact}-${item.n}`;
+  if (item.kind === "contract-code") return `${item.target}/${item.contract}-${item.n}`;
   return isEpicItem(item) ? item.epic : item.code;
 }
 
@@ -233,6 +258,7 @@ export function identityOf(item: WorkItem): WorkItemIdentity {
     if (item.stage === "stories" && id?.kind === "story") return { code, epic: id.epic, story: item.artifact };
     return item.stage === "design" ? { code, epic: item.artifact } : { code };
   }
+  if (item.kind === "contract-code") return { code: codeOf(item) };
   return isEpicItem(item) ? { code: codeOf(item), epic: item.epic } : { code: item.code };
 }
 
@@ -240,6 +266,7 @@ export function identityOf(item: WorkItem): WorkItemIdentity {
 export function subjectOf(item: WorkItem): string {
   if (item.kind === "code") return `story \`${item.story}\``;
   if (item.kind === "amendment") return artifactLabel(item);
+  if (item.kind === "contract-code") return `the changed Contract \`${item.contract}\` on \`${item.target}\``;
   return isEpicItem(item) ? `epic \`${item.epic}\`` : `Run \`${item.code}\``;
 }
 
@@ -268,6 +295,7 @@ export type ViewPaths = {
   reviewFile: string;
   checksFile: string;
   gapsFile: string;
+  contractDiff: string;
   output: string;
   pullRequestBody: string;
   revisionReply: string;
@@ -288,6 +316,7 @@ export function viewPaths(view: string): ViewPaths {
     reviewFile: `${view}/input/review.md`,
     checksFile: `${view}/input/checks.md`,
     gapsFile: `${view}/input/gaps.md`,
+    contractDiff: `${view}/input/contract.diff`,
     output: `${view}/output`,
     pullRequestBody: `${view}/output/pull-request.md`,
     revisionReply: `${view}/output/revision-reply.md`,
@@ -303,7 +332,7 @@ export type Work = {
   code: string;
   /** Code: the Target's identifier in the manifest; null for the other Stages. */
   target: string | null;
-  /** Code: the story's Tasks on the Target; empty for the other Stages. */
+  /** Code: the story's Tasks on the Target; empty for the other Stages and for a changed Contract. */
   tasks: string[];
   work_item: string;
   repository: string;
@@ -330,6 +359,12 @@ export type Work = {
    * Gaps it takes with the pull requests that reported them; null for any other Work item.
    */
   amendment: { artifact: string; kind: GapKind; files: string[]; gaps: string; answers: string[] } | null;
+  /**
+   * Code for a changed Contract: the Contract, named by the Target that provides it, whether this
+   * Target provides or consumes it, its copies in the working tree, and the diff of the copies the
+   * adapter brought in line; null for any other Work item.
+   */
+  contract: { provider: string; role: "provides" | "consumes"; copies: string; diff: string } | null;
 };
 
 export type WorkInput = {
@@ -346,7 +381,7 @@ export type WorkInput = {
   revision?: RevisionNumber;
   /** A Revision of a red draft: whether the failed checks are an input. */
   checks?: boolean;
-  /** Code: its Target, the story's Tasks there and the Delivery repository read. */
+  /** Code: its Target, the story's Tasks there (none for a changed Contract) and the Delivery repository read. */
   code?: { target: CodeTarget; tasks: readonly string[]; delivery: { repository: string; sha: string } };
   /** An Amendment: the pull requests whose Gaps it takes, `owner/name#n`. */
   answers?: readonly string[];
@@ -356,10 +391,11 @@ export function workOf(input: WorkInput): Work {
   const paths = viewPaths(input.view);
   const stage = stageOf(input.item, input.code?.target ?? null);
   if (input.definition.name !== stage.agent) throw new Error(`the ${stage.name} Work item runs the \`${stage.agent}\` Agent, not \`${input.definition.name}\``);
-  if (input.item.kind !== "code" && input.code) throw new Error(`only Code has a Target, not ${stage.name}`);
+  if (!isCode(input.item) && input.code) throw new Error(`only Code has a Target, not ${stage.name}`);
   const item = input.item;
+  const contract = item.kind === "contract-code" && input.code ? contractOf(item, input.code.target, paths.contractDiff) : null;
   return {
-    stage: item.kind === "amendment" ? item.stage : item.kind,
+    stage: item.kind === "amendment" ? item.stage : isCode(item) ? "code" : item.kind,
     agent: input.definition.name,
     subject: subjectNameOf(input.item),
     code: codeOf(input.item),
@@ -371,8 +407,8 @@ export function workOf(input: WorkInput): Work {
     base_ref: input.revision ? branchOf(input.item) : "main",
     product: input.product,
     delivery:
-      input.item.kind === "code" && input.code
-        ? { ...input.code.delivery, folder: paths.delivery, inputs: codeDeliveryInputs(input.code.target.kind, input.item.story) }
+      isCode(input.item) && input.code
+        ? { ...input.code.delivery, folder: paths.delivery, inputs: codeDeliveryInputs(input.code.target.kind, input.item.kind === "code" ? input.item.story : null) }
         : null,
     writes: resolveWrites(input.definition.writes, identityOf(input.item)),
     folders: {
@@ -397,7 +433,16 @@ export function workOf(input: WorkInput): Work {
       item.kind === "amendment"
         ? { artifact: item.artifact, kind: kindOf(item), files: artifactPaths(item, codeOf(item)), gaps: paths.gapsFile, answers: [...(input.answers ?? [])] }
         : null,
+    contract,
   };
+}
+
+/** The changed Contract of Code for it, on the Target that provides or consumes it. */
+function contractOf(item: ContractCodeItem, target: CodeTarget, diff: string): NonNullable<Work["contract"]> {
+  if (item.target !== target.id) throw new Error(`the branch names the Target ${item.target}, and the repository is the Target ${target.id}`);
+  if (item.contract === target.id) return { provider: item.contract, role: "provides", copies: `${OWN_CONTRACT}/`, diff };
+  if (target.consumes.includes(item.contract)) return { provider: item.contract, role: "consumes", copies: `${CONSUMED_CONTRACTS}/${item.contract}/`, diff };
+  throw new Error(`the Target ${target.id} neither provides nor consumes the Contract ${item.contract}`);
 }
 
 /** The prompt: who the Agent is, where its Work item and Skills are, then its definition's body. */
@@ -416,6 +461,14 @@ export function agentPrompt(work: Work, definitionBody: string): string {
           `# This execution is an Amendment of the ${work.amendment.kind} \`${work.amendment.artifact}\``,
           "",
           `The ${work.amendment.kind} is approved and on \`main\` (${work.amendment.files.map((f) => `\`${f}\``).join(", ")}). Agents downstream reported Gaps on it in their pull requests ${work.amendment.answers.map((a) => `\`${a}\``).join(", ")}; \`${work.amendment.gaps}\` quotes each Gap as its Agent wrote it. Follow the Product instructions on Amendments: correct only this ${work.amendment.kind}, answer every Gap, and keep the rest of your Stage's Artifacts as they are.`,
+          "",
+        ]
+      : []),
+    ...(work.contract
+      ? [
+          `# This execution brings the code in line with the changed Contract \`${work.contract.provider}\``,
+          "",
+          `There is no story: an Amendment changed the approved Contract \`${work.contract.provider}\`, which this Target ${work.contract.role}, and the copy on \`main\` of this repository still differs. The adapter brought the copies in line in its own commit before you started (\`${work.contract.copies}\`); \`${work.contract.diff}\` shows that change. Follow the Product instructions on a changed Contract: change only the code and the tests the changed Contract touches, keep every earlier story's behaviour and tests, and leave \`tasks\` and the story steps of your Skill aside.`,
           "",
         ]
       : []),
@@ -495,6 +548,7 @@ export function recordInputs(input: {
     work.stage === "code"
       ? [
           { input: "the Target's code and its Contract copies", origin: tree },
+          ...(work.contract ? [{ input: `the change of the Contract \`${work.contract.provider}\` brought in line`, origin: delivery }] : []),
           ...(work.delivery?.inputs ?? []).map((path) => ({ input: `\`${path}\``, origin: delivery })),
         ]
       : [...new Set([...STAGES[work.stage].inputs, ...(work.amendment?.files ?? [])])].map((path) => ({ input: `\`${path}\``, origin: tree }));

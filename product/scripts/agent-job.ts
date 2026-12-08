@@ -4,7 +4,8 @@
 // works in from REPOSITORY (`owner/name`) and the product from PRODUCT_REPOSITORY and
 // PRODUCT_SHA, and finds the environment file by the organization (GITHUB_REPOSITORY_OWNER).
 // Code also reads the Delivery repository (DELIVERY, `owner/name`) from a checkout of its `main`
-// (DELIVERY_CHECKOUT), for its Target, its story and what its Agent reads (core: core/code-work.ts).
+// (DELIVERY_CHECKOUT), for its Target, its story and what its Agent reads (core: core/code-work.ts);
+// Code for a changed Contract reads there the Bounded context code and its Target, and has no story.
 // An Amendment reads the same checkout for the Bounded context code and its Artifact on `main`;
 // it works in the Delivery repository itself (cores: core/gaps.ts, core/citing.ts).
 //
@@ -19,7 +20,8 @@
 //     Reads the pull request, its commits, reviews, line comments, comments and files, and the
 //     team memberships of their authors. Ends without an Agent when nothing asks for changes,
 //     answers each new "Request changes" with the limit comment at `revision_limit`, and
-//     otherwise writes revision.json, review.md and the Agent's part of the body to <out>.
+//     otherwise writes revision.json, review.md and the Agent's part of the body to <out>, and for
+//     Code for a changed Contract the change of the Contract copies the pull request makes.
 //     For a proposal it prints `run_agent=true` and reads nothing. For an Amendment, with the
 //     agent App's read-only token for the organization (GH_READ_TOKEN), it also reads the Gaps it
 //     takes from the pull requests that reported them (ANSWERS for a proposal, the answers marker
@@ -37,7 +39,9 @@
 //     (INPUTS names that folder) it adds gaps.md.
 //   align <home> <tree>
 //     Code only, after `prepare`: brings the Target's Contract copies in line with the approved
-//     Contracts and commits that locally, so that the Agent's change is carried alone.
+//     Contracts and commits that locally, so that the Agent's change is carried alone. For Code
+//     for a changed Contract it writes that change to the view's contract.diff, and fails when
+//     there is none.
 //   plant-canary <tree> <run> | remove-canary <tree>
 //     The canary run: plants a CLAUDE.md, an AGENTS.md and a .claude/skills/canary/ after the
 //     refusal, and removes them before the patch.
@@ -81,12 +85,12 @@ import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readdirSync, 
 import { dirname, join, relative, sep } from "node:path";
 import { parse } from "yaml";
 import { readEnvironments, readProduct } from "./configuration.ts";
-import { agentPrompt, artifactNames, branchOf, canaryProblems, codeInputsProblem, codeOf, failureCause, identityOf, recordInputs, stageOf, subjectNameOf, subjectOf, viewPaths, workItemOf, workOf, type AmendmentItem, type FullAgentDefinition, type RevisionNumber, type Work, type WorkInput } from "./core/agent-work.ts";
+import { agentPrompt, artifactNames, branchOf, canaryProblems, codeInputsProblem, codeOf, failureCause, identityOf, isCode, recordInputs, stageOf, subjectNameOf, subjectOf, viewPaths, workItemOf, workOf, type AmendmentItem, type FullAgentDefinition, type RevisionNumber, type Work, type WorkInput } from "./core/agent-work.ts";
 import { frontMatterOf, readArtifact, readArtifacts, readYaml } from "./artifacts.ts";
 import { citingArtifacts, citingPullRequests, isOwnFile, type CitableArtifact, type OpenPullRequest } from "./core/citing.ts";
 import { artifactLabel, gapSections, parseRef, readAnswers, readGaps, refName, type PullRequestRef } from "./core/gaps.ts";
 import { DECISIONS, MANIFEST } from "./core/architecture.ts";
-import { alignmentCommitMessage, codeCommitMessage, codeTargetOf, contractAlignment, latestChecksComment, storyFile, tasksOnTarget, type CodeTarget, type ContractAlignment } from "./core/code-work.ts";
+import { alignmentCommitMessage, codeCommitMessage, codeTargetOf, contractAlignment, contractChangeOfFiles, latestChecksComment, storyFile, tasksOnTarget, type CodeSubject, type CodeTarget, type ContractAlignment } from "./core/code-work.ts";
 import { CONSUMED_CONTRACTS, OWN_CONTRACT } from "./core/provisioning.ts";
 import { STORIES } from "./core/stories.ts";
 import { reusesOf } from "./core/target-checks.ts";
@@ -106,7 +110,7 @@ import { call, github, paged } from "./github.ts";
 const TRANSCRIPT_RETENTION_DAYS = 30;
 const RUN_FILES = { prompt: "prompt.md", invocation: "invocation.json", transcript: "transcript.jsonl", record: "record.json", canary: "canary.json" };
 const CHANGES_FILES = { patch: "changes.patch", body: "pull-request.md", reply: "revision-reply.md", record: "record.json" };
-const REVISION_FILES = { facts: "revision.json", review: "review.md", body: "pull-request.md", checks: "checks.md" };
+const REVISION_FILES = { facts: "revision.json", review: "review.md", body: "pull-request.md", checks: "checks.md", contract: "contract.diff" };
 /** Written by `read` for an Amendment, next to a Revision's files. */
 const AMENDMENT_FILES = { facts: "amendment.json", gaps: "gaps.md" };
 /** Written by `check` next to the change: the tree with the Contract copies in line, which the patch applies to. */
@@ -223,9 +227,10 @@ function context(home: string) {
   const item = workItemOf(required("STAGE"), required("SUBJECT"));
   const repository = required("REPOSITORY");
   if (repository.split("/")[0] !== github.organization) fail(`${repository} is not in the organization ${github.organization}`);
-  const code = item.kind === "code" ? codeContext(item.story, repository, github.organization) : null;
+  const code = isCode(item) ? codeContext(item, repository, github.organization) : null;
   const amendment = item.kind === "amendment" ? amendmentContext(item, repository, github.organization) : null;
   if (item.kind === "amendment" && amendment) item.code = amendment.item.code;
+  if (item.kind === "contract-code" && code) item.code = code.code;
   const stage = stageOf(item, code?.target ?? null);
   const definitionFile = join(home, "product/agents", `${stage.agent}.md`);
   if (!existsSync(definitionFile)) fail(`the ${stage.name} Work item of ${subjectOf(item)} runs the \`${stage.agent}\` Agent, which is not in the adapter yet`);
@@ -249,8 +254,12 @@ function context(home: string) {
   };
 }
 
-/** Code: the Delivery repository's checkout of `main`, the Target this repository is there and the story's Tasks on it. */
-function codeContext(story: string, repository: string, organization: string) {
+/**
+ * Code: the Delivery repository's checkout of `main`, the Target this repository is there, and
+ * the story with its Tasks on it; Code for a changed Contract has no story and no Tasks, and reads
+ * the Bounded context code there.
+ */
+function codeContext(item: Extract<ReturnType<typeof workItemOf>, { kind: "code" | "contract-code" }>, repository: string, organization: string) {
   const delivery = required("DELIVERY");
   if (delivery.split("/")[0] !== organization) fail(`the Delivery repository ${delivery} is not in the organization ${organization}`);
   const checkout = required("DELIVERY_CHECKOUT");
@@ -258,16 +267,32 @@ function codeContext(story: string, repository: string, organization: string) {
   if ("error" in manifest) fail(`${MANIFEST} of ${delivery}: ${manifest.error}`);
   const found = codeTargetOf(manifest.value, repository.split("/")[1]!);
   if ("problem" in found) fail(`${delivery}: ${found.problem}`);
-  const storyArtifact = storyFile(readArtifacts(checkout, STORIES), story);
-  const problem = codeInputsProblem(found.target.kind, story, (path) => existsSync(join(checkout, path)));
+  const sha = git(checkout, ["rev-parse", "HEAD"]).trim();
+  if (item.kind === "contract-code") {
+    const { target } = found;
+    if (item.target !== target.id) fail(`${delivery}: ${repository} is the repository of the Target ${target.id}, not of ${item.target}`);
+    if (item.contract !== target.id && !target.consumes.includes(item.contract)) fail(`${delivery}: the Target ${target.id} neither provides nor consumes the Contract ${item.contract}`);
+    return { target, tasks: [] as string[], story: null, code: boundedContextOf(checkout, delivery), delivery: { repository: delivery, sha }, checkout };
+  }
+  const storyArtifact = storyFile(readArtifacts(checkout, STORIES), item.story);
+  const problem = codeInputsProblem(found.target.kind, item.story, (path) => existsSync(join(checkout, path)));
   if (problem !== null) fail(`${delivery}: ${problem}`);
   return {
     target: found.target,
     tasks: tasksOnTarget(storyArtifact, found.target.id),
     story: storyArtifact,
-    delivery: { repository: delivery, sha: git(checkout, ["rev-parse", "HEAD"]).trim() },
+    code: codeOf(item),
+    delivery: { repository: delivery, sha },
     checkout,
   };
+}
+
+/** The Bounded context code of the Run, from the specification index on `main` of the Delivery repository. */
+function boundedContextOf(checkout: string, delivery: string): string {
+  const indexFile = join(checkout, "docs/specification.index.md");
+  const code = existsSync(indexFile) ? frontMatterOf(readFileSync(indexFile, "utf8"))?.["code"] : undefined;
+  if (typeof code !== "string") fail(`docs/specification.index.md of ${delivery} names no Bounded context code`);
+  return code;
 }
 
 /**
@@ -279,9 +304,7 @@ function amendmentContext(item: AmendmentItem, repository: string, organization:
   if (delivery.split("/")[0] !== organization) fail(`the Delivery repository ${delivery} is not in the organization ${organization}`);
   if (delivery !== repository) fail(`an Amendment works in the Delivery repository ${delivery}, not in ${repository}`);
   const checkout = required("DELIVERY_CHECKOUT");
-  const indexFile = join(checkout, "docs/specification.index.md");
-  const code = existsSync(indexFile) ? frontMatterOf(readFileSync(indexFile, "utf8"))?.["code"] : undefined;
-  if (typeof code !== "string") fail(`docs/specification.index.md of ${delivery} names no Bounded context code`);
+  const code = boundedContextOf(checkout, delivery);
   if (item.code !== null && item.code !== code) fail(`the ${artifactLabel(item)} is not of the Bounded context ${code} of ${delivery}`);
   const amended: AmendmentItem = { ...item, code };
   const files = filesOf(join(checkout, "docs")).map((path) => `docs/${path}`);
@@ -318,7 +341,7 @@ function plan(): void {
     reference_tag: c.reference.tag,
     target_kind: c.code?.target.kind ?? "",
     // The Stage whose Agent runs: an Amendment's owns its Artifact.
-    owning_stage: c.item.kind === "amendment" ? c.item.stage : c.item.kind,
+    owning_stage: c.item.kind === "amendment" ? c.item.stage : isCode(c.item) ? "code" : c.item.kind,
     // The commit of the Delivery repository every later job checks out, so that all of them read the same.
     delivery_sha: c.code?.delivery.sha ?? c.amendment?.delivery.sha ?? "",
     transcript: names.transcript,
@@ -394,6 +417,7 @@ function prepare(home: string, tree: string, view: string, run: string, referenc
     cpSync(join(current.folder, REVISION_FILES.review), paths.reviewFile);
     cpSync(join(current.folder, REVISION_FILES.body), paths.pullRequestBody);
     if (work.revision?.checks) cpSync(join(current.folder, REVISION_FILES.checks), paths.checksFile);
+    if (work.contract && existsSync(join(current.folder, REVISION_FILES.contract))) cpSync(join(current.folder, REVISION_FILES.contract), paths.contractDiff);
   }
 
   mkdirSync(run, { recursive: true });
@@ -406,7 +430,11 @@ function prepare(home: string, tree: string, view: string, run: string, referenc
       `### ${c.stage.name} of ${subjectOf(c.item)} by the \`${c.definition.name}\` Agent${revision ? `: Revision ${revision.number} of ${revision.limit} of #${revision.pullRequest}` : ""}`,
       "",
       `- working tree: \`${c.repository}\` \`${work.base_ref}\` at \`${base.slice(0, 7)}\``,
-      ...(work.delivery ? [`- Target \`${work.target}\` (${c.code!.target.kind}), Tasks ${work.tasks.map((t) => `\`${t}\``).join(", ")}; the Delivery repository \`${work.delivery.repository}\` at \`${work.delivery.sha.slice(0, 7)}\``] : []),
+      ...(work.delivery
+        ? [
+            `- Target \`${work.target}\` (${c.code!.target.kind}), ${work.contract ? `the changed Contract \`${work.contract.provider}\`, which it ${work.contract.role}` : `Tasks ${work.tasks.map((t) => `\`${t}\``).join(", ")}`}; the Delivery repository \`${work.delivery.repository}\` at \`${work.delivery.sha.slice(0, 7)}\``,
+          ]
+        : []),
       ...(work.revision?.checks ? ["- the failed checks of the red draft"] : []),
       ...(work.amendment ? [`- the Gaps on the ${work.amendment.kind} \`${work.amendment.artifact}\` of ${work.amendment.answers.map((a) => `\`${a}\``).join(", ")}`] : []),
       `- Skills: ${c.definition.skills.map((s) => `\`${s}\``).join(", ")}`,
@@ -455,8 +483,15 @@ function align(home: string, tree: string): void {
   const alignment = alignContracts(tree, c.code);
   summary(alignmentSummary(alignment, c.code.delivery));
   const paths = alignedPaths(alignment);
-  if (paths.length === 0) return;
+  const contractCode = c.item.kind === "contract-code" && !currentRevision();
+  if (paths.length === 0) {
+    // "Next work" saw a copy that differs; an Amendment merged since may have undone the change.
+    if (contractCode) fail(`the Contract copies of ${c.code.target.id} are already in line with ${c.code.delivery.repository} at ${c.code.delivery.sha.slice(0, 7)}: there is no changed Contract to bring the code in line with`);
+    return;
+  }
   git(tree, ["add", "--all", "--", ...paths]);
+  // Code for a changed Contract: the change is the Agent's input, read-only in its view.
+  if (contractCode) writeFileSync(viewPaths(required("VIEW")).contractDiff, git(tree, ["diff", "--cached", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--", ...paths]));
   const identity = { GIT_AUTHOR_NAME: "aidlc adapter", GIT_AUTHOR_EMAIL: "adapter@aidlc.invalid", GIT_COMMITTER_NAME: "aidlc adapter", GIT_COMMITTER_EMAIL: "adapter@aidlc.invalid" };
   git(tree, ["commit", "--no-verify", "--quiet", "-m", "Contract copies in line (local)"], { env: { ...process.env, ...identity } });
 }
@@ -570,10 +605,11 @@ function check(home: string, tree: string, changes: string): void {
   if (head !== base) fail(`the publishing checkout is at ${head}, not at ${base} where the Agent worked`);
   const patchFile = join(changes, CHANGES_FILES.patch);
   const empty = !existsSync(patchFile) || statSync(patchFile).size === 0;
-  // An Amendment that finds its Artifact right changes nothing: its pull request, with an empty
-  // commit, still asks the owners, who approve the Artifact as it is or close it.
-  if (empty && !currentRevision() && required("STAGE") !== "amend") fail("the Agent changed nothing, so there is nothing to publish");
   const c = context(home);
+  // An Amendment that finds its Artifact right changes nothing: its pull request, with an empty
+  // commit, still asks the owners, who approve the Artifact as it is or close it. Code for a
+  // changed Contract publishes the copies in line even when the code needs no change.
+  if (empty && !currentRevision() && c.item.kind !== "amendment" && c.item.kind !== "contract-code") fail("the Agent changed nothing, so there is nothing to publish");
   if (c.code) {
     // As the agent job did before the Agent, from the same commit of the Delivery repository.
     const alignment = alignContracts(tree, c.code);
@@ -634,11 +670,15 @@ async function publish(home: string, tree: string, changes: string): Promise<voi
   const dates = revision ? { GIT_AUTHOR_DATE: revision.readAt, GIT_COMMITTER_DATE: revision.readAt } : {};
   const product = { repository: productRepository, sha: productSha };
   const commitEnv = { ...process.env, ...author, ...dates, GIT_COMMITTER_NAME: author.GIT_AUTHOR_NAME, GIT_COMMITTER_EMAIL: author.GIT_AUTHOR_EMAIL };
-  const message = c.code
+  const codeSubject: CodeSubject | null =
+    c.item.kind === "contract-code"
+      ? { contract: c.item.contract }
+      : c.code?.story
+        ? { story: subjectNameOf(c.item), storyTitle: String(c.code.story.frontMatter?.["title"] ?? title), tasks: c.code.tasks }
+        : null;
+  const message = codeSubject
     ? codeCommitMessage({
-        story: subjectNameOf(c.item),
-        storyTitle: String(c.code.story.frontMatter?.["title"] ?? title),
-        tasks: c.code.tasks,
+        subject: codeSubject,
         agent: c.definition.name,
         branch,
         product,
@@ -647,7 +687,7 @@ async function publish(home: string, tree: string, changes: string): Promise<voi
     : revision
       ? `${title}\n\nRevision ${revision.number} by the ${c.definition.name} Agent of the Work item ${branch}, answering ${[...revision.reviews, ...revision.amendments].map((r) => r.ref).join(", ")} of pull request #${revision.pullRequest}.\n\nProduct: ${productRepository}@${productSha}\n`
       : `${title}\n\nProposed by the ${c.definition.name} Agent for the Work item ${branch}.\n\nProduct: ${productRepository}@${productSha}\n`;
-  if (c.code) {
+  if (c.code && codeSubject) {
     // The Contract copies in line, as the adapter's own commit before the Agent's.
     const aligned = readFileSync(join(changes, ALIGNED_TREE), "utf8").trim();
     if (aligned !== git(tree, ["rev-parse", "HEAD^{tree}"]).trim()) {
@@ -655,7 +695,7 @@ async function publish(home: string, tree: string, changes: string): Promise<voi
       const before = git(tree, ["ls-tree", "-r", "--name-only", "HEAD", "--", OWN_CONTRACT, CONSUMED_CONTRACTS]).split("\n").filter((p) => p !== "");
       const copies = before.map((path) => ({ path, text: git(tree, ["show", `HEAD:${path}`]) }));
       const alignment = contractAlignment(c.code.target, approved, copies);
-      const alignmentMessage = alignmentCommitMessage({ story: subjectNameOf(c.item), delivery: c.code.delivery.repository, deliverySha: c.code.delivery.sha, alignment, product });
+      const alignmentMessage = alignmentCommitMessage({ subject: codeSubject, delivery: c.code.delivery.repository, deliverySha: c.code.delivery.sha, alignment, product });
       const commit = git(tree, ["commit-tree", aligned, "-p", "HEAD", "-F", "-"], { input: alignmentMessage, env: commitEnv }).trim();
       git(tree, ["reset", "--soft", "--quiet", commit]);
     }
@@ -702,7 +742,7 @@ async function publish(home: string, tree: string, changes: string): Promise<voi
   });
   const proxyReviewers = proxyReviewersOf(c.environment.roles);
   const ownership = c.product.approval_matrix[c.stage.repository]!;
-  const draft = c.item.kind === "code";
+  const draft = isCode(c.item);
   const unreadableGaps = readGaps(agentBody.text, codeOf(c.item)).unreadable;
   let reach: AmendmentReach | undefined;
   if (c.item.kind === "amendment") {
@@ -902,7 +942,7 @@ async function read(home: string, out: string): Promise<void> {
     paged<{ id: number; user: User; state: string; body: string | null; submitted_at: string | null; html_url: string }>(token, `${base}/pulls/${number}/reviews`),
     paged<{ id: number; pull_request_review_id: number | null; user: User; path: string; line: number | null; body: string; created_at: string; in_reply_to_id?: number }>(token, `${base}/pulls/${number}/comments`),
     paged<{ id: number; user: User; body: string | null; created_at: string; html_url: string }>(token, `${base}/issues/${number}/comments`),
-    paged<{ filename: string; previous_filename?: string }>(token, `${base}/pulls/${number}/files`),
+    paged<{ filename: string; previous_filename?: string; status?: string; patch?: string }>(token, `${base}/pulls/${number}/files`),
   ]);
   const snapshot: RevisionSnapshot = {
     pullRequest: { number: pr.number, state: pr.state, headRef: pr.head.ref, headRepository: pr.head.repo?.full_name ?? "", headSha: pr.head.sha, title: pr.title, body: pr.body ?? "", url: pr.html_url },
@@ -980,6 +1020,8 @@ async function read(home: string, out: string): Promise<void> {
   const lastCommitAt = snapshot.commits.map((k) => k.committedAt).sort().at(-1) ?? "";
   const checks = pr.draft ? latestChecksComment(snapshot.comments, appLogin, lastCommitAt) : null;
   if (checks !== null) writeFileSync(join(out, REVISION_FILES.checks), checks);
+  // Code for a changed Contract: the change of the copies the pull request makes, as its proposal had it.
+  if (c.item.kind === "contract-code") writeFileSync(join(out, REVISION_FILES.contract), contractChangeOfFiles(files));
   const server = process.env["GITHUB_SERVER_URL"] ?? "https://github.com";
   writeFileSync(join(out, REVISION_FILES.body), agentPartOfBody(pr.body ?? "", pr.title, { server, repository: repo, paths: files.map((f) => f.filename) }));
   // A Revision of an Amendment keeps the pull requests it answers, and reads its reach again.
