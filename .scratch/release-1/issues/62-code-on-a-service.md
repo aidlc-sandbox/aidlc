@@ -20,3 +20,11 @@
 evaluation knows it from `start.item.target` in `core/advance.ts`). The adapter's checkout of a
 Target repository from a run of another repository uses that run's `github.token`. That works
 for public sandbox repositories, but not for private ones.
+
+**2026-12-08, from ticket 59.** The push run of `depreciation#4` (merge `87135e6`) claimed
+`aidlc/code/DEP-E01-S01` in `aidlc-sandbox/depreciation-service` at its `main` (`dbdf4d1`). The
+adapter's `guard` failed with "the Stage "code" has no Work item in the adapter yet". DEP-E01-S01
+has one Task, `DEP-E01-S01-T1` on `depreciation-service`, with the operations
+`listFiscalPeriods` and `onFiscalPeriodStatusChanged`. To run it, delete
+that branch in `depreciation-service` and dispatch the `aidlc` stub of `depreciation` with no
+inputs.
