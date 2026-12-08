@@ -19,7 +19,7 @@
 //     No REST client or topic of a Catalog entry outside the Target's `reuses`.
 //   verdict <reports> <out>
 //     After the checks of a draft code pull request (core: core/code-work.ts): reads their results
-//     from NEEDS (`toJSON(needs)`) and the output each failed check kept under <reports>, writes
+//     from NEEDS (`toJSON(needs)`) and the output each failed check kept as <reports>/<check>.txt, writes
 //     the red-draft comment to <out>/checks.md and prints `red`. HEAD_REF names the branch,
 //     HEAD_SHA the commit checked and RUN_URL the run.
 //   red <home> <checks.md>
@@ -179,9 +179,6 @@ function catalogReuse(target: string, delivery: string, reference: string): void
   finish(problems, `no REST client or topic of ${t.id} matches a Catalog entry outside its reuses (${reuses.join(", ") || "none"}); ${catalog.length} entries read`);
 }
 
-/** The file each check job keeps its output in, under the reports folder, when it fails. */
-const CHECK_OUTPUT = "output.txt";
-
 function verdict(reports: string, out: string): void {
   const failed = failedChecks(JSON.parse(required("NEEDS")) as unknown);
   if (failed.length === 0) {
@@ -194,7 +191,7 @@ function verdict(reports: string, out: string): void {
     story,
     code,
     failed: failed.map((check) => {
-      const file = join(reports, `check-${check}`, CHECK_OUTPUT);
+      const file = join(reports, `${check}.txt`);
       return { check, output: existsSync(file) ? readFileSync(file, "utf8") : null };
     }),
     runUrl: required("RUN_URL"),

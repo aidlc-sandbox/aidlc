@@ -132,7 +132,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/check"
           log="$RUNNER_TEMP/build.log"
           [ -f "$log" ] || exit 0
-          { grep -E '^\[ERROR\]|FAIL|Tests run:.*(Failures: [1-9]|Errors: [1-9])|✕|●' "$log" || tail -n 80 "$log"; } | head -n 300 > "$RUNNER_TEMP/check/output.txt"
+          { grep -E '^\[ERROR\]|FAIL|Tests run:.*(Failures: [1-9]|Errors: [1-9])|✕|●' "$log" || tail -n 80 "$log"; } | head -n 300 > "$RUNNER_TEMP/check/devkit.txt"
 
       - name: Keep the output of the failed check
         if: failure()
@@ -233,7 +233,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p "$RUNNER_TEMP/check"
-          node home/product/scripts/target-checks.ts contracts target delivery | tee "$RUNNER_TEMP/check/output.txt"
+          node home/product/scripts/target-checks.ts contracts target delivery | tee "$RUNNER_TEMP/check/contracts.txt"
 
       - name: Keep the output of the failed check
         if: failure()
@@ -299,7 +299,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p "$RUNNER_TEMP/check"
-          node home/product/scripts/target-checks.ts rule-tests target delivery | tee "$RUNNER_TEMP/check/output.txt"
+          node home/product/scripts/target-checks.ts rule-tests target delivery | tee "$RUNNER_TEMP/check/rule-tests.txt"
 
       - name: Keep the output of the failed check
         if: failure()
@@ -374,7 +374,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p "$RUNNER_TEMP/check"
-          node home/product/scripts/target-checks.ts operations target delivery served/openapi.yaml | tee "$RUNNER_TEMP/check/output.txt"
+          node home/product/scripts/target-checks.ts operations target delivery served/openapi.yaml | tee "$RUNNER_TEMP/check/operations.txt"
 
       - name: Keep the output of the failed check
         if: failure()
@@ -455,7 +455,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p "$RUNNER_TEMP/check"
-          node home/product/scripts/target-checks.ts catalog-reuse target delivery reference | tee "$RUNNER_TEMP/check/output.txt"
+          node home/product/scripts/target-checks.ts catalog-reuse target delivery reference | tee "$RUNNER_TEMP/check/catalog-reuse.txt"
 
       - name: Keep the output of the failed check
         if: failure()
@@ -512,11 +512,11 @@ jobs:
           overlays=(deploy/overlays/*/)
           if [ ${#overlays[@]} -eq 0 ]; then
             mkdir -p "$RUNNER_TEMP/check"
-            echo "::error file=deploy/overlays::a service keeps its deployment descriptors in deploy/overlays/<environment>, and it has none" | tee "$RUNNER_TEMP/check/output.txt"
+            echo "::error file=deploy/overlays::a service keeps its deployment descriptors in deploy/overlays/<environment>, and it has none" | tee "$RUNNER_TEMP/check/deployment.txt"
             exit 1
           fi
           mkdir -p "$RUNNER_TEMP/check"
-          out="$RUNNER_TEMP/check/output.txt"
+          out="$RUNNER_TEMP/check/deployment.txt"
           for overlay in "${overlays[@]}"; do
             overlay="${overlay%/}"
             "$RUNNER_TEMP/kustomize" build "$overlay" > "$RUNNER_TEMP/manifests.yaml" 2>> "$out" || { echo "::error file=$overlay::kustomize build $overlay failed" | tee -a "$out"; exit 1; }
@@ -598,12 +598,14 @@ jobs:
         working-directory: home
         run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 
+      # One file per failed check, `<check>.txt`, all in one folder however many there are.
       - name: Fetch the output of the failed checks
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
           pattern: check-*
           path: reports
+          merge-multiple: true
 
       - name: Judge the checks
         id: verdict
