@@ -192,13 +192,11 @@ export function planProvisioning(snapshot: ProvisioningSnapshot, scaffolds: Read
       refusals.push(`${target.id}: the scaffolder ${target.scaffolder} writes files that only the product writes (overlay, Contract copies, agent configuration): ${owned.join(", ")}`);
       continue;
     }
-    const contractsOf = (id: string, folder: string): SnapshotFile[] =>
-      snapshot.contractTexts.filter((f) => f.path.startsWith(`${id}/`)).map((f) => ({ path: `${folder}/${f.path.slice(id.length + 1)}`, text: f.text }));
-    const own = target.kind === "service" ? contractsOf(target.id, OWN_CONTRACT) : [];
-    const consumed = target.consumes.flatMap((provider) => contractsOf(provider, `${CONSUMED_CONTRACTS}/${provider}`));
+    const copies = contractCopies(target, snapshot.contractTexts).map((f) => ({ path: f.path, text: f.text }));
+    const own = copies.filter((f) => f.path.startsWith(`${OWN_CONTRACT}/`));
     const overlay = renderSkeleton(snapshot.overlay, { HOME_REPOSITORY: snapshot.homeRepository, DELIVERY_REPOSITORY: snapshot.delivery, KIND: target.kind });
     const codeowners = codeownersFile(snapshot.product, snapshot.environment, target.kind);
-    const files = [...scaffold, ...own, ...consumed, ...overlay, codeowners];
+    const files = [...scaffold, ...copies, ...overlay, codeowners];
     const paths = files.map((f) => f.path);
     const twice = paths.filter((p, i) => paths.indexOf(p) !== i);
     if (twice.length > 0) throw new Error(`${target.id}: the first commit would write ${[...new Set(twice)].join(", ")} twice`);
@@ -228,6 +226,21 @@ export function planProvisioning(snapshot: ProvisioningSnapshot, scaffolds: Read
   return { plan: { delivery: snapshot.delivery, provisioned: targets.provisioned, targets: plans } };
 }
 
+/**
+ * The Contract copies a Target holds: a service's own approved Contract in `src/main/contracts/`,
+ * and every file of each Contract it consumes in `contracts/<provider>/`. `approved` holds the
+ * files of the Delivery repository's `docs/contracts/`, paths relative to it; `source` is that path.
+ */
+export function contractCopies(
+  target: { id: string; kind: string; consumes: readonly string[] },
+  approved: readonly SnapshotFile[],
+): Array<SnapshotFile & { source: string }> {
+  const of = (id: string, folder: string): Array<SnapshotFile & { source: string }> =>
+    approved.filter((f) => f.path.startsWith(`${id}/`)).map((f) => ({ path: `${folder}/${f.path.slice(id.length + 1)}`, text: f.text, source: f.path }));
+  const own = target.kind === "service" ? of(target.id, OWN_CONTRACT) : [];
+  return [...own, ...target.consumes.flatMap((provider) => of(provider, `${CONSUMED_CONTRACTS}/${provider}`))];
+}
+
 /** Whether a path is a Contract copy: the product writes those, never a scaffolder or an Agent. */
 export function isContractCopy(path: string): boolean {
   return path.startsWith(`${OWN_CONTRACT}/`) || path.startsWith(`${CONSUMED_CONTRACTS}/`);
@@ -247,7 +260,7 @@ function callsHome(stub: string, home: string): boolean {
 }
 
 /** The Delivery repository a Target's stub names in `with: delivery:`; null when it names none. */
-function deliveryNamedBy(stub: string): string | null {
+export function deliveryNamedBy(stub: string): string | null {
   const match = stub.match(/^\s*delivery:\s*["']?([^"'\s#]+)["']?\s*(?:#.*)?$/m);
   return match ? match[1]! : null;
 }

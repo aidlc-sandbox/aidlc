@@ -188,8 +188,10 @@ A Target repository has the same two, written by provisioning:
 - **`checks`** is the CI overlay. It calls the reusable workflow `target-checks` with the
   Target's kind, which runs the Devkit template's own checks: for a service, the Devkit
   libraries installed from the Reference repository at the pinned tag, then the template's
-  Maven build; for an app, the template's build, lint and tests. The Product's own checks on
-  code join it with the work that builds them.
+  Maven build; for an app, the template's build, lint and tests. Next to them it runs the
+  product's own checks on code, and its last job marks a draft code pull request ready once
+  every check has passed: see
+  [The code quality bar](agents-and-runtimes.md#the-code-quality-bar).
 
 A called workflow runs in its caller's context: `github.*`, its token and the `agent`
 environment are the caller's, and only `job.workflow_repository` and `job.workflow_sha` name
@@ -247,6 +249,6 @@ Provisioning's `validate` reads with the workflow's own token, which sees only p
 repositories: with private Delivery and Target repositories it must check out the Delivery
 repository with a token that can read it, and only `create`, with the provisioning App's
 token, sees a private repository whose name the manifest takes. The `target-checks` workflow
-checks out the Devkit from the Reference repository, which needs a token when that repository
-is private, and its builds download from Maven Central and the npm registry, which a corporate
+checks out the Delivery repository and the Devkit and the Catalog from the Reference repository,
+which need a token when those repositories are private, and its builds download from Maven Central and the npm registry, which a corporate
 network may replace with a mirror.

@@ -176,6 +176,64 @@ a marker. After the run it removes them and fails unless the CLI listed no Skill
 command and no message of the Agent carries a marker. It is run again whenever the pinned CLI
 version changes.
 
+## The code quality bar
+
+A code pull request in a Target repository is checked by the Target's CI overlay, the `checks`
+stub that calls the reusable workflow `target-checks`
+([The repositories of a Run](repositories.md#stubs)). Its checks come from two places, and
+every one is required by the Target's ruleset; the list is on the
+[reference page](reference.md#baseline-per-kind-of-repository).
+
+- **The Standards' own checks come from the Devkit.** `devkit` runs what the Target's template
+  carries from its first commit: for a service, the Maven build with the formatter, the layer
+  test, the tests on Dev Services, the OpenAPI match test and the coverage threshold; for an
+  app, the build, lint with the design-system rules, and the tests with their accessibility
+  checks and coverage threshold. They are the company's checks, and they change with the
+  Devkit, never with the product.
+- **The product's checks** say what no Standard can, from the
+  [Delivery repository](../../GLOSSARY.md#workflow) that the Target's `aidlc` stub names at the
+  pull request's base, so that a pull request cannot point them elsewhere. Their pure core is
+  [`target-checks.ts`](../../product/scripts/core/target-checks.ts):
+  - **`contracts`** (both kinds): `src/main/contracts/` holds exactly the service's own approved
+    Contract and `contracts/<provider>/` exactly the Contracts the Target consumes, byte for
+    byte, as on the Delivery repository's `main`. This check, not code ownership, stops a code
+    pull request from changing a Contract; a Contract changed upstream fails it until its copies
+    reach the Target.
+  - **`rule-tests`** (service): every rule in the `covers` of a story whose code is in the
+    Target has a test that carries the rule's identifier, and so does every worked example
+    named there or of a section named there, subsections included. A test carries it in its
+    method name (`DEP_BR_036` works where a hyphen cannot), its parameterized name or a
+    `@DisplayName`; a comment does not count. The stories are the one the branch names
+    (`aidlc/code/<story>`) and those the `Refs:` trailers of the commits name, so a later pull
+    request that drops an earlier story's tests fails too.
+  - **`operations`** (service): every OpenAPI operation of those stories' Tasks on this Target is
+    served. `devkit` stores the OpenAPI document the build generates, and the check looks for
+    each operation's `operationId` in it. The Devkit's OpenAPI match test checks the other
+    direction: that every served operation is in the Contract, as the Contract declares it.
+    AsyncAPI operations are left to the self-review and the Tech Lead.
+  - **`catalog-reuse`** (service): no REST client and no topic of the code matches a Catalog
+    entry outside the `reuses` of the accepted architecture decisions for this Target. The
+    clients are the `quarkus.rest-client` and `mp-rest` keys of every `application*.properties`
+    and the `@RegisterRestClient` annotations, and match an entry when their key or URL names
+    its service as a whole word; the topics are those of the messaging channels, and match an
+    entry that publishes them or takes commands on them. The check reads every entry's
+    `integration.md` at the pinned tag, which the Code Agent never sees
+    ([ADR-0009](../adr/0009-a-stage-sees-only-the-reference-material-it-is-entitled-to.md)).
+  - **`deployment`** (service): `kustomize build` of every overlay under `deploy/overlays/`, and
+    `kubeconform` in strict mode on what it builds. No cluster is touched.
+
+  For an app the four service checks pass with nothing to check, so both kinds report the same
+  checks.
+- **The last job, `ready`,** marks a draft code pull request ready for review once every check
+  has passed, with the agent App's token in the `agent` environment, and GitHub then asks its
+  code owners. Only a draft whose branch is `aidlc/code/…` in the Target itself is marked, and
+  only for the agent App's and the operator's events; a person's own draft, and a red one, stay
+  drafts.
+
+The Code Agent runs the Devkit's build, lint and tests in its own run before the adapter opens
+the draft, so a red draft is rare. What some checks cannot see is left to the Agent's
+self-review against the Standards and the story, and to the Tech Lead.
+
 ## Portability
 
 On `gh-aw` ([ADR-0013](../adr/0013-release-1-builds-both-runtime-adapters.md)) the same
@@ -190,3 +248,10 @@ Ubuntu runners have one, and a corporate self-hosted runner needs it installed, 
 naming it. The renderer and its checks are product scripts, so `gh-aw` runs the same
 `design.ts render` before its `safe-outputs` push; the static kit comes from the Devkit at the
 pinned tag on both runtimes.
+
+The product's checks of a Target are product scripts and run the same under `gh-aw`, which
+only replaces how the Code Agent runs. `deployment` downloads `kustomize` and `kubeconform` from
+their GitHub releases, checked against their published checksums, and `kubeconform` downloads
+the Kubernetes schemas from GitHub; a corporate runner without that access needs them mirrored.
+The checks read the Delivery repository and the Reference repository with the workflow's own
+token, which sees only public repositories: private ones need a token that can read them.

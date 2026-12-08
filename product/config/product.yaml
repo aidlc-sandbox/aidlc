@@ -88,9 +88,15 @@ baseline:
     role_team_access: write
     ruleset:
       require_code_owner_review: true
-      # The Devkit template's own checks, run by the CI overlay that provisioning writes.
+      # Run by the CI overlay that provisioning writes: the Devkit template's own checks, then the
+      # product's. An app passes the four service checks with nothing to check.
       required_checks:
         - checks / devkit
+        - checks / contracts
+        - checks / rule-tests
+        - checks / operations
+        - checks / catalog-reuse
+        - checks / deployment
       dismiss_stale_reviews_on_push: true
       allowed_merge_methods: [merge]
       bypass_actors: []

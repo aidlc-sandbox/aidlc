@@ -290,7 +290,7 @@ test("CODEOWNERS gives everything to the Tech Lead and .github/ to the operator"
   assert.deepEqual(lines, ["* @northwind/nw-tech-lead", "/.github/ @the-operator"]);
 });
 
-test("the Target repository takes the baseline of its kind: ruleset with the Devkit check, Tech Lead team, agent environment", () => {
+test("the Target repository takes the baseline of its kind: ruleset with the Devkit and product checks, Tech Lead team, agent environment", () => {
   const service = target(planProvisioning(snapshot(), SCAFFOLDS), "depreciation-service");
   assert.equal(service.name, "depreciation-service");
   assert.equal(service.create.visibility, "public");
@@ -300,7 +300,7 @@ test("the Target repository takes the baseline of its kind: ruleset with the Dev
   assert.deepEqual(checks?.parameters, {
     strict_required_status_checks_policy: false,
     do_not_enforce_on_create: true,
-    required_status_checks: [{ context: "checks / devkit" }],
+    required_status_checks: ["devkit", "contracts", "rule-tests", "operations", "catalog-reuse", "deployment"].map((job) => ({ context: `checks / ${job}` })),
   });
   assert.deepEqual(service.agentEnvironment, {
     name: "agent",

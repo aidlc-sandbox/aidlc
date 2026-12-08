@@ -55,7 +55,7 @@ visibility of new repositories is a setting of the environment.
 | --- | --- | --- | --- |
 | `role_team_access` | `write` | `write` | `write` |
 | `ruleset.require_code_owner_review` | yes | yes | yes |
-| `ruleset.required_checks` | `checks / specification-index`, `checks / plan-coverage`, `checks / architecture-decisions`, `checks / catalog-consultation`, `checks / repository-manifest`, `checks / stories`, `checks / designs` | `checks / devkit` | `checks / devkit` |
+| `ruleset.required_checks` | `checks / specification-index`, `checks / plan-coverage`, `checks / architecture-decisions`, `checks / catalog-consultation`, `checks / repository-manifest`, `checks / stories`, `checks / designs` | `checks / devkit`, `checks / contracts`, `checks / rule-tests`, `checks / operations`, `checks / catalog-reuse`, `checks / deployment` | `checks / devkit`, `checks / contracts`, `checks / rule-tests`, `checks / operations`, `checks / catalog-reuse`, `checks / deployment` |
 | `ruleset.dismiss_stale_reviews_on_push` | yes | yes | yes |
 | `ruleset.allowed_merge_methods` | `merge` | `merge` | `merge` |
 | `ruleset.bypass_actors` | none | none | none |
