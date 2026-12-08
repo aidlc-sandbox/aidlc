@@ -19,11 +19,13 @@ flowchart LR
     startrun[start-run]
     reusable[aidlc reusable workflow]
     checks[delivery-checks reusable workflow]
+    tchecks[target-checks reusable workflow]
     receivers[provisioning, Jira mirror, review]
   end
   subgraph reference [Reference repository, pinned tag]
     specs[/Functional specifications/]
     standards[/Standards index/]
+    devkit[/Devkit templates and libraries/]
   end
   subgraph delivery [Delivery repository]
     dstub[Stubs]
@@ -31,8 +33,8 @@ flowchart LR
     artifacts[/Artifacts/]
   end
   subgraph targets [Target repositories]
-    tstub[Stub naming the Delivery repository]
-    code[/Code/]
+    tstub[Stubs naming the Delivery repository]
+    code[/Code and Contract copies/]
   end
   specs -- copied, frozen --> dspec
   standards -- "the code is no Standards prefix" --> startrun
@@ -41,8 +43,11 @@ flowchart LR
   dstub -- "calls at main, secrets: inherit" --> reusable
   dstub -- "calls at main" --> checks
   tstub -- "calls at main, secrets: inherit" --> reusable
+  tstub -- "calls at main" --> tchecks
   reusable -- "repository dispatches, agent App" --> receivers
-  receivers -- "provisioning creates" --> targets
+  receivers -- "provisioning creates, provisioning App" --> targets
+  devkit -- "template renamed, without its example" --> code
+  artifacts -- "approved Contracts copied" --> code
 ```
 
 ## Starting a Run
@@ -100,6 +105,64 @@ values the baseline applies are on the [reference page](reference.md#baseline-pe
 fails after creating the repository, the repository stays as it is: delete it and dispatch
 again.
 
+## Provisioning the Target repositories
+
+The repository manifest, `docs/repositories.yaml`, is an Artifact of the Architecture pull
+request: it names each Target, its kind (`service` or `app`), its repository, the Devkit
+scaffolder it starts from, the Targets whose Contracts it consumes and the decision that
+motivates it ([Artifact checks](artifact-checks.md)). DevOps owns it
+([Who approves what](ownership.md)), so no Target repository exists that DevOps did not
+approve. When the merge reaches `main`, the Delivery repository's stub sends the `provisioning`
+dispatch (below), and the home repository's `provisioning` workflow creates every Target
+repository that does not exist yet. The script is `product/scripts/provisioning.ts`, a pure core
+and an executor like start-run's, and the two share the code that creates a repository and
+applies its baseline.
+
+Nothing in the dispatch is trusted. It only names the Delivery repository, and **`validate`**,
+which holds no secret, refuses everything and creates nothing when:
+
+- the dispatch comes from anyone but the agent App, which the stubs send it with, or the
+  operator, who may send it again by hand as a recovery; or not from `main`;
+- the repository it names is not a repository of the organization, or not a Delivery repository
+  of this Product (its `aidlc` stub does not call the home repository);
+- that repository's `main` does not require code-owner review, so a manifest there has passed
+  no Gate;
+- the manifest at `main` does not validate against its schema, or fails what the Architecture
+  check of the manifest checks: its scaffolders, decisions and Contracts must exist, at the
+  Reference repository's pinned tag;
+- a scaffolder is not a `scaffolder` row of the Devkit index;
+- a Target's repository name exists and is not already a Target of this Delivery repository.
+  Provisioning only creates: an existing name is an error, never a takeover. A Target whose
+  repository exists and whose stub names this Delivery repository was provisioned before, and
+  is left alone, so a second dispatch creates only what is new.
+
+For each new Target it runs the scaffolder's rename script from the Reference repository at the
+pinned tag, with `--without-example`, and plans one first commit:
+
+- the Devkit template, renamed for the Target and without the template's example, which stays in
+  the Devkit as the pattern Code follows;
+- for a service, its own approved Contract, copied unchanged into `src/main/contracts/`;
+- the copies of the Contracts it consumes, unchanged, in `contracts/<provider>/`;
+- the product's overlay (`product/skeletons/target-overlay/`): the two stubs below;
+- the CODEOWNERS derived for its kind ([Who approves what](ownership.md)).
+
+A scaffolder that would write the overlay, a Contract copy or agent configuration is refused.
+Contract copies and the overlay are protected paths, which no Agent may write
+([Guardrails and audit](guardrails-and-audit.md)).
+
+**`create`** runs only for an admitted dispatch, in the `provisioning` environment, and only
+when there is something to create. It plans again with the provisioning App's token, which sees
+private repositories too, creates each repository, pushes its first commit, then applies the
+baseline of its kind as start-run does for a Delivery repository: team access, the derived
+ruleset, the `agent` environment with its branch policy and secrets, and Actions retention.
+Nothing starts when it finishes. No pull request is opened, so the Tech Lead never reviews a
+skeleton, and Code finds the repository when its story's Gate has passed
+([The Run and "next work"](run-and-next-work.md)). If `create` fails after creating a
+repository, delete it and send the dispatch again.
+
+The template's own checks pass on the first commit: the Devkit makes sure of it, by building
+both templates renamed without their example in its own CI.
+
 ## Stubs
 
 A stub is a workflow of a Run repository with no logic. It calls a reusable workflow of the
@@ -116,6 +179,16 @@ contract between a Run repository and the Product. The Delivery repository has t
   without its index, and the [coverage check](artifact-checks.md#coverage) of the Plan. GitHub
   names a check of a called workflow `<stub job> / <check job>`, and that is the name the
   ruleset requires; the list is on the [reference page](reference.md#baseline-per-kind-of-repository).
+
+A Target repository has the same two, written by provisioning:
+
+- **`aidlc`** calls the same reusable workflow and names the Delivery repository whose Run the
+  Target belongs to, so that an event of the Target wakes an evaluation of that Run.
+- **`checks`** is the CI overlay. It calls the reusable workflow `target-checks` with the
+  Target's kind, which runs the Devkit template's own checks: for a service, the Devkit
+  libraries installed from the Reference repository at the pinned tag, then the template's
+  Maven build; for an app, the template's build, lint and tests. The Product's own checks on
+  code join it with the work that builds them.
 
 A called workflow runs in its caller's context: `github.*`, its token and the `agent`
 environment are the caller's, and only `job.workflow_repository` and `job.workflow_sha` name
@@ -146,8 +219,8 @@ the `agent` environment. It admits the operator, the Proxy reviewers and the age
 because the App's own events (a pull request opened, a Revision pushed, a stopped Work item)
 are the ones the `review` workflow must hear about.
 
-The receivers are built after start-run. Until they are, the reusable workflow sends
-dispatches that nothing receives.
+`provisioning` has its receiver, described above. The other receivers are built later; until
+they are, the reusable workflow sends dispatches that nothing receives.
 
 ### Revisions
 
@@ -168,3 +241,11 @@ reusable workflows, and a private home repository must also be readable by the c
 for the reusable workflows to check out the product's scripts; `validate` must check out a
 private Reference repository with a token that can read it. The organization of the corporate environment file must be the one the
 Run repositories live in, because called workflows choose their environment file by it.
+
+Provisioning's `validate` reads with the workflow's own token, which sees only public
+repositories: with private Delivery and Target repositories it must check out the Delivery
+repository with a token that can read it, and only `create`, with the provisioning App's
+token, sees a private repository whose name the manifest takes. The `target-checks` workflow
+checks out the Devkit from the Reference repository, which needs a token when that repository
+is private, and its builds download from Maven Central and the npm registry, which a corporate
+network may replace with a mirror.

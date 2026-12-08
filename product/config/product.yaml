@@ -86,7 +86,9 @@ baseline:
     role_team_access: write
     ruleset:
       require_code_owner_review: true
-      required_checks: []
+      # The Devkit template's own checks, run by the CI overlay that provisioning writes.
+      required_checks:
+        - checks / devkit
       dismiss_stale_reviews_on_push: true
       allowed_merge_methods: [merge]
       bypass_actors: []
@@ -97,9 +99,11 @@ baseline:
   app: *target_baseline
 
 # Never writable by any Agent, whatever its definition's `writes` says (ADR-0012). The CI
-# overlay of a Target lives under `.github/`; contract copies under `contracts/`.
+# overlay of a Target lives under `.github/`; contract copies under `src/main/contracts/` (a
+# service's own) and `contracts/` (those a Target consumes).
 protected_paths:
   - .github/**
+  - src/main/contracts/**
   - contracts/**
   - docs/specification.md
   - docs/specification.index.md

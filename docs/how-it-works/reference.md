@@ -55,7 +55,7 @@ visibility of new repositories is a setting of the environment.
 | --- | --- | --- | --- |
 | `role_team_access` | `write` | `write` | `write` |
 | `ruleset.require_code_owner_review` | yes | yes | yes |
-| `ruleset.required_checks` | `checks / specification-index`, `checks / plan-coverage`, `checks / architecture-decisions`, `checks / catalog-consultation`, `checks / repository-manifest` | none | none |
+| `ruleset.required_checks` | `checks / specification-index`, `checks / plan-coverage`, `checks / architecture-decisions`, `checks / catalog-consultation`, `checks / repository-manifest` | `checks / devkit` | `checks / devkit` |
 | `ruleset.dismiss_stale_reviews_on_push` | yes | yes | yes |
 | `ruleset.allowed_merge_methods` | `merge` | `merge` | `merge` |
 | `ruleset.bypass_actors` | none | none | none |
@@ -71,6 +71,7 @@ visibility of new repositories is a setting of the environment.
 Never writable by any Agent, whatever its definition's `writes` says ([ADR-0012](../adr/0012-guardrails-limit-what-an-agent-can-reach-not-what-it-can-run.md)):
 
 - `.github/**`
+- `src/main/contracts/**`
 - `contracts/**`
 - `docs/specification.md`
 - `docs/specification.index.md`
@@ -132,7 +133,7 @@ Both files share [one schema](../../product/schemas/environment.schema.json) ([A
 | `threat_detection` | _unknown_ | yes |
 | `github.organization` | _unknown_ | `aidlc-sandbox` |
 | `github.reference_repository` | _unknown_ | `reference` |
-| `github.reference_tag` | _unknown_ | `v0.4.0` |
+| `github.reference_tag` | _unknown_ | `v0.6.0` |
 | `github.new_repository_visibility` | `private` | `public` |
 | `github.operator` | _unknown_ | `fabio-vitali` |
 | `github.agent_app` | _unknown_ | `aidlc-sandbox-agent` |

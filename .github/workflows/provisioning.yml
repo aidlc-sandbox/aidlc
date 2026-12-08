@@ -1,0 +1,191 @@
+# Provisioning (ADR-0008): when a merge changes the repository manifest of a Delivery
+# repository, its stub sends `provisioning` here with the agent App's token, and every new
+# Target repository of the manifest is created. The dispatch is never trusted: it only names the
+# Delivery repository, and `validate`, which holds no secret, reads the manifest again from that
+# repository's protected `main`, validates it and finds every refusal before anything is created.
+# An existing repository name is an error, unless that repository is already a Target of the
+# same Delivery repository. `create`, in the `provisioning` environment, plans again with the
+# provisioning App's token, creates each repository with its first commit (the Devkit template
+# renamed without its example, the Contracts, the product's overlay), then applies the baseline
+# and writes the `agent` environment's secrets. It runs no Agent, and nothing starts when it
+# finishes: Code finds the repository when its story's Gate has passed.
+name: provisioning
+
+on:
+  repository_dispatch:
+    types: [provisioning]
+
+permissions: {}
+
+concurrency:
+  group: provisioning
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      actors: ${{ steps.dispatch.outputs.actors }}
+      delivery: ${{ steps.dispatch.outputs.delivery }}
+      count: ${{ steps.plan.outputs.count }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Read the dispatch
+        id: dispatch
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
+          PAYLOAD_REPOSITORY: ${{ github.event.client_payload.repository }}
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: node product/scripts/provisioning.ts dispatch
+
+      - name: Check out the Delivery repository at main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.dispatch.outputs.delivery }}
+          ref: main
+          path: .delivery
+          persist-credentials: false
+
+      - name: Check out the Reference repository at its pinned tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.dispatch.outputs.reference_repository }}
+          ref: ${{ steps.dispatch.outputs.reference_tag }}
+          path: .reference
+          persist-credentials: false
+
+      - name: Validate the manifest and plan the Target repositories
+        id: plan
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
+          DELIVERY: ${{ steps.dispatch.outputs.delivery }}
+          GH_TOKEN: ${{ github.token }}
+        run: node product/scripts/provisioning.ts plan .delivery .reference "$RUNNER_TEMP/plan.json"
+
+  create:
+    needs: validate
+    # The agent App's dispatch, or the operator's: the provisioning environment holds the
+    # provisioning App's key. Nothing to create, nothing to run.
+    if: >-
+      needs.validate.outputs.count != '0' &&
+      contains(fromJSON(needs.validate.outputs.actors), github.actor) &&
+      contains(fromJSON(needs.validate.outputs.actors), github.triggering_actor)
+    runs-on: ubuntu-latest
+    environment: provisioning
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Read the dispatch
+        id: dispatch
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
+          PAYLOAD_REPOSITORY: ${{ github.event.client_payload.repository }}
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: node product/scripts/provisioning.ts dispatch
+
+      - name: Mint the provisioning App token for the organization
+        id: organization-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.PROVISIONING_CLIENT_ID }}
+          private-key: ${{ secrets.PROVISIONING_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+
+      - name: Check out the Delivery repository at main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.dispatch.outputs.delivery }}
+          ref: main
+          path: .delivery
+          token: ${{ steps.organization-token.outputs.token }}
+          persist-credentials: false
+
+      - name: Check out the Reference repository at its pinned tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.dispatch.outputs.reference_repository }}
+          ref: ${{ steps.dispatch.outputs.reference_tag }}
+          path: .reference
+          token: ${{ steps.organization-token.outputs.token }}
+          persist-credentials: false
+
+      # Again, with the App's token, which sees every repository of the organization.
+      - name: Validate the manifest and plan the Target repositories
+        id: plan
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
+          DELIVERY: ${{ steps.dispatch.outputs.delivery }}
+          GH_TOKEN: ${{ steps.organization-token.outputs.token }}
+        run: node product/scripts/provisioning.ts plan .delivery .reference "$RUNNER_TEMP/plan.json"
+
+      - name: Create the repositories
+        env:
+          GH_TOKEN: ${{ steps.organization-token.outputs.token }}
+        run: node product/scripts/provisioning.ts create "$RUNNER_TEMP/plan.json"
+
+      - name: Mint the provisioning App token for the new repositories
+        id: repository-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.PROVISIONING_CLIENT_ID }}
+          private-key: ${{ secrets.PROVISIONING_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.plan.outputs.names }}
+
+      - name: Push each first commit, then apply the baseline
+        env:
+          GH_TOKEN: ${{ steps.repository-token.outputs.token }}
+          APP_SLUG: ${{ steps.repository-token.outputs.app-slug }}
+        run: node product/scripts/provisioning.ts configure "$RUNNER_TEMP/plan.json"
+
+      - name: Write the secrets of each agent environment
+        env:
+          GH_TOKEN: ${{ steps.repository-token.outputs.token }}
+          AGENT_CLIENT_ID: ${{ secrets.AGENT_CLIENT_ID }}
+          AGENT_PRIVATE_KEY: ${{ secrets.AGENT_PRIVATE_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          plan="$RUNNER_TEMP/plan.json"
+          for index in $(jq -r '.targets | keys[]' "$plan"); do
+            repository="$(jq -r --argjson i "$index" '.targets[$i] | .organization + "/" + .name' "$plan")"
+            environment="$(jq -r --argjson i "$index" '.targets[$i].agentEnvironment.name' "$plan")"
+            for name in $(jq -r --argjson i "$index" '.targets[$i].agentEnvironment.secrets[]' "$plan"); do
+              value="${!name:-}"
+              if [ -z "$value" ]; then
+                echo "::error::$name is empty in the provisioning environment"
+                exit 1
+              fi
+              printf '%s' "$value" | gh secret set "$name" --repo "$repository" --env "$environment"
+            done
+            echo "- secrets of \`$environment\` in \`$repository\`: $(jq -r --argjson i "$index" '.targets[$i].agentEnvironment.secrets | join(", ")' "$plan")" >> "$GITHUB_STEP_SUMMARY"
+          done

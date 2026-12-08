@@ -254,8 +254,9 @@ Run's **Artifacts**, but not code. The operator creates it by starting the Run.
 _Avoid_: project repo, run repo
 
 **Target repository**:
-The repository that holds the code of one **Target**. It is created from a repository manifest
-approved at the Architecture **Gate**.
+The repository that holds the code of one **Target**. It is created by provisioning from a
+repository manifest approved at the Architecture **Gate**: its first commit is a **Devkit**
+template without its example, the Target's Contract copies and the Product's stubs.
 _Avoid_: service repo, code repo
 
 **Stub**:

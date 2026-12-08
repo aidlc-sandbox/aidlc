@@ -14,7 +14,7 @@ github:
   organization: aidlc-sandbox
   reference_repository: reference
   # Also the version of the scaffolders.
-  reference_tag: v0.4.0
+  reference_tag: v0.6.0
   new_repository_visibility: public
   # Admitted by the actor guard; owns what the Approval matrix gives to `operator`.
   operator: fabio-vitali
