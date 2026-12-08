@@ -61,6 +61,41 @@ flowchart TB
 The Run is over when nothing can start and nothing is open. Nothing is started by that
 verdict: the evaluation that reaches it says so in its summary.
 
+## Choosing the Run scope
+
+The [Run scope](../../GLOSSARY.md#workflow) is `docs/run.yaml` on `main` of the Delivery
+repository: `all` of the Plan's epics, or a list of epic identifiers. Absent, the Run takes no
+epic yet, so a Run stops after Architecture until the operator chooses. The operator chooses
+with one dispatch of the home repository's `scope` workflow, naming the Bounded context and
+`all` or the epics, separated by commas or spaces
+([`scope.ts`](../../product/scripts/scope.ts), core
+[`core/scope.ts`](../../product/scripts/core/scope.ts)).
+
+The dispatch opens a pull request on `aidlc/scope/<code>` in the Delivery repository, authored
+by the agent App, that changes only `docs/run.yaml`. The operator owns that path
+([Who approves what](ownership.md)), approves and merges it like any other, and the merge wakes
+the evaluation that starts Stories of each epic now in the Run scope. It is no Work item: no
+Agent runs and nothing claims the branch. The file is a protected path, so no Agent writes it
+either ([Guardrails and audit](guardrails-and-audit.md)).
+
+**`validate`** holds no secret, and refuses, opening nothing, when:
+
+- the dispatch does not come from the operator, as actor and as triggering actor, or not from
+  `main`;
+- the Bounded context does not name a Delivery repository of this Product (its `aidlc` stub
+  does not call the home repository);
+- the Plan is not on `main` yet, or an identifier named is not an epic on `main`;
+- a pull request of the Run scope is still open: merge or close it first;
+- the scope asked for is the one on `main` already. `all` equals only `all`, because it also
+  takes an epic that a later Amendment of the Plan adds, and naming every epic does not.
+
+**`open`** runs only for the operator, in the `agent` environment. It reads again with an agent
+App token for that one repository, writes one commit on the `main` commit it read, moves the
+branch there (a branch left by an earlier pull request of the Run scope is reused) and opens the
+pull request. Its body says what comes into the Run scope and what leaves it. An epic that
+leaves keeps everything already open: the scope only ever starts work. An open pull request of
+the Run scope keeps the Run from being over.
+
 ## Branches are identities and claims
 
 A Work item's branch name is its identity, and creating the branch is its claim:
@@ -139,4 +174,7 @@ Every evaluation lists them in its summary. The ways on are native gestures:
 ([ADR-0013](../adr/0013-release-1-builds-both-runtime-adapters.md)). In the
 corporate environment the repositories are private: the read-only token for the organization
 reads them as it reads public ones, but the adapter's checkout of a Target repository from a
-run of another repository needs a token that can read it.
+run of another repository needs a token that can read it. The `scope` dispatch has no Agent and
+is the same on both Runtimes; its `validate` reads the Delivery repository with the home
+repository's own token, which cannot read a private repository, so in the corporate
+environment it needs a read-only App token, as `open` already has.

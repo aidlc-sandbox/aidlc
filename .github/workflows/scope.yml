@@ -1,0 +1,109 @@
+# The Run scope (ADR-0011): the operator chooses the epics a Run takes beyond Architecture, all of
+# the Plan's or named ones. The dispatch opens a pull request in the Delivery repository, on
+# `aidlc/scope/<code>`, that changes only `docs/run.yaml`; the operator owns that path, approves
+# and merges, and the merge wakes the evaluation that starts Stories. It is no Work item and runs
+# no Agent. Every refusal is found by `validate`, which holds no secret: only the operator gets
+# past it, from `main`, naming a Delivery repository of this home repository whose Plan is on
+# `main` and epics that are on `main`. `open`, in the `agent` environment, reads again with the
+# agent App's token for that repository alone, then commits and opens the pull request.
+name: scope
+
+on:
+  workflow_dispatch:
+    inputs:
+      context:
+        description: "Bounded context, kebab-case: the name of its Delivery repository (depreciation)"
+        required: true
+        type: string
+      epics:
+        description: "all, or epic identifiers separated by commas or spaces (DEP-E01, DEP-E02)"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: scope-${{ inputs.context }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      operator: ${{ steps.plan.outputs.operator }}
+      delivery: ${{ steps.plan.outputs.delivery }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Validate the request and plan the pull request
+        id: plan
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
+          CONTEXT: ${{ inputs.context }}
+          EPICS: ${{ inputs.epics }}
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          GH_TOKEN: ${{ github.token }}
+        run: node product/scripts/scope.ts plan "$RUNNER_TEMP/plan.json"
+
+  open:
+    needs: validate
+    # The operator only: the agent environment holds the App's key.
+    if: needs.validate.outputs.operator == github.actor && needs.validate.outputs.operator == github.triggering_actor
+    runs-on: ubuntu-latest
+    environment: agent
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Mint the agent App's token for the Delivery repository
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ needs.validate.outputs.delivery }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      # Again, with the App's token: what `validate` read may have changed since.
+      - name: Validate the request and plan the pull request
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
+          CONTEXT: ${{ inputs.context }}
+          EPICS: ${{ inputs.epics }}
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: node product/scripts/scope.ts plan "$RUNNER_TEMP/plan.json"
+
+      - name: Commit docs/run.yaml and open the pull request
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: node product/scripts/scope.ts open "$RUNNER_TEMP/plan.json"

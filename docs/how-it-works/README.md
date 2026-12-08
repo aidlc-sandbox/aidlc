@@ -13,7 +13,7 @@ value.
 2. [The repositories of a Run](repositories.md): the four kinds of repository, starting a Run,
    stubs and their repository dispatches.
 3. [The Run and "next work"](run-and-next-work.md): what wakes an evaluation, what starts each
-   Work item, branches as claims, stopped Work items and the ways on.
+   Work item, choosing the Run scope, branches as claims, stopped Work items and the ways on.
 4. [Who approves what in a new repository](ownership.md): CODEOWNERS and rulesets derived
    from the Approval matrix.
 5. [The functional specification and its index](specification.md): the format contract, the
