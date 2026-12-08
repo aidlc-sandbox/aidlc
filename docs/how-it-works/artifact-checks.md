@@ -84,13 +84,16 @@ two commands.
   - Target identifiers and repository names are unique, each `scaffolder` is an identifier of
     the Devkit index, each `decision` is a decision under `docs/adr/`, and `consumes` names
     other Targets that have a Contract;
-  - every `service` has a Contract, and every Contract folder is a Target's;
+  - every `service` has a Contract, an `app` has none of its own, and every Contract folder is a
+    Target's;
   - a Contract folder holds only `openapi.yaml`, OpenAPI 3.1, and `asyncapi.yaml`, AsyncAPI
     3.0. Every operation has an identifier, unique in its Target, because a Task names an
     operation as `<target>#<operationId>`.
 
 The manifest check passes only when the Devkit index at the pinned tag lists every scaffolder
-the manifest names. The Architecture Agent reports a missing scaffolder as a Gap.
+the manifest names. The Architecture Agent reports a missing scaffolder as a Gap. Provisioning runs the
+same check again on `main` before it creates any Target repository
+([The repositories of a Run](repositories.md#provisioning-the-target-repositories)).
 
 ## Where they run
 

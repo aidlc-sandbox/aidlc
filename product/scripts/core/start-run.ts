@@ -16,8 +16,10 @@
 // Nothing is refused halfway: every refusal is found before anything is created.
 
 import { isAgentConfiguration } from "./agent-configuration.ts";
-import { deriveCodeowners, deriveRuleset, ownershipInputs, OPERATOR, type Ruleset } from "./ownership.ts";
+import { codeownersFile, planRepository, renderSkeleton, type Commit, type RepositoryPlan, type SnapshotFile } from "./repository-plan.ts";
 import { indexSpecification, renderIndex } from "./specification-index.ts";
+
+export { AGENT_SECRETS, renderSkeleton, type Commit, type RepositoryCreation, type SnapshotFile } from "./repository-plan.ts";
 
 /** The inputs of the start-run dispatch. */
 export type StartRunRequest = {
@@ -28,8 +30,6 @@ export type StartRunRequest = {
   /** The specification's path in the Reference repository. */
   specification: string;
 };
-
-export type SnapshotFile = { path: string; text: string };
 
 export type StartRunSnapshot = {
   request: StartRunRequest;
@@ -52,38 +52,8 @@ export type StartRunSnapshot = {
   repositoryExists: boolean;
 };
 
-/** The body of `POST /orgs/{org}/repos`. */
-export type RepositoryCreation = {
-  name: string;
-  description: string;
-  visibility: string;
-  auto_init: false;
-  has_issues: true;
-  has_wiki: boolean;
-  has_projects: boolean;
-  has_discussions: boolean;
-  allow_merge_commit: boolean;
-  allow_squash_merge: boolean;
-  allow_rebase_merge: boolean;
-};
-
-export type Commit = { message: string; files: SnapshotFile[] };
-
-export type StartRunPlan = {
-  organization: string;
-  name: string;
-  create: RepositoryCreation;
-  /** The body of `PATCH /repos/{owner}/{repo}` for what creation does not take. */
-  settings: { pull_request_creation_policy: string };
-  /** Pushed in order to `main` before the ruleset exists. */
-  commits: [Commit, Commit];
-  /** `PUT /orgs/{org}/teams/{team}/repos/{owner}/{repo}`, permission as the API names it. */
-  teams: Array<{ team: string; permission: "pull" | "push" }>;
-  /** Teams still named by slug: the executor resolves their ids (withTeamIds). */
-  ruleset: Ruleset;
-  agentEnvironment: { name: "agent"; deploymentBranches: string[]; secrets: string[] };
-  actionsRetentionDays: number;
-};
+/** A Delivery repository: the skeleton, then the specification with its index. */
+export type StartRunPlan = RepositoryPlan & { commits: [Commit, Commit] };
 
 export type StartRunResult = { plan: StartRunPlan } | { refusals: string[] };
 
@@ -92,13 +62,9 @@ export const SPECIFICATION = "docs/specification.md";
 export const SPECIFICATION_INDEX = "docs/specification.index.md";
 /** Where the Standards index lives in the Reference repository. */
 export const STANDARDS_INDEX = "standards/index.yaml";
-/** What the `agent` environment of every Run repository holds, written from `provisioning`. */
-export const AGENT_SECRETS = ["AGENT_CLIENT_ID", "AGENT_PRIVATE_KEY", "CLAUDE_CODE_OAUTH_TOKEN"] as const;
 
 const REPOSITORY_NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const CODE = /^[A-Z][A-Z0-9]*$/;
-const PLACEHOLDER = /__[A-Z][A-Z_]*__/g;
-const TEAM_PERMISSION: Record<string, "pull" | "push"> = { read: "pull", write: "push" };
 
 /** Whether a Bounded context can name a repository: kebab-case, lower-case letters and digits. */
 export function isRepositoryName(context: string): boolean {
@@ -123,21 +89,6 @@ export function standardsPrefixes(standardsIndex: unknown): string[] {
     const prefix = isRecord(entry) ? entry["prefix"] : undefined;
     if (typeof prefix !== "string") throw new Error(`${STANDARDS_INDEX}: entry ${i + 1} has no \`prefix\``);
     return prefix;
-  });
-}
-
-/**
- * The skeleton with its placeholders filled. A placeholder is `__NAME__`; one left unfilled is
- * an error of the product, never something to commit.
- */
-export function renderSkeleton(skeleton: readonly SnapshotFile[], values: Readonly<Record<string, string>>): SnapshotFile[] {
-  return skeleton.map((file) => {
-    const text = file.text.replace(PLACEHOLDER, (placeholder) => {
-      const value = values[placeholder.slice(2, -2)];
-      if (value === undefined) throw new Error(`${file.path}: the placeholder ${placeholder} has no value`);
-      return value;
-    });
-    return { path: file.path, text };
   });
 }
 
@@ -216,13 +167,8 @@ export function planStartRun(snapshot: StartRunSnapshot): StartRunResult {
 
   if (refusals.length > 0 || indexText === null) return { refusals };
 
-  const inputs = ownershipInputs(snapshot.product, snapshot.environment, "delivery");
-  const baseline = field(field(snapshot.product, "baseline"), "delivery");
-  const collaboratorsOnly = field(baseline, "collaborators_only");
-  const methods = inputs.baseline.allowed_merge_methods;
   const name = request.context;
   const full = `${String(organization)}/${name}`;
-
   const skeleton = renderSkeleton(snapshot.skeleton, {
     HOME_REPOSITORY: snapshot.homeRepository,
     REPOSITORY: full,
@@ -230,66 +176,31 @@ export function planStartRun(snapshot: StartRunSnapshot): StartRunResult {
     CODE: request.code,
     SPECIFICATION_SOURCE: `${request.specification} at ${reference}`,
   });
-  const codeowners = { path: ".github/CODEOWNERS", text: deriveCodeowners(inputs.ownership, inputs.environment) };
+  const codeowners = codeownersFile(snapshot.product, snapshot.environment, "delivery");
   if (skeleton.some((f) => f.path === codeowners.path)) throw new Error(`the delivery skeleton must not hold ${codeowners.path}: it is derived`);
 
-  const roles = new Set(inputs.ownership.rules.flatMap((rule) => rule.owners));
-  roles.add(inputs.ownership.default_owner);
-  roles.delete(OPERATOR);
-  const permission = TEAM_PERMISSION[String(field(baseline, "role_team_access"))];
-  if (!permission) throw new Error(`baseline.delivery.role_team_access is not read or write`);
-
-  const plan: StartRunPlan = {
-    organization: String(organization),
+  const commits: [Commit, Commit] = [
+    {
+      message: `Start the Run of ${name} (${request.code}): the delivery skeleton\n\nStubs that call ${snapshot.homeRepository} at main, and the CODEOWNERS derived from the Approval matrix.`,
+      files: [...skeleton, codeowners].sort((a, b) => a.path.localeCompare(b.path)),
+    },
+    {
+      message: `Add the specification of ${name}, version ${version ?? "?"}, and its index\n\nFrom ${request.specification} at ${reference}, frozen for the Run.`,
+      files: [
+        { path: SPECIFICATION, text: snapshot.specificationText ?? "" },
+        { path: SPECIFICATION_INDEX, text: indexText },
+      ],
+    },
+  ];
+  const plan = planRepository({
+    product: snapshot.product,
+    environment: snapshot.environment,
+    kind: "delivery",
     name,
-    create: {
-      name,
-      description: `Delivery repository of the Bounded context ${name} (${request.code}), created by start-run of ${snapshot.homeRepository}.`,
-      visibility: String(visibility),
-      auto_init: false,
-      has_issues: true,
-      has_wiki: field(collaboratorsOnly, "has_wiki") === true,
-      has_projects: field(collaboratorsOnly, "has_projects") === true,
-      has_discussions: field(collaboratorsOnly, "has_discussions") === true,
-      allow_merge_commit: methods.includes("merge"),
-      allow_squash_merge: methods.includes("squash"),
-      allow_rebase_merge: methods.includes("rebase"),
-    },
-    settings: { pull_request_creation_policy: String(field(collaboratorsOnly, "pull_request_creation_policy")) },
-    commits: [
-      {
-        message: `Start the Run of ${name} (${request.code}): the delivery skeleton\n\nStubs that call ${snapshot.homeRepository} at main, and the CODEOWNERS derived from the Approval matrix.`,
-        files: [...skeleton, codeowners].sort((a, b) => a.path.localeCompare(b.path)),
-      },
-      {
-        message: `Add the specification of ${name}, version ${version ?? "?"}, and its index\n\nFrom ${request.specification} at ${reference}, frozen for the Run.`,
-        files: [
-          { path: SPECIFICATION, text: snapshot.specificationText ?? "" },
-          { path: SPECIFICATION_INDEX, text: indexText },
-        ],
-      },
-    ],
-    teams: [...roles].map((role) => ({ team: teamOf(inputs.environment.teams, role), permission })),
-    ruleset: deriveRuleset(inputs.ownership, inputs.baseline, inputs.environment),
-    agentEnvironment: {
-      name: "agent",
-      deploymentBranches: stringList(field(field(baseline, "agent_environment"), "deployment_branches")),
-      secrets: [...AGENT_SECRETS],
-    },
-    actionsRetentionDays: Number(field(baseline, "actions_retention_days")),
-  };
-  return { plan };
-}
-
-function teamOf(teams: Readonly<Record<string, string | null>>, role: string): string {
-  const team = teams[role];
-  if (typeof team !== "string") throw new Error(`the Role ${role} has no team in this environment`);
-  return team;
-}
-
-function stringList(value: unknown): string[] {
-  if (!Array.isArray(value) || !value.every((v) => typeof v === "string")) throw new Error("expected a list of strings");
-  return value;
+    description: `Delivery repository of the Bounded context ${name} (${request.code}), created by start-run of ${snapshot.homeRepository}.`,
+    commits,
+  });
+  return { plan: { ...plan, commits } };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

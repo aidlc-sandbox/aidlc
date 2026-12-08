@@ -169,3 +169,11 @@ test("a Contract that does not parse is reported on its file", () => {
   const problems = checkManifest(manifest(undefined, [{ target: "depreciation-service", file: "openapi.yaml", error: "does not parse as YAML: bad indentation" }]));
   assert.deepEqual(problems, [{ path: "docs/contracts/depreciation-service/openapi.yaml", message: "does not parse as YAML: bad indentation" }]);
 });
+
+test("only a service has a Contract of its own", () => {
+  const problems = messages(checkManifest(manifest(undefined, [
+    { target: "depreciation-service", file: "openapi.yaml", value: OPENAPI },
+    { target: "depreciation-app", file: "openapi.yaml", value: OPENAPI },
+  ])));
+  assert.deepEqual(problems, ["depreciation-app is an app: only a service has a Contract of its own under docs/contracts/"]);
+});

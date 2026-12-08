@@ -1,0 +1,103 @@
+# The required checks of every Target repository, called by its `checks` stub at main: the CI
+# overlay that provisioning writes (ADR-0008). The product's scripts are checked out at the
+# commit this workflow runs from, so a fixed check reaches every Target at its next pull request.
+#
+# `devkit` runs the Devkit template's own checks, which the Target keeps from its first commit:
+# for a service, the Devkit libraries from the Reference repository at the pinned tag installed
+# locally, then `./mvnw verify` (formatter, layer test, tests on Dev Services, the OpenAPI match,
+# 80 % line coverage); for an app, `npm run build`, `npm run lint` and `npm test` (ESLint and
+# Stylelint with the design system rules, Prettier, Jest with jest-axe at 80 %).
+name: target-checks
+
+on:
+  workflow_call:
+    inputs:
+      kind:
+        description: "The Target's kind: service or app"
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  devkit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the Target repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: target
+          persist-credentials: false
+
+      - name: Check out the product at the commit this workflow runs from
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: product
+          path: home
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        working-directory: home
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+      - name: Name the Reference repository and the tag the environment pins
+        id: reference
+        run: node home/product/scripts/reference-pin.ts home >> "$GITHUB_OUTPUT"
+
+      - name: Check out the Devkit at that tag
+        if: inputs.kind == 'service'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.reference.outputs.repository }}
+          ref: ${{ steps.reference.outputs.tag }}
+          sparse-checkout: devkit
+          path: reference
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: inputs.kind == 'service'
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+          cache-dependency-path: target/pom.xml
+
+      - name: Install the Devkit libraries locally
+        if: inputs.kind == 'service'
+        run: |
+          set -euo pipefail
+          node home/product/scripts/devkit.ts libraries reference | while read -r library; do
+            (cd "reference/$library" && ./mvnw -B -ntp install -DskipTests)
+            echo "installed $library"
+          done
+
+      - name: ./mvnw verify
+        if: inputs.kind == 'service'
+        working-directory: target
+        run: ./mvnw -B -ntp verify
+
+      - name: npm run build, lint and test
+        if: inputs.kind == 'app'
+        working-directory: target
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          npm run lint
+          npm test
+
+      - name: A kind the CI overlay does not know
+        if: inputs.kind != 'service' && inputs.kind != 'app'
+        env:
+          KIND: ${{ inputs.kind }}
+        run: |
+          echo "::error::the Target's stub names the kind \"$KIND\": only service and app have checks"
+          exit 1

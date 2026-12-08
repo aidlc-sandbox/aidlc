@@ -51,6 +51,7 @@ test("a path inside each protected path is listed even when writes allows it", (
   const everything = ["**"];
   const insideEach = [
     ".github/workflows/aidlc.yml",
+    "src/main/contracts/asyncapi.yaml",
     "contracts/ledger-postings/openapi.yaml",
     "docs/specification.md",
     "docs/specification.index.md",

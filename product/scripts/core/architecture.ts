@@ -195,6 +195,7 @@ export function checkManifest(snapshot: ManifestSnapshot): Problem[] {
     if (!devkit.has(target.scaffolder)) at(MANIFEST, `${target.id}: the scaffolder ${target.scaffolder} is not in the Devkit index at the pinned tag`);
     if (!decisions.has(target.decision)) at(MANIFEST, `${target.id}: the decision ${target.decision} is not an architecture decision under ${DECISIONS}/`);
     if (target.kind === "service" && !contractTargets.has(target.id)) at(MANIFEST, `${target.id} is a service with no Contract under ${CONTRACTS}/${target.id}/`);
+    if (target.kind === "app" && contractTargets.has(target.id)) at(MANIFEST, `${target.id} is an app: only a service has a Contract of its own under ${CONTRACTS}/`);
   }
   for (const target of targets) {
     for (const provider of target.consumes) {
