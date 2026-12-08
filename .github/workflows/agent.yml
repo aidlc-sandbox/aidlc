@@ -21,8 +21,8 @@
 #   Artifact on `main` of the Delivery repository. `read` reads the Gaps it takes, from the pull
 #   requests `answers` names, and the Run's open pull requests with a read-only token for the
 #   organization; the Agent gets the Gaps as `input/gaps.md`, and `publish` adds the Amendment's
-#   reach to its body. A Revision the evaluation starts after merged Amendments (`amendments`)
-#   reads each of them and its change with that token, and answers them with no review.
+#   reach to its body. Every Revision reads with that token the merged Amendments that answer
+#   its pull request; one the evaluation starts after such a merge answers them with no review.
 # - `publish` runs on a fresh runner, where nothing the Agent ran can still be running: it
 #   applies the patch to a fresh checkout at the same commit, runs the path check, for Design
 #   renders every state of every mock to an image with the Devkit's static kit, and only then
@@ -74,11 +74,6 @@ on:
         default: 0
       answers:
         description: "For an Amendment's proposal: the pull requests whose Gaps it takes, as owner/name#n separated by spaces"
-        type: string
-        required: false
-        default: ""
-      amendments:
-        description: "For a Revision after merged Amendments: their numbers in the Delivery repository, separated by spaces"
         type: string
         required: false
         default: ""
@@ -167,7 +162,6 @@ jobs:
       DELIVERY: ${{ inputs.delivery }}
       DELIVERY_CHECKOUT: ${{ github.workspace }}/delivery
       ANSWERS: ${{ inputs.answers }}
-      AMENDMENTS: ${{ inputs.amendments }}
     outputs:
       run_agent: ${{ steps.read.outputs.run_agent }}
       ref: ${{ steps.read.outputs.ref }}
@@ -219,10 +213,10 @@ jobs:
           permission-members: read
 
       # An Amendment reads the pull requests that reported its Gaps and the Run's open pull requests,
-      # in every repository of the Run; a Revision after merged Amendments reads them in the
-      # Delivery repository. Read-only, and in a job where no Agent runs.
+      # in every repository of the Run; a Revision reads the merged Amendments that answer its pull
+      # request in the Delivery repository. Read-only, and in a job where no Agent runs.
       - name: Mint the agent App's read-only token for the organization
-        if: inputs.stage == 'amend' || inputs.amendments != ''
+        if: inputs.stage == 'amend' || inputs.pull_request != 0
         id: read-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:

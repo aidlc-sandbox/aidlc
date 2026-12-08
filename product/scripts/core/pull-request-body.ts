@@ -19,7 +19,7 @@
 
 import { createHash } from "node:crypto";
 import type { AgentRecord, UtilizationWindow } from "./agent-record.ts";
-import { answersMarker, refName, type PullRequestRef } from "./gaps.ts";
+import { answersMarker, refName, withoutAnswersMarkers, type PullRequestRef } from "./gaps.ts";
 
 /**
  * What the Agent wrote, read for the adapter: its title apart, and its questions counted. A
@@ -36,8 +36,9 @@ const QUESTION_HEADING = /^### Q\d+\b/;
 const DECIDED = /^\*\*Decided\*\*/;
 const ANSWERED = /^\*\*Answered\*\*/;
 
+/** The Agent's body file: its title, its text without any answers marker, and its counts. */
 export function readAgentBody(text: string): AgentBody {
-  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  const lines = withoutAnswersMarkers(text).replace(/\r\n/g, "\n").split("\n");
   const first = lines.findIndex((line) => line.trim() !== "");
   let title: string | null = null;
   if (first >= 0 && /^# \S/.test(lines[first]!)) {

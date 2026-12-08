@@ -59,14 +59,16 @@ The evaluation claims the branch and calls the adapter with the Stage `amend`, t
    [epics](../../product/skills/plan-and-epics/templates/epic.md) and
    [stories](../../product/skills/story-with-tasks/templates/story.md) give the form.
 3. Its body adds a "Gaps answered" table: each Gap, the pull request that asked, what was done
-   and where.
+   and where. An Agent that finds the Artifact right changes nothing and says why; the pull
+   request still opens, with an empty commit.
 4. The adapter adds the Amendment's **reach**, computed by a script
    ([`citing.ts`](../../product/scripts/core/citing.ts)): the pull requests it answers, the
    approved Artifacts that cite the amended one, and the open pull requests that cite it. They
    are listed so that the owners can judge the change, and none of them is redone. A hidden
    marker carries the pull requests it answers, for "next work".
 5. The pull request opens like any other, and the generated CODEOWNERS asks its owners for
-   their review ([Who approves what](ownership.md)).
+   their review ([Who approves what](ownership.md)). When no file changed, CODEOWNERS asks
+   nobody, so the App asks the teams of the Roles that own the Artifact.
 
 ## Deciding an Amendment
 
@@ -74,12 +76,13 @@ The evaluation claims the branch and calls the adapter with the Stage `amend`, t
 | --- | --- |
 | **Request changes** | A Revision of the Amendment, as for any pull request ([What happens at a Gate](gate.md#a-revision)) |
 | **Approve** and merge | The push to `main` wakes an evaluation, which starts a Revision of each pull request the Amendment answers that is still open and whose last commit is older than the merge |
-| **Close** | The correction is refused: each assumption the Gaps state stands, and the Gaps count as answered. Nothing starts |
+| **Close** | The correction is refused: each assumption the Gaps state stands, and the Gaps count as answered. The close wakes an evaluation, which starts what waited on the Artifact |
 
 A Revision after a merged Amendment is started by the evaluation, not by a review. It waits in
 the same queue as the Revisions of its pull request, and its `read` job checks again that the
 pull request's last commit is older than the merge, so that two evaluations that find it run
-the Agent once. The Agent receives each Amendment with its id (`A1`, `A2`, ...) and the change it
+the Agent once. Every Revision reads the merged Amendments that answer its pull request, so one
+started by a review answers them too. The Agent receives each Amendment with its id (`A1`, `A2`, ...) and the change it
 made, brings its work in line, and marks the Gap answered in its body. It replies with one table
 per Amendment, as for a review, and the Revision counts towards `revision_limit`
 ([reference](reference.md)). A Code pull request also gets the Target's copies of a changed
@@ -120,11 +123,14 @@ sequenceDiagram
   even for a new Gap its Agent writes later. A reviewer asks for that one by hand.
 - A Gap on an Artifact that is not on `main` starts nothing, and only the reviewer of its pull
   request sees it.
-- Two Revisions after one Amendment queue only when their evaluations run in the same
-  repository. Evaluations woken in two repositories of the Run at once could both start it; the
-  second Revision then fails to push, and says so with "Work item stopped".
+- A queue holds only inside one repository's Actions. Two Revisions of one pull request started
+  from two repositories, an evaluation in the Delivery repository and a review in a Target, can
+  run at once: the one that pushes second ends without publishing when the first answered all
+  it read, and stops its Work item otherwise.
 - A Clarification links the pull request that asked and names the Amendment's branch, since the
   Amendment's pull request does not exist yet while its Agent writes.
+- A close wakes an evaluation only when the operator closes, as for a merge; otherwise the next
+  event or a dispatch finds the work.
 - A changed specification starting Amendments downstream is not built (ADR-0016).
 
 ## Portability

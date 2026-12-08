@@ -22,11 +22,17 @@ const work: NextWork = {
 };
 
 test("a push to main and a dispatch of the stub on main wake an evaluation; nothing else does", () => {
-  assert.equal(evaluates({ name: "push", ref: "refs/heads/main" }), true);
-  assert.equal(evaluates({ name: "workflow_dispatch", ref: "refs/heads/main" }), true);
-  assert.equal(evaluates({ name: "push", ref: "refs/heads/aidlc/architecture/DEP" }), false);
-  assert.equal(evaluates({ name: "workflow_dispatch", ref: "refs/heads/aidlc/planning/DEP" }), false);
-  for (const name of ["pull_request", "pull_request_review", "issue_comment"]) assert.equal(evaluates({ name, ref: "refs/heads/main" }), false, name);
+  assert.equal(evaluates({ name: "push", ref: "refs/heads/main", action: null, pullRequest: null }), true);
+  assert.equal(evaluates({ name: "workflow_dispatch", ref: "refs/heads/main", action: null, pullRequest: null }), true);
+  assert.equal(evaluates({ name: "push", ref: "refs/heads/aidlc/architecture/DEP", action: null, pullRequest: null }), false);
+  assert.equal(evaluates({ name: "workflow_dispatch", ref: "refs/heads/aidlc/planning/DEP", action: null, pullRequest: null }), false);
+  for (const name of ["pull_request", "pull_request_review", "issue_comment"]) assert.equal(evaluates({ name, ref: "refs/heads/main", action: null, pullRequest: null }), false, name);
+  // Closing an Amendment unblocks what depends on its Artifact; its merge is a push to main.
+  const closed = (headRef: string, merged: boolean) => ({ name: "pull_request", ref: "refs/pull/9/merge", action: "closed", pullRequest: { number: 9, headRef, merged } });
+  assert.equal(evaluates(closed("aidlc/amend/stories/DEP-E01-S06-1", false)), true);
+  assert.equal(evaluates(closed("aidlc/amend/stories/DEP-E01-S06-1", true)), false);
+  assert.equal(evaluates(closed("aidlc/stories/DEP-E01", false)), false);
+  assert.equal(evaluates({ ...closed("aidlc/amend/stories/DEP-E01-S06-1", false), action: "opened" }), false);
 });
 
 test("each Work item that can start is claimed by creating its branch at the main commit the evaluation read; a Revision claims nothing", () => {

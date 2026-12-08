@@ -16,11 +16,12 @@ work. Gaps add Amendments to this
 | --- | --- |
 | push to `main`, which a merge makes | the Delivery repository or a Target repository |
 | dispatch of the `aidlc` stub with no inputs, on `main` | the same |
+| an Amendment's pull request closed without a merge | the Delivery repository |
 | the end of a run whose evaluation started Agents, or whose Revision published | the run's own repository |
 | the end of start-run, after Planning opened the Plan pull request | the home repository |
 
 Every evaluation covers the whole Run, whichever repository woke it, so every event is also a
-recovery. A pull request closed, a review or a comment wakes none: they start a
+recovery. Any other pull request closed, a review or a comment wakes none: they start a
 [Revision](gate.md#a-revision) or nothing. The run that publishes evaluates once more before it
 ends so that what it published, a [Gap](../../GLOSSARY.md#workflow) for instance, starts its
 work at once. It does so only once: what that last evaluation starts waits for the next event.

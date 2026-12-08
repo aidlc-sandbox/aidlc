@@ -24,13 +24,14 @@ export type ClaimOutcome = { repository: string; branch: string; created: boolea
 /**
  * One call of the adapter's `agent` workflow: the inputs it is called with. `answers` names, for
  * an Amendment, the pull requests whose Gaps it takes (`owner/name#n`, space-separated);
- * `amendments`, for a Revision after merged Amendments, their numbers in the Delivery repository.
- * Both are empty otherwise.
+ * `amendments`, for a Revision after merged Amendments, their numbers in the Delivery repository,
+ * for the summary only: the Revision's `read` finds them itself. Both are empty otherwise.
  */
 export type AgentCall = { stage: string; subject: string; repository: string; branch: string; pull_request: number; answers: string; amendments: string };
 
 /** Whether the stub's event wakes an evaluation of the Run. */
-export function evaluates(event: Pick<StubEvent, "name" | "ref">): boolean {
+export function evaluates(event: Pick<StubEvent, "name" | "ref" | "action" | "pullRequest">): boolean {
+  if (event.name === "pull_request") return event.action === "closed" && event.pullRequest !== null && !event.pullRequest.merged && event.pullRequest.headRef.startsWith("aidlc/amend/");
   return (event.name === "push" || event.name === "workflow_dispatch") && event.ref === "refs/heads/main";
 }
 

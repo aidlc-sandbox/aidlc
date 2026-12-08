@@ -164,6 +164,17 @@ export function rolesOf(login: string, context: Pick<RevisionContext, "operator"
   return login === context.operator ? [OPERATOR] : [];
 }
 
+/**
+ * Whether a Revision whose push was refused finds what it answers answered already: the branch's
+ * new head commit, pushed meanwhile by another Revision of the same pull request or by a person,
+ * is not older than any review or Amendment it read (`answered`, their times). The Revision then
+ * ends without publishing, as one that finds nothing newer does. Two Revisions can meet so only
+ * when they run in two repositories' Actions, where no queue spans both.
+ */
+export function answeredMeanwhile(headCommittedAt: string, answered: readonly string[]): boolean {
+  return answered.every((time) => Date.parse(time) <= Date.parse(headCommittedAt));
+}
+
 export function revisionPlan(snapshot: RevisionSnapshot, context: RevisionContext): RevisionPlan {
   const pr = snapshot.pullRequest;
   const branch = branchOf(context.item);
@@ -299,7 +310,9 @@ export function reviewInput(plan: Extract<RevisionPlan, { kind: "revise" }>, con
       "",
       `## ${amendment.ref} · Amendment ${amendment.repository}#${amendment.number} of the ${amendment.artifact} · merged ${time(amendment.mergedAt)}`,
       "",
-      `"${amendment.title}" (${amendment.url}). Your pull request reported a Gap on the ${amendment.artifact}, and this Amendment answers it: bring your work in line with the ${amendment.artifact} as it now is on \`main\`, and mark the Gap answered, as the Product instructions say. What it changed:`,
+      amendment.files.length === 0
+        ? `"${amendment.title}" (${amendment.url}). Your pull request reported a Gap on the ${amendment.artifact}, and this Amendment answers it by changing nothing: its owners approved the ${amendment.artifact} as it is on \`main\`. Drop the assumption your Gap stated and bring your work in line with the ${amendment.artifact} as it is, and mark the Gap answered, as the Product instructions say; its body says why.`
+        : `"${amendment.title}" (${amendment.url}). Your pull request reported a Gap on the ${amendment.artifact}, and this Amendment answers it: bring your work in line with the ${amendment.artifact} as it now is on \`main\`, and mark the Gap answered, as the Product instructions say. What it changed:`,
     );
     for (const file of amendment.files) {
       lines.push("", `### \`${file.path}\``, "");

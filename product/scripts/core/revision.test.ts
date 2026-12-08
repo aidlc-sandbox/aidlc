@@ -5,6 +5,7 @@ import { pullRequestBody, readAgentBody } from "./pull-request-body.ts";
 import {
   admittedActors,
   agentPartOfBody,
+  answeredMeanwhile,
   readAgentReply,
   reviewInput,
   revisionMarker,
@@ -435,4 +436,19 @@ test("the reply names the Amendment it answers, with the Agent's table under A1"
   });
   assert.match(reply, /^### Revision 2 of 5 · after the Amendment \[aidlc-sandbox\/depreciation#9\]\(https:\/\/github.com\/aidlc-sandbox\/depreciation\/pull\/9\)/);
   assert.match(reply, /#### Amendment \[aidlc-sandbox\/depreciation#9\]\(.*\) of the Contract `depreciation-service` · merged\n\n\| You asked \| Done \| Where \|/);
+});
+
+test("a Revision whose push was refused ends quietly only when the new head answered all it read", () => {
+  const read = ["2026-12-08T10:00:00Z", "2026-12-08T10:05:00Z"];
+  assert.equal(answeredMeanwhile("2026-12-08T10:06:00Z", read), true);
+  assert.equal(answeredMeanwhile("2026-12-08T10:05:00Z", read), true);
+  assert.equal(answeredMeanwhile("2026-12-08T10:04:00Z", read), false);
+});
+
+test("an Amendment that changed nothing tells the Agent its owners kept the Artifact as it is", () => {
+  const plan = revisionPlan(snapshot({ reviews: [], lineComments: [], readAt: "2026-12-07T12:05:00Z" }), { ...context, amendments: [{ ...AMENDMENT, files: [] }] });
+  assert.equal(plan.kind, "revise");
+  if (plan.kind !== "revise") return;
+  const text = reviewInput(plan, { limit: 5, pullRequest: 1, branch: "aidlc/planning/DEP" });
+  assert.match(text, /answers it by changing nothing: its owners approved the Contract `depreciation-service` as it is on `main`\. Drop the assumption your Gap stated/);
 });

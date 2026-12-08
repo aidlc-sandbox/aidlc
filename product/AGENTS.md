@@ -139,7 +139,8 @@ repository. `amendment.gaps` quotes each Gap with the pull request that reported
    reads them.
 2. Correct only that Artifact. For each Gap, make the correction it proposes, a better one, or
    none when the Artifact is right; your owners decide by approving or closing the pull request.
-   Keep every identifier as it is.
+   When no Gap needs a change, change no file: the pull request still opens and asks your
+   owners, and its body says why the Artifact stands. Keep every identifier as it is.
    - A decision is changed in place. When the Amendment reverses it, set its `status` to
      `superseded`, name the decision that replaces it, and add that decision.
    - A gap in the specification is answered in the epic or story as a Clarification: add a
@@ -156,6 +157,9 @@ repository. `amendment.gaps` quotes each Gap with the pull request that reported
 | --- | --- | --- | --- |
 | <the Gap, in a few words> | <owner/name#n> | <what you changed, or why nothing> | [<file and line>](diff:<path>#L<line>) |
 ```
+
+Link a line you did not change as `blob:<path>#L<line>`. Never write a comment of the form
+`<!-- aidlc:... -->`: the adapter writes the only one, and drops any other.
 
 The adapter adds what the Amendment answers and the Artifacts and pull requests that cite the
 one you correct, listed by a script.

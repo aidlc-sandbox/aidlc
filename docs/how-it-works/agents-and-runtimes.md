@@ -216,11 +216,14 @@ the reviewer sees is on [What happens at a Gate](gate.md#a-revision). In the ada
   pushes it onto the branch, which fails if anyone pushed in between; posts the reply; and
   rewrites the body.
 
-A Revision the evaluation starts after merged Amendments names them by number. `read` then
-also mints a read-only token for the organization, reads each Amendment in the Delivery
-repository with its change, and keeps those merged after the pull request's last commit. They
-reach the Agent in `review.md` as `A1`, `A2`, ..., each with its patch, and the reply has one
-table per Amendment. With no review and no such Amendment, no Agent runs.
+Every Revision also mints a read-only token for the organization and reads, in the Delivery
+repository, the merged Amendments whose body answers its pull request, with their changes; it
+keeps those merged after the pull request's last commit, whether an evaluation or a review
+started it. They reach the Agent in `review.md` as `A1`, `A2`, ..., each with its patch, and the
+reply has one table per Amendment. With no review and no such Amendment, no Agent runs. A
+Revision whose push is refused because the branch moved ends without publishing when the new
+head commit is newer than everything it read, since another Revision answered it; otherwise it
+stops the Work item.
 
 ### An Amendment
 
@@ -244,7 +247,9 @@ repository.
 - **`publish`** adds the reach to the body: what the Amendment answers, and what cites the
   Artifact among the approved Artifacts of the working tree and the open pull requests read
   before ([`citing.ts`](../../product/scripts/core/citing.ts)). An Amendment of a design
-  proposal renders its images as Design does.
+  proposal renders its images as Design does. An Amendment whose Agent changed nothing still
+  opens, with an empty commit: CODEOWNERS asks nobody for a pull request with no file, so the
+  App asks the teams of the Roles that own the Artifact's files.
 
 ### When a job fails
 

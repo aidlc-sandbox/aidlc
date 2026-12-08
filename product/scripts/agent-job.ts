@@ -23,9 +23,9 @@
 //     For a proposal it prints `run_agent=true` and reads nothing. For an Amendment, with the
 //     agent App's read-only token for the organization (GH_READ_TOKEN), it also reads the Gaps it
 //     takes from the pull requests that reported them (ANSWERS for a proposal, the answers marker
-//     of its body for a Revision) and the Run's open pull requests, for its reach. For a Revision
-//     after merged Amendments (AMENDMENTS, their numbers in the Delivery repository) it reads
-//     each Amendment and its change with that token. It prints `inputs=true` when it wrote <out>.
+//     of its body for a Revision) and the Run's open pull requests, for its reach. Every Revision
+//     also reads, with that token, the merged Amendments that answer its pull request and their
+//     changes. It prints `inputs=true` when it wrote <out>.
 // In the `agent` job, which runs the Agent:
 //   prepare <home> <tree> <view> <run> [<reference>]
 //     Refuses a working tree that holds agent configuration. Builds the Agent's view from the
@@ -92,11 +92,11 @@ import { STORIES } from "./core/stories.ts";
 import { reusesOf } from "./core/target-checks.ts";
 import { agentRecord, type AgentRecord } from "./core/agent-record.ts";
 import { claudeCodeInvocation } from "./core/claude-code-flags.ts";
-import { ownersOfPaths, type Ownership } from "./core/ownership.ts";
+import { OPERATOR, ownersOfPaths, type Ownership } from "./core/ownership.ts";
 import { agentConfigurationInCheckout, changedFilesOfRawDiff, checkChangedPaths, notRegularFiles, type PathViolation } from "./core/path-check.ts";
 import { agentRecordSection, proxyReviewersOf, pullRequestBody, readAgentBody, resolveLinks, type AmendmentReach, type LinkTarget } from "./core/pull-request-body.ts";
 import { REFERENCE_INDEXES, referenceIndexes, resolveReads } from "./core/reference-reads.ts";
-import { admittedActors, agentPartOfBody, pathsOfFiles, workItemOfBranch, readAgentReply, reviewInput, revisionPlan, revisionRecordInputs, revisionReply, type AnsweredAmendment, type AnsweredReview, type MergedAmendment, type ReviewState, type RevisionSnapshot } from "./core/revision.ts";
+import { admittedActors, agentPartOfBody, answeredMeanwhile, pathsOfFiles, workItemOfBranch, readAgentReply, reviewInput, revisionPlan, revisionRecordInputs, revisionReply, type AnsweredAmendment, type AnsweredReview, type MergedAmendment, type ReviewState, type RevisionSnapshot } from "./core/revision.ts";
 import { environmentForOrganization } from "./core/stub-dispatches.ts";
 import { renderDesign } from "./design-render.ts";
 import { ADAPTER_JOBS, oneLine, stopOf, workItemStopped, type JobState } from "./core/work-item-stopped.ts";
@@ -121,7 +121,7 @@ type RevisionFacts = RevisionNumber & {
   paths: string[];
   reviews: AnsweredReview[];
   /** The merged Amendments it answers. */
-  amendments: Array<Pick<AnsweredAmendment, "ref" | "repository" | "number" | "url" | "artifact">>;
+  amendments: Array<Pick<AnsweredAmendment, "ref" | "repository" | "number" | "url" | "artifact" | "mergedAt">>;
   comments: Array<{ login: string }>;
 };
 
@@ -570,7 +570,9 @@ function check(home: string, tree: string, changes: string): void {
   if (head !== base) fail(`the publishing checkout is at ${head}, not at ${base} where the Agent worked`);
   const patchFile = join(changes, CHANGES_FILES.patch);
   const empty = !existsSync(patchFile) || statSync(patchFile).size === 0;
-  if (empty && !currentRevision()) fail("the Agent changed nothing, so there is nothing to publish");
+  // An Amendment that finds its Artifact right changes nothing: its pull request, with an empty
+  // commit, still asks the owners, who approve the Artifact as it is or close it.
+  if (empty && !currentRevision() && required("STAGE") !== "amend") fail("the Agent changed nothing, so there is nothing to publish");
   const c = context(home);
   if (c.code) {
     // As the agent job did before the Agent, from the same commit of the Delivery repository.
@@ -663,9 +665,18 @@ async function publish(home: string, tree: string, changes: string): Promise<voi
   // The token reaches git as a header in its environment, never in a command line or a file. A
   // Revision's push is a fast-forward of the branch, refused if anyone pushed since it was read.
   const basic = Buffer.from(`x-access-token:${token}`).toString("base64");
-  git(tree, ["push", "--quiet", `${server}/${c.repository}.git`, `HEAD:refs/heads/${branch}`], {
-    env: { ...process.env, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: `http.${server}/.extraheader`, GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${basic}`, GIT_TERMINAL_PROMPT: "0" },
-  });
+  try {
+    git(tree, ["push", "--quiet", `${server}/${c.repository}.git`, `HEAD:refs/heads/${branch}`], {
+      env: { ...process.env, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: `http.${server}/.extraheader`, GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${basic}`, GIT_TERMINAL_PROMPT: "0" },
+    });
+  } catch (error) {
+    if (!revision) throw error;
+    const head = (await call(token, "GET", `/repos/${c.repository}/commits/${encodeURIComponent(branch)}`)) as { sha: string; commit: { committer: { date: string } } };
+    const answered = [...revision.reviews.map((r) => r.submittedAt), ...revision.amendments.map((a) => a.mergedAt)];
+    if (head.sha === revision.headSha || !answeredMeanwhile(head.commit.committer.date, answered)) fail(`the push of the Revision onto \`${branch}\` was refused: ${error instanceof Error ? error.message : String(error)}`);
+    await summary(`The branch \`${branch}\` moved to ${head.sha.slice(0, 7)}, committed at ${head.commit.committer.date}, after what this Revision answers: it was answered meanwhile, so nothing is published.`);
+    return;
+  }
 
   const record = JSON.parse(readFileSync(join(changes, CHANGES_FILES.record), "utf8")) as AgentRecord;
   const runUrl = runOf().url;
@@ -735,11 +746,19 @@ async function publish(home: string, tree: string, changes: string): Promise<voi
     return;
   }
 
-  const owners = ownersOfPaths(changed, ownership);
+  // An Amendment that changed nothing is owned by the Roles of its Artifact's files, whom
+  // CODEOWNERS cannot ask, since no file changed: the App asks their teams.
+  const unchanged = c.item.kind === "amendment" && changed.length === 0;
+  const owners = ownersOfPaths(unchanged ? (work.amendment?.files ?? []) : changed, ownership);
   // Code opens as a draft: the CI overlay marks it ready once every required check passes.
   const pull = (await call(token, "POST", `/repos/${c.repository}/pulls`, { title, head: branch, base: "main", body: bodyOf(links, owners), draft })) as { number: number; html_url: string };
   // Lines link to the Files tab only once the pull request has a number.
   await call(token, "PATCH", `/repos/${c.repository}/pulls/${pull.number}`, { body: bodyOf({ ...links, pullRequest: pull.number }, owners) });
+  if (unchanged) {
+    const teams = [...new Set(owners.filter((o) => o !== OPERATOR).map((role) => c.environment.roles[role]?.team).filter((t): t is string => typeof t === "string"))];
+    if (teams.length > 0) await call(token, "POST", `/repos/${c.repository}/pulls/${pull.number}/requested_reviewers`, { team_reviewers: teams });
+    summary(`- the Amendment changed nothing: review requested from ${teams.length > 0 ? teams.map((t) => `the team \`${t}\``).join(", ") : "no team"}`);
+  }
   output({ pull_request: String(pull.number), commit });
   summary(`- opened ${draft ? "the draft " : ""}[${c.repository}#${pull.number}](${pull.html_url}) on \`${branch}\` at \`${commit.slice(0, 7)}\`: ${title}`);
 }
@@ -749,27 +768,24 @@ type User = { login: string; type: string } | null;
 type PullRequestAnswer = { number: number; state: string; title: string; body: string | null; html_url: string; merged_at: string | null; head: { ref: string; repo: { full_name: string } | null } };
 
 /**
- * The merged Amendments the evaluation started this Revision for (AMENDMENTS), read from the
- * Delivery repository with the read-only token: only those whose body answers this pull request.
+ * The merged Amendments that answer this pull request, read from the Delivery repository with the
+ * read-only token for the organization, whatever started the Revision: one a review started
+ * answers them too, so that none is left out. `revisionPlan` keeps those merged after the pull
+ * request's last commit.
  */
 async function mergedAmendments(repository: string, number: number): Promise<MergedAmendment[]> {
-  const numbers = (process.env["AMENDMENTS"] ?? "").split(/\s+/).filter((n) => n !== "").map(Number);
-  if (numbers.length === 0) return [];
   const token = required("GH_READ_TOKEN");
   const delivery = required("DELIVERY");
+  const closed = await paged<PullRequestAnswer>(token, `/repos/${delivery}/pulls?state=closed`);
   const found: MergedAmendment[] = [];
-  for (const n of numbers) {
-    const pr = (await call(token, "GET", `/repos/${delivery}/pulls/${n}`)) as PullRequestAnswer;
+  for (const pr of closed) {
+    if (pr.merged_at === null || !pr.head.ref.startsWith("aidlc/amend/") || pr.head.repo?.full_name !== delivery) continue;
     const item = workItemOfBranch(pr.head.ref);
-    const answers = readAnswers(pr.body ?? "");
-    if (pr.merged_at === null || item?.kind !== "amendment" || !answers.some((a) => a.repository === repository && a.number === number)) {
-      summary(`- \`${delivery}#${n}\` is not a merged Amendment that answers \`${repository}#${number}\`: left out`);
-      continue;
-    }
-    const files = await paged<{ filename: string; patch?: string }>(token, `/repos/${delivery}/pulls/${n}/files`);
+    if (item?.kind !== "amendment" || !readAnswers(pr.body ?? "").some((a) => a.repository === repository && a.number === number)) continue;
+    const files = await paged<{ filename: string; patch?: string }>(token, `/repos/${delivery}/pulls/${pr.number}/files`);
     found.push({
       repository: delivery,
-      number: n,
+      number: pr.number,
       url: pr.html_url,
       title: pr.title,
       mergedAt: pr.merged_at,
@@ -777,7 +793,7 @@ async function mergedAmendments(repository: string, number: number): Promise<Mer
       files: files.map((f) => ({ path: f.filename, patch: f.patch ?? null })),
     });
   }
-  return found;
+  return found.sort((a, b) => a.mergedAt.localeCompare(b.mergedAt));
 }
 
 /**
@@ -814,10 +830,11 @@ async function readAmendmentInputs(c: ReturnType<typeof context>, answers: reado
   const repositories = [delivery, ...targets.flatMap((t) => (typeof t.repository === "string" ? [`${owner}/${t.repository}`] : []))];
   const open: OpenPullRequest[] = [];
   for (const repository of repositories) {
-    const answer = await github(token, "GET", `/repos/${repository}/pulls?state=open&per_page=100`);
-    if (answer.status === 404) continue;
-    if (answer.status !== 200) fail(`listing the open pull requests of ${repository} answered ${answer.status}`);
-    for (const p of answer.body as PullRequestAnswer[]) {
+    // A Target not created yet answers 404 and has none.
+    const exists = await github(token, "GET", `/repos/${repository}`);
+    if (exists.status === 404) continue;
+    if (exists.status !== 200) fail(`reading ${repository} answered ${exists.status}`);
+    for (const p of await paged<PullRequestAnswer>(token, `/repos/${repository}/pulls?state=open`)) {
       if (!p.head.ref.startsWith("aidlc/") || p.head.repo?.full_name !== repository || (repository === delivery && p.number === options.own)) continue;
       open.push({ repository, number: p.number, title: p.title, body: p.body ?? "", headRef: p.head.ref, url: p.html_url });
     }
@@ -954,7 +971,7 @@ async function read(home: string, out: string): Promise<void> {
     headSha: pr.head.sha,
     paths,
     reviews: plan.reviews,
-    amendments: plan.amendments.map((a) => ({ ref: a.ref, repository: a.repository, number: a.number, url: a.url, artifact: a.artifact })),
+    amendments: plan.amendments.map((a) => ({ ref: a.ref, repository: a.repository, number: a.number, url: a.url, artifact: a.artifact, mergedAt: a.mergedAt })),
     comments: plan.comments.map((k) => ({ login: k.login })),
   };
   writeFileSync(join(out, REVISION_FILES.facts), `${JSON.stringify(facts, null, 2)}\n`);

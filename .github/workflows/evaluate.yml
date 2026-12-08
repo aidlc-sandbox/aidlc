@@ -158,4 +158,3 @@ jobs:
       trigger: ${{ inputs.trigger }}
       pull_request: ${{ matrix.pull_request }}
       answers: ${{ matrix.answers }}
-      amendments: ${{ matrix.amendments }}
