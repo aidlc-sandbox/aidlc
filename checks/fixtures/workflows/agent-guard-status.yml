@@ -1,0 +1,34 @@
+name: stage
+on: workflow_dispatch
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      actors: '["operator"]'
+    steps:
+      - run: echo guard
+  # Its own guard next to the status function: allowed.
+  red:
+    needs: guard
+    if: >-
+      !cancelled() &&
+      contains(fromJSON(needs.guard.outputs.actors), github.actor) &&
+      contains(fromJSON(needs.guard.outputs.actors), github.triggering_actor)
+    runs-on: ubuntu-latest
+    environment: agent
+    permissions:
+      contents: read
+    steps:
+      - run: echo red
+  # A status function on a job that inherits its guard from red: refused.
+  after:
+    needs: red
+    if: always()
+    runs-on: ubuntu-latest
+    environment: agent
+    permissions:
+      contents: read
+    steps:
+      - run: echo after

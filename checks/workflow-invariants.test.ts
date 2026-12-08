@@ -80,6 +80,11 @@ test("a guard that can be bypassed by || or a status function is refused", () =>
   assert.deepEqual(rules("agent-guard-or.yml"), ["agent-login-guard"]);
 });
 
+test("a status function is allowed next to the job's own guard, never on a job that inherits it", () => {
+  const findings = checkWorkflowInvariants([fixture("agent-guard-status.yml")]);
+  assert.deepEqual(findings.map((f) => `${f.rule} ${f.message}`), ['agent-login-guard Agent job "after" carries no login guard on github.actor and github.triggering_actor']);
+});
+
 test("a home workflow must pin another repository's reusable workflow by SHA", () => {
   assert.deepEqual(rules("home-calls-unpinned-workflow.yml"), ["pinned-by-sha"]);
 });
