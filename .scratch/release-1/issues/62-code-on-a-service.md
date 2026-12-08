@@ -28,3 +28,19 @@ has one Task, `DEP-E01-S01-T1` on `depreciation-service`, with the operations
 `listFiscalPeriods` and `onFiscalPeriodStatusChanged`. To run it, delete
 that branch in `depreciation-service` and dispatch the `aidlc` stub of `depreciation` with no
 inputs.
+
+**2026-12-08, from ticket 61.** The CI overlay of every Target now requires `checks / devkit`,
+`contracts`, `rule-tests`, `operations`, `catalog-reuse` and `deployment`, and its last job,
+`ready`, marks a draft ready once they pass. It does that only on an `aidlc/code/…` branch of
+the Target, and only for the agent App's and the operator's events.
+
+- The code stories are the branch's story plus the stories that the `Refs:` trailers name. Each
+  commit the adapter makes must carry `Refs: <story>`.
+- `operations` needs every OpenAPI operation of the story's Tasks served with its
+  `operationId` (`@Operation(operationId = …)`).
+- `rule-tests` needs every rule of `covers`, and every example of a covered section, in a test's
+  method name or `@DisplayName`.
+- A red draft stays a draft. Asking the team's review on it is this ticket's.
+- On the probe, marking ready requested nobody, because the author was the team's only member.
+  Check that a pull request authored by the App asks `tech-lead`.
+
