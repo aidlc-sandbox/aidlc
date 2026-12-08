@@ -30,3 +30,10 @@ environment the repositories are private, and every `validate` job that reads wi
 repository's `GITHUB_TOKEN` cannot read them. That holds for start-run (the Reference
 repository), provisioning and `scope` (the Delivery repository), and each needs a read-only App
 token there. See the Portability sections of `repositories.md` and `run-and-next-work.md`.
+
+**2026-12-08, from ticket 64.** The `agent` environment of a Run repository admits
+`refs/pull/*/merge`, so any workflow file in a pull request from the same repository runs with
+the App's key. Ticket 64's probe used exactly that for a fixture. It needs push access to the
+repository, which already allows much more. Still, the corporate setup should admit only `main`
+and the reusable workflows' own refs, or require the operator's approval on the environment.
+Say so in the guide's setup.

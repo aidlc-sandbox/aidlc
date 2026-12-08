@@ -18,3 +18,8 @@
 resolved, the pass also covers the Retrospective page, and the Improvements that the slice's
 Retrospective proposed for the Product documentation's sources (Skills, Agent definitions,
 Product configuration) are checked here against what was applied.
+
+**2026-12-08, from ticket 64.** The Work item state diagram (diagram 7) on
+`run-and-next-work.md` was never seen rendered: `npm run check` does not parse Mermaid. Look at
+it on GitHub in this pass. If the slice reaches a real usage-limit stop, check that its "Work
+item stopped" cause matches what the page says.
