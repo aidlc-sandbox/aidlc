@@ -48,7 +48,7 @@ import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readdirSync, 
 import { dirname, join, relative, sep } from "node:path";
 import { parse } from "yaml";
 import { readEnvironments, readProduct } from "./configuration.ts";
-import { agentPrompt, artifactNames, branchOf, canaryProblems, failureCause, identityOf, recordInputs, STAGES, subjectOf, viewPaths, workItemOf, workOf, type FullAgentDefinition, type RevisionNumber, type Work } from "./core/agent-work.ts";
+import { agentPrompt, artifactNames, branchOf, canaryProblems, failureCause, identityOf, recordInputs, STAGES, subjectNameOf, subjectOf, viewPaths, workItemOf, workOf, type FullAgentDefinition, type RevisionNumber, type Work } from "./core/agent-work.ts";
 import { agentRecord, type AgentRecord } from "./core/agent-record.ts";
 import { claudeCodeInvocation } from "./core/claude-code-flags.ts";
 import { ownersOfPaths, type Ownership } from "./core/ownership.ts";
@@ -394,7 +394,7 @@ async function publish(home: string, tree: string, changes: string): Promise<voi
   const { work, violations, changed } = staged(home, tree);
   if (violations.length > 0) fail("the staged change fails the path check: run `check` first");
   const agentBody = readAgentBody(readFileSync(join(changes, CHANGES_FILES.body), "utf8"));
-  const title = agentBody.title ?? `${c.item.code} ${c.stage.name}`;
+  const title = agentBody.title ?? `${subjectNameOf(c.item)} ${c.stage.name}`;
 
   const bot = `${slug}[bot]`;
   const { id } = (await call(token, "GET", `/users/${encodeURIComponent(bot)}`)) as { id: number };

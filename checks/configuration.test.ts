@@ -18,7 +18,12 @@ const reference: FileEntry[] = ["standards", "catalog", "devkit"].map((family) =
 // The real configuration, with the Reference index files its definitions' reads need, is the
 // valid baseline; each case breaks one rule of it.
 const real = [...readTree(fileURLToPath(new URL("../", import.meta.url)), "product"), ...reference];
-const withAgent = (text = fixture("stories.md")): FileEntry[] => [...real, SKILL, { path: AGENT, text }];
+// The fixture definition and an empty Skill stand in for the real `stories` Agent and its Skill.
+const withAgent = (text = fixture("stories.md")): FileEntry[] => [
+  ...real.filter((f) => f.path !== AGENT && !f.path.startsWith("product/skills/story-with-tasks/")),
+  SKILL,
+  { path: AGENT, text },
+];
 
 function edited(files: readonly FileEntry[], path: string, edit: (text: string) => string): FileEntry[] {
   assert.ok(files.some((f) => f.path === path), `${path} is in the snapshot`);

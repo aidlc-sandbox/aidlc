@@ -95,7 +95,8 @@ test("a Request changes review on an open Work item branch starts a Revision; an
 
 test("a Work item branch names its Work item; other branches and unknown Stages name none", () => {
   assert.deepEqual(workItemOfBranch("aidlc/planning/DEP"), { kind: "planning", code: "DEP" });
-  for (const ref of ["aidlc/planning/dep", "aidlc/planning/DEP/x", "aidlc/scope/DEP", "main", "aidlc/planning/"]) assert.equal(workItemOfBranch(ref), null, ref);
+  assert.deepEqual(workItemOfBranch("aidlc/stories/DEP-E01"), { kind: "stories", epic: "DEP-E01" });
+  for (const ref of ["aidlc/planning/dep", "aidlc/stories/DEP", "aidlc/design/DEP-E01", "aidlc/planning/DEP/x", "aidlc/scope/DEP", "main", "aidlc/planning/"]) assert.equal(workItemOfBranch(ref), null, ref);
 });
 
 test("the adapter admits the operator always, and a Proxy reviewer only for a review", () => {

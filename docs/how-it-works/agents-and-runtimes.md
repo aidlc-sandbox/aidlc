@@ -63,8 +63,10 @@ The reusable workflow `agent` of the home repository runs one Agent on one
 calls it for Planning ([The repositories of a Run](repositories.md#starting-a-run)), the
 reusable workflow `evaluate` for each Work item an evaluation claims
 ([The Run and "next work"](run-and-next-work.md#the-evaluations-jobs)), and the reusable
-workflow `aidlc` for a [Revision](#a-revision). The adapter runs the Planning and Architecture
-Agents so far: any other Stage fails in `guard`. It has four jobs:
+workflow `aidlc` for a [Revision](#a-revision). The adapter runs the Planning, Architecture
+and Stories Agents so far: any other Stage fails in `guard`. The subject of Planning and
+Architecture is the Run, named by its Bounded context code; the subject of Stories is an epic,
+`aidlc/stories/<epic>`, which also fills `<epic>` in the definition's `writes`. It has four jobs:
 
 1. **`guard`** holds no secret. It reads the Agent definition and the environment file, and
    names the logins it admits, the limits, the pinned CLI version and the Reference

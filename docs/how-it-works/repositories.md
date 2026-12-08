@@ -176,7 +176,8 @@ contract between a Run repository and the Product. The Delivery repository has t
   [evaluation of the Run](run-and-next-work.md), pull request events, reviews and comments.
 - **`checks`** runs the Delivery repository's required checks from the reusable workflow
   `delivery-checks`: the index-freshness check, which fails when the specification changed
-  without its index, and the [coverage check](artifact-checks.md#coverage) of the Plan. GitHub
+  without its index, and the [Artifact checks](artifact-checks.md#where-they-run) of the Plan,
+  the architecture decisions, the manifest and the stories. GitHub
   names a check of a called workflow `<stub job> / <check job>`, and that is the name the
   ruleset requires; the list is on the [reference page](reference.md#baseline-per-kind-of-repository).
 

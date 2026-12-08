@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { agentPrompt, artifactNames, branchOf, canaryProblems, failureCause, identityOf, recordInputs, subjectOf, viewPaths, workItemOf, workOf, type FullAgentDefinition } from "./agent-work.ts";
+import { agentPrompt, artifactNames, branchOf, canaryProblems, failureCause, identityOf, recordInputs, subjectNameOf, subjectOf, viewPaths, workItemOf, workOf, type FullAgentDefinition } from "./agent-work.ts";
 
 const planning: FullAgentDefinition = {
   name: "planning",
@@ -60,8 +60,28 @@ test("the Architecture Work item is the Run too, on aidlc/architecture/<code>, r
   assert.throws(() => workOf({ ...input, item, definition: planning }), /Architecture Work item runs the `architecture` Agent, not `planning`/);
 });
 
+test("the Stories Work item is an epic, on aidlc/stories/<epic>, and fills <code> and <epic> in writes", () => {
+  const item = workItemOf("stories", "DEP-E01");
+  assert.equal(branchOf(item), "aidlc/stories/DEP-E01");
+  assert.deepEqual(identityOf(item), { code: "DEP", epic: "DEP-E01" });
+  assert.equal(subjectOf(item), "epic `DEP-E01`");
+  assert.equal(subjectNameOf(item), "DEP-E01");
+  assert.equal(artifactNames(item, 1).transcript, "transcript-stories-DEP-E01-1");
+  const stories: FullAgentDefinition = { ...planning, name: "stories", model: "sonnet", effort: "medium", skills: ["story-with-tasks"], writes: ["docs/stories/<epic>-S*.md"] };
+  const work = workOf({ ...input, item, definition: stories });
+  assert.equal(work.subject, "DEP-E01");
+  assert.equal(work.code, "DEP");
+  assert.equal(work.work_item, "aidlc/stories/DEP-E01");
+  assert.deepEqual(work.writes, ["docs/stories/DEP-E01-S*.md"]);
+  assert.equal(work.folders.reference, null);
+  const inputs = recordInputs({ work, referencePaths: [], reference: null, trigger: { event: "push to `main`", actor: "fabio-vitali" } });
+  assert.ok(inputs.some((i) => i.input === "`docs/repositories.yaml`"));
+  assert.ok(inputs.some((i) => i.input === "`docs/contracts/`"));
+  for (const subject of ["DEP", "DEP-E1", "DEP-E01-S01", "dep-e01", "D-E01"]) assert.throws(() => workItemOf("stories", subject), /not an epic identifier/, subject);
+});
+
 test("a Stage without a Work item in the adapter, or a subject that is not a code, is refused", () => {
-  assert.throws(() => workItemOf("stories", "DEP-E01"), /"stories" has no Work item/);
+  assert.throws(() => workItemOf("design", "DEP-E01"), /"design" has no Work item/);
   for (const code of ["dep", "DEP/x", "D", ""]) assert.throws(() => workItemOf("planning", code), /not a Bounded context code/, code);
 });
 

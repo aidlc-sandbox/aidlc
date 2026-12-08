@@ -17,11 +17,11 @@
 // and `contract`.
 // Usage: node product/scripts/architecture.ts decisions <reference checkout>
 
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
-import { frontMatterOf, report } from "./artifacts.ts";
-import { checkDecisions, checkManifest, CONTRACTS, DECISIONS, MANIFEST, standardsRulesOf, type ContractFile, type Decision } from "./core/architecture.ts";
+import { frontMatterOf, readArtifactsWithBody, readContracts, readYaml as readYamlAt, report } from "./artifacts.ts";
+import { checkDecisions, checkManifest, DECISIONS, MANIFEST, standardsRulesOf, type Decision } from "./core/architecture.ts";
 import type { Problem } from "./core/coverage.ts";
 
 const INDEX = "docs/specification.index.md";
@@ -39,24 +39,11 @@ function entries(file: string): Array<Record<string, unknown>> {
 }
 
 function decisionsOf(): Decision[] {
-  const dir = join(root, DECISIONS);
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir)
-    .filter((name) => name.endsWith(".md"))
-    .sort()
-    .map((name) => {
-      const text = readFileSync(join(dir, name), "utf8");
-      const match = text.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/);
-      return { path: `${DECISIONS}/${name}`, frontMatter: frontMatterOf(text), body: match ? text.slice(match[0].length) : text };
-    });
+  return readArtifactsWithBody(root, DECISIONS);
 }
 
 function readYaml(path: string): { value: unknown } | { error: string } {
-  try {
-    return { value: parse(readFileSync(join(root, path), "utf8")) as unknown };
-  } catch (error) {
-    return { error: `does not parse as YAML: ${(error as Error).message.split("\n")[0]}` };
-  }
+  return readYamlAt(root, path);
 }
 
 function decisions(ref: string): void {
@@ -92,20 +79,7 @@ function manifest(ref: string): void {
     report("devkit/index.yaml", `is missing under ${ref}: check out the Reference repository at the pinned tag`);
     return;
   }
-  const contracts: ContractFile[] = [];
-  const dir = join(root, CONTRACTS);
-  if (existsSync(dir)) {
-    for (const target of readdirSync(dir).sort()) {
-      if (!statSync(join(dir, target)).isDirectory()) {
-        contracts.push({ target, file: "", error: "is a file: a Contract lives in a folder named after its Target" });
-        continue;
-      }
-      for (const file of readdirSync(join(dir, target)).sort()) {
-        const parsed = readYaml(`${CONTRACTS}/${target}/${file}`);
-        contracts.push("value" in parsed ? { target, file, value: parsed.value } : { target, file, error: parsed.error });
-      }
-    }
-  }
+  const contracts = readContracts(root);
   const all = decisionsOf();
   const problems = checkManifest({
     manifest: existsSync(join(root, MANIFEST)) ? readYaml(MANIFEST) : { error: "is missing" },

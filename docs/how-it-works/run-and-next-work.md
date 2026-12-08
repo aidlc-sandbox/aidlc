@@ -164,8 +164,8 @@ Every evaluation lists them in its summary. The ways on are native gestures:
 - Gaps and the pull requests an Amendment answers are not read from the bodies yet, so no
   Amendment starts.
 - The Run-over evaluation does not dispatch `report` yet.
-- The adapter runs the Planning and Architecture Agents only: a claimed Work item of a later
-  Stage keeps its claim until its Agent exists.
+- The adapter runs the Planning, Architecture and Stories Agents only: a claimed Work item of
+  a later Stage keeps its claim until its Agent exists.
 
 ## Portability
 

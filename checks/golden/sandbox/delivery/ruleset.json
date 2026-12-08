@@ -107,6 +107,9 @@
           },
           {
             "context": "checks / repository-manifest"
+          },
+          {
+            "context": "checks / stories"
           }
         ]
       }

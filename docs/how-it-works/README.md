@@ -18,7 +18,7 @@ value.
    from the Approval matrix.
 5. [The functional specification and its index](specification.md): the format contract, the
    Specification index and its freshness check.
-6. [Artifact checks](artifact-checks.md): `covers` coverage and the Catalog consultation.
+6. [Artifact checks](artifact-checks.md): `covers` coverage, the Catalog consultation, the architecture decisions and manifest, and the stories with their Tasks.
 7. [Agents and Runtimes](agents-and-runtimes.md): what an Agent is made of, and how the Claude
    Code adapter runs one and opens its pull request.
 8. [What happens at a Gate](gate.md): the Gate loop, the pull request body and Revisions,

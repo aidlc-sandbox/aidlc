@@ -15,6 +15,7 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { readEnvironments } from "./configuration.ts";
 import { evaluates } from "./core/advance.ts";
 import { dispatchActors, environmentForOrganization, stubDispatches, type StubEvent } from "./core/stub-dispatches.ts";
+import { subjectNameOf } from "./core/agent-work.ts";
 import { revisionToStart } from "./core/revision.ts";
 import { call, summary } from "./github.ts";
 
@@ -80,7 +81,7 @@ async function main(): Promise<void> {
     `actors=${JSON.stringify(actors)}`,
     `revise_pull_request=${revision ? revision.pullRequest : ""}`,
     `revise_stage=${revision ? revision.item.kind : ""}`,
-    `revise_subject=${revision ? revision.item.code : ""}`,
+    `revise_subject=${revision ? subjectNameOf(revision.item) : ""}`,
     `evaluate=${evaluates(event)}`,
     `delivery=${event.delivery ?? repository}`,
     "",

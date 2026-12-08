@@ -12,9 +12,11 @@
 //              reply file
 // Everything but `output/` is made read-only before the Agent starts.
 //
-// Release 1 builds the Planning and Architecture Work items here; later Stages add theirs.
+// Release 1 builds the Planning, Architecture and Stories Work items here; later Stages add
+// theirs.
 
 import type { AgentDefinition } from "./claude-code-flags.ts";
+import { parseIdentifier } from "./identifiers.ts";
 import { resolveWrites, type WorkItemIdentity } from "./path-check.ts";
 import type { RepositoryKind } from "./ownership.ts";
 import { branchOf, type WorkItem as AnyWorkItem } from "./work-items.ts";
@@ -29,9 +31,12 @@ export type FullAgentDefinition = AgentDefinition & {
   writes: readonly string[];
 };
 
-export type Stage = "planning" | "architecture";
+export type Stage = "planning" | "architecture" | "stories";
 
-/** A Work item the adapter runs an Agent for (work-items.ts); the subject of Planning and Architecture is the Run, named by its Bounded context code. */
+/**
+ * A Work item the adapter runs an Agent for (work-items.ts). The subject of Planning and
+ * Architecture is the Run, named by its Bounded context code; the subject of Stories is an epic.
+ */
 export type WorkItem = Extract<AnyWorkItem, { kind: Stage }>;
 
 type StageFacts = {
@@ -52,24 +57,46 @@ export const STAGES: Readonly<Record<Stage, StageFacts>> = {
     repository: "delivery",
     inputs: ["docs/specification.md", "docs/specification.index.md", "docs/plan.md", "docs/epics/"],
   },
+  // The specification is read by sections, as its index gives them, never whole.
+  stories: {
+    name: "Stories",
+    agent: "stories",
+    repository: "delivery",
+    inputs: ["docs/specification.index.md", "docs/specification.md", "docs/plan.md", "docs/epics/", "docs/adr/", "docs/contracts/", "docs/repositories.yaml"],
+  },
 };
 
 const CODE = /^[A-Z][A-Z0-9]{1,9}$/;
 
 export function workItemOf(stage: string, subject: string): WorkItem {
+  if (stage === "stories") {
+    const epic = parseIdentifier(subject);
+    if (epic?.kind !== "epic" || !CODE.test(epic.context)) throw new Error(`"${subject}" is not an epic identifier`);
+    return { kind: stage, epic: subject };
+  }
   if (stage !== "planning" && stage !== "architecture") throw new Error(`the Stage "${stage}" has no Work item in the adapter yet`);
   if (!CODE.test(subject)) throw new Error(`"${subject}" is not a Bounded context code`);
   return { kind: stage, code: subject };
 }
 
+/** The Bounded context code of the Run the Work item belongs to. */
+export function codeOf(item: WorkItem): string {
+  return item.kind === "stories" ? parseIdentifier(item.epic)!.context : item.code;
+}
+
+/** The Work item's subject as its branch names it: `aidlc/<stage>/<subject>`. */
+export function subjectNameOf(item: WorkItem): string {
+  return item.kind === "stories" ? item.epic : item.code;
+}
+
 /** What fills the placeholders of the definition's `writes`. */
 export function identityOf(item: WorkItem): WorkItemIdentity {
-  return { code: item.code };
+  return item.kind === "stories" ? { code: codeOf(item), epic: item.epic } : { code: item.code };
 }
 
 /** How the head line names the subject. */
 export function subjectOf(item: WorkItem): string {
-  return `Run \`${item.code}\``;
+  return item.kind === "stories" ? `epic \`${item.epic}\`` : `Run \`${item.code}\``;
 }
 
 /**
@@ -78,7 +105,7 @@ export function subjectOf(item: WorkItem): string {
  * re-running a failed job downloads what the attempt before it uploaded.
  */
 export function artifactNames(item: WorkItem, attempt: number): { transcript: string; changes: string; revisionInput: string } {
-  const suffix = `${item.kind}-${item.code}-${attempt}`;
+  const suffix = `${item.kind}-${subjectNameOf(item)}-${attempt}`;
   return { transcript: `transcript-${suffix}`, changes: `changes-${suffix}`, revisionInput: `revision-${suffix}` };
 }
 
@@ -159,8 +186,8 @@ export function workOf(input: WorkInput): Work {
   return {
     stage: input.item.kind,
     agent: input.definition.name,
-    subject: input.item.code,
-    code: input.item.code,
+    subject: subjectNameOf(input.item),
+    code: codeOf(input.item),
     target: null,
     work_item: branchOf(input.item),
     repository: input.repository,
