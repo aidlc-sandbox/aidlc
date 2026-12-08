@@ -6,6 +6,7 @@ import {
   codeCommitMessage,
   codeTargetOf,
   contractAlignment,
+  designSystemProblems,
   failedChecks,
   identifiersInOutput,
   latestChecksComment,
@@ -170,4 +171,45 @@ test("a Revision receives the App's latest red-draft comment made after the last
 test("a code branch names its story and code; another branch names neither", () => {
   assert.deepEqual(storyAndCodeOf("aidlc/code/DEP-E01-S01"), { story: "DEP-E01-S01", code: "DEP" });
   for (const ref of ["aidlc/code/depreciation-app/depreciation-service-1", "aidlc/design/DEP-E01", "main", ""]) assert.deepEqual(storyAndCodeOf(ref), { story: null, code: null }, ref);
+});
+
+// The design system's wrappers, as the Devkit's template declares them.
+const designSystem = ["button", "form-field", "page-layout", "status-badge", "table", "dialog"].map((name) => ({
+  path: `src/app/design-system/${name}/${name}.component.ts`,
+  text: `@Component({\n  selector: 'ds-${name}',\n  templateUrl: './${name}.component.html',\n})`,
+}));
+const page = (html: string) => [
+  ...designSystem,
+  { path: "src/app/features/parameters/pages/parameters.page.ts", text: "@Component({\n  selector: 'depreciation-parameters-page',\n  templateUrl: './parameters.page.html',\n})" },
+  { path: "src/app/features/parameters/pages/parameters.page.html", text: html },
+];
+
+test("an app's templates use the design system's ds- components, the app's own components and plain HTML for text", () => {
+  const files = [
+    ...page(
+      '<ds-page-layout pageTitle="Parameters">\n  <!-- <button> in a comment counts for nothing -->\n  <form slot="content">\n    <ng-container><h2>Rates</h2><p>Text</p></ng-container>\n    <ds-form-field label="Rate" />\n    <depreciation-version-summary />\n    <ds-button variant="primary">Save rate</ds-button>\n  </form>\n</ds-page-layout>',
+    ),
+    { path: "src/app/features/parameters/components/version-summary.component.ts", text: "@Component({ selector: 'depreciation-version-summary', template: `<dl><dt>From</dt><dd>{{ from() }}</dd></dl><ds-status-badge />` })" },
+    { path: "src/app/app.component.ts", text: "@Component({ selector: 'depreciation-root', template: '<router-outlet />' })" },
+    // The design system's own wrappers are built on Angular Material, and never checked.
+    { path: "src/app/design-system/button/button.component.html", text: "<button mat-flat-button><mat-icon /></button>" },
+  ];
+  assert.deepEqual(designSystemProblems(files), []);
+});
+
+test("an element the design system provides, built by hand or taken from Material, breaks FDS-001", () => {
+  const problems = designSystemProblems([
+    ...page('<ds-page-layout><button type="submit">Save</button><input name="rate" /><mat-select /><ds-card /></ds-page-layout>'),
+    { path: "src/app/features/parameters/components/rate.component.ts", text: "@Component({ selector: 'depreciation-rate', template: `<select><option>1</option></select>` })" },
+  ]);
+  assert.deepEqual(problems, [
+    {
+      path: "src/app/features/parameters/components/rate.component.ts",
+      message: "uses <select>, <option>: build the interface from the design system's ds- components, the application's own components and plain HTML for text (FDS-001); a missing component is a Gap under FDS-006",
+    },
+    {
+      path: "src/app/features/parameters/pages/parameters.page.html",
+      message: "uses <button>, <input>, <mat-select>, <ds-card>: build the interface from the design system's ds- components, the application's own components and plain HTML for text (FDS-001); a missing component is a Gap under FDS-006",
+    },
+  ]);
 });

@@ -62,7 +62,7 @@ import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readdirSync, 
 import { dirname, join, relative, sep } from "node:path";
 import { parse } from "yaml";
 import { readEnvironments, readProduct } from "./configuration.ts";
-import { agentPrompt, artifactNames, branchOf, canaryProblems, CODE_DELIVERY_INPUTS, failureCause, identityOf, recordInputs, stageOf, subjectNameOf, subjectOf, viewPaths, workItemOf, workOf, type FullAgentDefinition, type RevisionNumber, type Work, type WorkInput } from "./core/agent-work.ts";
+import { agentPrompt, artifactNames, branchOf, canaryProblems, codeInputsProblem, failureCause, identityOf, recordInputs, stageOf, subjectNameOf, subjectOf, viewPaths, workItemOf, workOf, type FullAgentDefinition, type RevisionNumber, type Work, type WorkInput } from "./core/agent-work.ts";
 import { readArtifacts, readYaml } from "./artifacts.ts";
 import { DECISIONS, MANIFEST } from "./core/architecture.ts";
 import { alignmentCommitMessage, codeCommitMessage, codeTargetOf, contractAlignment, latestChecksComment, storyFile, tasksOnTarget, type CodeTarget, type ContractAlignment } from "./core/code-work.ts";
@@ -203,6 +203,8 @@ function codeContext(story: string, repository: string, organization: string) {
   const found = codeTargetOf(manifest.value, repository.split("/")[1]!);
   if ("problem" in found) fail(`${delivery}: ${found.problem}`);
   const storyArtifact = storyFile(readArtifacts(checkout, STORIES), story);
+  const problem = codeInputsProblem(found.target.kind, story, (path) => existsSync(join(checkout, path)));
+  if (problem !== null) fail(`${delivery}: ${problem}`);
   return {
     target: found.target,
     tasks: tasksOnTarget(storyArtifact, found.target.id),
@@ -295,7 +297,7 @@ function prepare(home: string, tree: string, view: string, run: string, referenc
     for (const path of referencePaths) cpSync(join(reference, path), join(paths.reference, path), { recursive: true });
   }
   if (c.code) {
-    for (const path of CODE_DELIVERY_INPUTS) {
+    for (const path of work.delivery!.inputs) {
       if (existsSync(join(c.code.checkout, path))) cpSync(join(c.code.checkout, path), join(paths.delivery, path), { recursive: true });
     }
   }

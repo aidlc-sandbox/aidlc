@@ -325,6 +325,17 @@ jobs:
             echo "- Devkit library \`$library\` installed locally" >> "$GITHUB_STEP_SUMMARY"
           done
 
+      # An app: its dependencies in the working tree, from its lockfile, so that the Agent builds,
+      # lints and tests without installing anything. node_modules is ignored by the template's
+      # .gitignore, so the patch never carries it.
+      - name: Install the application's dependencies
+        if: needs.guard.outputs.target_kind == 'app'
+        working-directory: work
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          echo "- the application's dependencies installed from its lockfile" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Plant the canary
         if: inputs.canary
         run: node home/product/scripts/agent-job.ts plant-canary "$GITHUB_WORKSPACE/work" "$RUN"

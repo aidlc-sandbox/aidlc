@@ -1,8 +1,9 @@
 # Test names
 
 A test is named after what it proves. The qualified identifiers of the rules and examples it
-proves go into its method name or its display name, where the Target's checks find them; a
-comment beside the test does not count.
+proves go into its name, where the Target's checks find them: on a service its method name or
+display name, on an application the text of its `it` or `describe`. A comment beside the test
+does not count.
 
 | What it proves | Display name | Method name |
 | --- | --- | --- |
@@ -19,3 +20,5 @@ Rules on the name:
 - Use the specification's words for the behaviour, never the class or method under test.
 - A parameterised test carries the identifier in its own name, and each case may add its
   figures.
+- On an application the display name is the `it` text, and the `describe` names the page or
+  component; a state of a screen is `<screen> <state>: <what the user sees>`.

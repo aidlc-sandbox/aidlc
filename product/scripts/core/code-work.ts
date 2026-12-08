@@ -12,11 +12,15 @@
 // - Every commit the adapter makes on a code branch carries `Refs: <story>`; the Agent's also
 //   `Implements: <tasks>`, the story's Tasks on this Target. The CI overlay reads the stories
 //   whose code a Target holds from those trailers.
+// - On an app, the interface is built from the design system's `ds-` components (FDS-001): the
+//   Agent's self-check reads every template outside the design system's own folder, which the
+//   Agent may not write.
 // - A red draft: the CI overlay's `verdict` job names every failed check, with the rules and
 //   Standards its output touches, in one comment of the agent App, and the App asks the owning
 //   team for its review. A Revision of the draft receives that comment as `checks.md`.
 
-import type { Artifact } from "./coverage.ts";
+import type { Artifact, Problem } from "./coverage.ts";
+import { foreignElements } from "./design.ts";
 import { parseIdentifier } from "./identifiers.ts";
 import { contractCopies, CONSUMED_CONTRACTS, OWN_CONTRACT } from "./provisioning.ts";
 import type { SnapshotFile } from "./repository-plan.ts";
@@ -70,6 +74,45 @@ export function contractAlignment(target: CodeTarget, approved: readonly Snapsho
     .filter((path) => (path.startsWith(`${OWN_CONTRACT}/`) || path.startsWith(`${CONSUMED_CONTRACTS}/`)) && !expected.some((e) => e.path === path))
     .sort();
   return { write, remove };
+}
+
+// ---------------------------------------------------------------------------------------------
+// The design system's components on an app
+
+/** The application's sources, and the design system's own folder inside it. */
+export const APP_SOURCES = "src/app";
+const DESIGN_SYSTEM_SOURCES = "src/app/design-system";
+
+/** What FDS-001 lets an app's templates use, as its self-check says it. */
+export const FDS_001_ALLOWED = "the design system's ds- components, the application's own components and plain HTML for text";
+
+/** Angular's own elements, and the plain `<form>` the design system's fields sit in. */
+const ANGULAR_AND_FORM = new Set(["ng-container", "ng-template", "ng-content", "router-outlet", "form"]);
+const SELECTOR = /\bselector\s*:\s*['"`]([a-z][a-z0-9]*(?:-[a-z0-9]+)+)['"`]/g;
+const INLINE_TEMPLATE = /\btemplate\s*:\s*(?:`([^`]*)`|'([^']*)'|"([^"]*)")/g;
+
+/**
+ * Every template of the application outside the design system's folder, with an element that is
+ * neither a component the application declares (the design system's `ds-` wrappers and its own),
+ * nor Angular's, nor plain HTML for text, as the Design's mocks are checked (FDS-001). `files`
+ * are the TypeScript and HTML files under `src/app/`; Angular Material is the lint's (FDS-002).
+ */
+export function designSystemProblems(files: readonly SnapshotFile[]): Problem[] {
+  const declared = new Set(files.filter((f) => f.path.endsWith(".ts")).flatMap((f) => [...f.text.matchAll(SELECTOR)].map((m) => m[1]!)));
+  const problems: Problem[] = [];
+  for (const file of [...files].sort((a, b) => a.path.localeCompare(b.path))) {
+    if (file.path.startsWith(`${DESIGN_SYSTEM_SOURCES}/`)) continue;
+    const templates = file.path.endsWith(".html")
+      ? [file.text]
+      : file.path.endsWith(".ts")
+        ? [...file.text.matchAll(INLINE_TEMPLATE)].map((m) => m[1] ?? m[2] ?? m[3] ?? "")
+        : [];
+    const other = [...new Set(templates.flatMap((template) => foreignElements(template, (tag) => declared.has(tag) || ANGULAR_AND_FORM.has(tag))))];
+    if (other.length > 0) {
+      problems.push({ path: file.path, message: `uses ${other.map((t) => `<${t}>`).join(", ")}: build the interface from ${FDS_001_ALLOWED} (FDS-001); a missing component is a Gap under FDS-006` });
+    }
+  }
+  return problems;
 }
 
 // ---------------------------------------------------------------------------------------------
