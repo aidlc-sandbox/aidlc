@@ -52,7 +52,7 @@ const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const META_STATES = /<meta\b[^>]*\bname\s*=\s*["']mock-states["'][^>]*>/i;
 const CONTENT = /\bcontent\s*=\s*["']([^"']*)["']/i;
 // Plain HTML for text structure; every other element is a `ds-` tag of the design system.
-const PLAIN = new Set(
+export const PLAIN = new Set<string>(
   "html head meta title body div span p section header footer main nav article aside h1 h2 h3 h4 h5 h6 dl dt dd ul ol li table caption colgroup col thead tbody tfoot tr th td strong em b i u s small sub sup code kbd abbr time mark q blockquote br hr a".split(
     " ",
   ),

@@ -26,8 +26,10 @@
 //     With the agent App's token (GH_TOKEN): posts the red-draft comment on pull request NUMBER
 //     and asks the teams of its owning Roles (the Approval matrix of KIND) for their review.
 //   self-check <work.json>
-//     The Code Agent's own run of `contracts` and `rule-tests`, from its work.json: its working
-//     tree, the Delivery repository's files in its view, and its story as the branch's.
+//     The Code Agent's own run of `contracts`, from its work.json: its working tree, the Delivery
+//     repository's files in its view, and its story as the branch's. Then, on a service,
+//     `rule-tests`; on an app, that every template uses the design system's components
+//     (FDS-001), which no check of the CI overlay runs: the Devkit's lint rejects Angular Material.
 //
 // GITHUB_REPOSITORY names the Target; DELIVERY the Delivery repository, for the messages. Each
 // check prints every problem and exits non-zero, or prints one line starting with "ok".
@@ -62,7 +64,7 @@ import {
   type Target,
 } from "./core/target-checks.ts";
 import { output, required } from "./repository.ts";
-import { CHECK_JOBS, failedChecks, redDraftComment, storyAndCodeOf } from "./core/code-work.ts";
+import { APP_SOURCES, CHECK_JOBS, designSystemProblems, failedChecks, redDraftComment, storyAndCodeOf } from "./core/code-work.ts";
 import { OPERATOR, ownersOfPaths, type Ownership } from "./core/ownership.ts";
 import { call, paged, summary } from "./github.ts";
 
@@ -228,8 +230,18 @@ function selfCheck(workFile: string): void {
   process.env["GITHUB_REPOSITORY"] = work.repository;
   process.env["DELIVERY"] = work.delivery.repository;
   process.env["HEAD_REF"] = work.work_item;
-  contracts(work.folders.working_tree, work.delivery.folder);
-  ruleTests(work.folders.working_tree, work.delivery.folder);
+  const tree = work.folders.working_tree;
+  contracts(tree, work.delivery.folder);
+  const t = targetOf(work.delivery.folder);
+  if (t === null) return;
+  if (t.kind === "app") designSystem(tree);
+  else ruleTests(tree, work.delivery.folder);
+}
+
+/** An app's templates use the design system's components (FDS-001): the Code Agent's own check. */
+function designSystem(tree: string): void {
+  const sources = files(tree, APP_SOURCES, (name) => name.endsWith(".ts") || name.endsWith(".html"));
+  finish(designSystemProblems(sources), `${sources.filter((f) => f.path.endsWith(".html")).length} templates use only the design system's ds- components, the application's own components and plain HTML for text`);
 }
 
 const [command, ...args] = process.argv.slice(2);

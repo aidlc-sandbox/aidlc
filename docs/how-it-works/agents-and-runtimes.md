@@ -64,11 +64,11 @@ calls it for Planning ([The repositories of a Run](repositories.md#starting-a-ru
 reusable workflow `evaluate` for each Work item an evaluation claims
 ([The Run and "next work"](run-and-next-work.md#the-evaluations-jobs)), and the reusable
 workflow `aidlc` for a [Revision](#a-revision). The adapter runs the Planning, Architecture,
-Stories, Design and Code Agents so far; Code runs on a service, and on an app it fails in
-`guard`. The subject of Planning and Architecture is the Run, named by its Bounded context code;
-the subject of Stories and Design is an epic, `aidlc/stories/<epic>` and `aidlc/design/<epic>`,
-which also fills `<epic>` in the definition's `writes`; the subject of Code is a story,
-`aidlc/code/<story>` in a Target repository ([below](#code-the-target-its-inputs-and-the-draft)).
+Stories, Design and Code Agents so far; Code runs on a service and on an app. The subject of
+Planning and Architecture is the Run, named by its Bounded context code; the subject of Stories
+and Design is an epic, `aidlc/stories/<epic>` and `aidlc/design/<epic>`, which also fills
+`<epic>` in the definition's `writes`; the subject of Code is a story, `aidlc/code/<story>` in a
+Target repository ([below](#code-the-target-its-inputs-and-the-draft)).
 It has four jobs:
 
 1. **`guard`** holds no secret. It reads the Agent definition and the environment file, and
@@ -155,22 +155,34 @@ The Code Work item works in a Target repository, and its callers also name the R
 
 - **The Target and the Agent.** `guard` finds the Target as the manifest's row whose repository
   is the working repository, and the story's Tasks on it. The Target's kind picks the Agent,
-  `code-service` or `code-app`; a story with no Task on the Target is refused.
+  `code-service` or `code-app`; a story with no Task on the Target is refused, and so is a
+  story on an app whose epic has no design proposal on `main`. "Next work" already waits for
+  it ([The Run and "next work"](run-and-next-work.md)); the adapter does not trust that.
 - **Before the Agent:**
   - the view holds, besides the Skills and the Reference material, a `delivery/` folder with the
     Delivery repository's Specification index and specification, stories, decisions, Contracts
-    and manifest. `work.json` names the Target, the Tasks and that folder;
+    and manifest; for an app also the epic's `design.md` and its mocks, not the rendered
+    images. `work.json` names the Target, the Tasks, that folder and the files in it;
   - the kind `catalog.integration.approved` resolves to the `integration.md` of the Catalog
     entries that the accepted decisions reuse for this Target;
   - for a service, Java and the Devkit libraries at the pinned tag are installed in the local
     Maven repository, since they are published nowhere. No build cache is saved after the Agent;
+  - for an app, its dependencies are installed in the working tree from its lockfile, with
+    `npm ci`. The Agent may not change `package.json` or the lockfile, so it adds none;
   - the adapter brings the Target's Contract copies in line with the approved Contracts
     (`src/main/contracts/` for a service's own, `contracts/<provider>/` for each consumed one),
     and commits that locally, so the patch carries the Agent's change alone.
-- **The Agent** works test-first and runs the Devkit's build in its own run, the tests on Dev
-  Services included, then the product's Contract and rule-test checks through
-  `target-checks.ts self-check`. It reviews its change against the Standards and the story
-  before it writes the body.
+- **The Agent** works test-first and runs the Devkit's build in its own run: on a service the
+  Maven build, the tests on Dev Services included; on an app the build, the lint with the
+  design-system rules, and the tests with their `jest-axe` checks and coverage threshold. Then
+  it runs `target-checks.ts self-check`: the Contract check, and on a service the rule-test
+  check, on an app a check that every template outside the design system's folder uses only
+  `ds-` components, the application's own components and plain HTML for text (FDS-001 of the
+  frontend Standards), as the Design's mocks are checked. No check of the CI overlay runs that
+  one: the Devkit's lint rejects Angular Material, and the Tech Lead sees the rest. An app's
+  `writes` leave out the design system's folder, so its wrappers cannot change. The Agent
+  reviews its change against the Standards, the story and, on an app, the Design before it
+  writes the body.
 - **`publish`** brings the Contract copies in line again on the fresh checkout, runs the path
   check on the Agent's change alone (no Contract copy is ever in its `writes`), and with the
   App's token commits twice when the copies changed: the adapter's own commit of the copies,
@@ -275,8 +287,8 @@ every one is required by the Target's ruleset; the list is on the
 
 The adapter does not run these checks again after the Agent: the draft's own run of the CI
 overlay is the verdict. The Code Agent runs the Devkit's build, lint and tests, and the
-product's Contract and rule-test checks, in its own run before the adapter opens the draft, so
-a red draft is rare. What some checks cannot see is left to the Agent's self-review against the
+product's Contract check with the rule-test check on a service or the design-system check on an
+app, in its own run before the adapter opens the draft, so a red draft is rare. What some checks cannot see is left to the Agent's self-review against the
 Standards and the story, and to the Tech Lead.
 
 ## Portability
@@ -300,3 +312,7 @@ their GitHub releases, checked against their published checksums, and `kubeconfo
 the Kubernetes schemas from GitHub; a corporate runner without that access needs them mirrored.
 The checks read the Delivery repository and the Reference repository with the workflow's own
 token, which sees only public repositories: private ones need a token that can read them.
+
+The Code Agent on an app installs nothing: the adapter runs `npm ci` before it, from the public
+npm registry. A corporate runner reaches the company's npm mirror instead, with its address in
+the runner's npm configuration; the Agent's `npm` commands then use it too.

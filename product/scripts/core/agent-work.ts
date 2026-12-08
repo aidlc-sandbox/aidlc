@@ -8,7 +8,8 @@
 //   skills/    only the Skills the definition names
 //   reference/ only the Reference material the definition `reads` (absent when it reads none)
 //   delivery/  Code only: the Delivery repository's files the Code Agent reads (the index, the
-//              specification, the stories, the decisions, the Contracts and the manifest)
+//              specification, the stories, the decisions, the Contracts and the manifest, and
+//              for an app the epic's design proposal without its images)
 //   input/     work.json, the reviews a Revision answers (review.md) and, for a Revision of a
 //              red draft, the failed checks (checks.md)
 //   output/    the one writable folder: the pull request body file and, for a Revision, the
@@ -85,6 +86,28 @@ export const STAGES: Readonly<Record<Exclude<Stage, "code">, StageFacts>> = {
  * manifest. The Target's code and its Contract copies are the working tree.
  */
 export const CODE_DELIVERY_INPUTS = ["docs/specification.index.md", "docs/specification.md", "docs/stories/", "docs/adr/", "docs/contracts/", "docs/repositories.yaml"] as const;
+
+/**
+ * What the Code Agent of a story reads of the Delivery repository: for an app also its epic's
+ * approved design proposal, the Markdown and the mocks. The rendered images are for UI/UX; the
+ * mocks say the same in the design system's tags.
+ */
+export function codeDeliveryInputs(kind: CodeTarget["kind"], story: string): string[] {
+  if (kind === "service") return [...CODE_DELIVERY_INPUTS];
+  const id = parseIdentifier(story);
+  if (id?.kind !== "story") throw new Error(`"${story}" is not a story identifier`);
+  return [...CODE_DELIVERY_INPUTS, `docs/designs/${id.epic}/design.md`, `docs/designs/${id.epic}/mocks/`];
+}
+
+/**
+ * Why the Code Agent cannot start on the Delivery repository's files, or null: on an app, the
+ * epic's design proposal must be on `main`, since the frontend queue waits for it.
+ */
+export function codeInputsProblem(kind: CodeTarget["kind"], story: string, exists: (path: string) => boolean): string | null {
+  const design = codeDeliveryInputs(kind, story).filter((path) => path.startsWith("docs/designs/"));
+  const missing = design.filter((path) => !exists(path));
+  return missing.length === 0 ? null : `the design proposal of ${design[0]!.split("/")[2]} is not on main (${missing.join(", ")}): the code of an app waits for its approved Design`;
+}
 
 /** The facts of the Work item's Stage; Code's follow its Target's kind. */
 export function stageOf(item: WorkItem, target: CodeTarget | null): StageFacts {
@@ -213,8 +236,11 @@ export type Work = {
   /** `main`, or the Work item's branch for a Revision. */
   base_ref: string;
   product: { repository: string; sha: string };
-  /** Code: the Delivery repository, the `main` commit read and where its files are in the view; null for the other Stages. */
-  delivery: { repository: string; sha: string; folder: string } | null;
+  /**
+   * Code: the Delivery repository, the `main` commit read, where its files are in the view and
+   * which of them are there; null for the other Stages.
+   */
+  delivery: { repository: string; sha: string; folder: string; inputs: string[] } | null;
   writes: string[];
   folders: { working_tree: string; view: string; product_scripts: string; skills: string[]; reference: string | null };
   pull_request_body: string;
@@ -260,7 +286,10 @@ export function workOf(input: WorkInput): Work {
     base: input.base,
     base_ref: input.revision ? branchOf(input.item) : "main",
     product: input.product,
-    delivery: input.code ? { ...input.code.delivery, folder: paths.delivery } : null,
+    delivery:
+      input.item.kind === "code" && input.code
+        ? { ...input.code.delivery, folder: paths.delivery, inputs: codeDeliveryInputs(input.code.target.kind, input.item.story) }
+        : null,
     writes: resolveWrites(input.definition.writes, identityOf(input.item)),
     folders: {
       working_tree: input.workingTree,
@@ -347,7 +376,7 @@ export function recordInputs(input: {
     work.stage === "code"
       ? [
           { input: "the Target's code and its Contract copies", origin: tree },
-          ...CODE_DELIVERY_INPUTS.map((path) => ({ input: `\`${path}\``, origin: delivery })),
+          ...(work.delivery?.inputs ?? []).map((path) => ({ input: `\`${path}\``, origin: delivery })),
         ]
       : STAGES[work.stage].inputs.map((path) => ({ input: `\`${path}\``, origin: tree }));
   return [

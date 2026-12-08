@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { agentPrompt, artifactNames, branchOf, canaryProblems, failureCause, identityOf, recordInputs, stageOf, subjectNameOf, subjectOf, viewPaths, workItemOf, workOf, type FullAgentDefinition } from "./agent-work.ts";
+import { agentPrompt, artifactNames, branchOf, canaryProblems, codeInputsProblem, failureCause, identityOf, recordInputs, stageOf, subjectNameOf, subjectOf, viewPaths, workItemOf, workOf, type FullAgentDefinition } from "./agent-work.ts";
 
 const planning: FullAgentDefinition = {
   name: "planning",
@@ -272,7 +272,12 @@ test("Code's work.json names its Target, the story's Tasks there and the Deliver
   assert.equal(work.target, "depreciation-service");
   assert.deepEqual(work.tasks, ["DEP-E01-S01-T1"]);
   assert.equal(work.repository, "aidlc-sandbox/depreciation-service");
-  assert.deepEqual(work.delivery, { repository: "aidlc-sandbox/depreciation", sha: "87135e6aabbccdd", folder: "/home/runner/work/_temp/aidlc/delivery" });
+  assert.deepEqual(work.delivery, {
+    repository: "aidlc-sandbox/depreciation",
+    sha: "87135e6aabbccdd",
+    folder: "/home/runner/work/_temp/aidlc/delivery",
+    inputs: ["docs/specification.index.md", "docs/specification.md", "docs/stories/", "docs/adr/", "docs/contracts/", "docs/repositories.yaml"],
+  });
   assert.deepEqual(work.writes, ["src/main/java/**", "src/test/java/**"]);
   assert.throws(() => workOf({ ...codeInput, code: { ...code, target: { ...code.target, kind: "app" } } }), /runs the `code-app` Agent, not `code-service`/);
   assert.throws(() => workOf({ ...input, code }), /only Code has a Target, not Planning/);
@@ -285,6 +290,27 @@ test("Code's record names the Target's code from its branch, and the Delivery re
   assert.ok(inputs.some((i) => i.input === "`docs/stories/`" && i.origin === "`aidlc-sandbox/depreciation`, `main` at `87135e6`"));
   assert.ok(inputs.some((i) => i.input === "`catalog/fiscal-calendar/integration.md`"));
   assert.ok(inputs.some((i) => i.input === "Skill `test-first`"));
+});
+
+const codeApp: FullAgentDefinition = { ...codeService, name: "code-app", skills: ["code-app", "test-first"], commands: ["npm", "node"], writes: ["src/app/features/**"] };
+const appInput = { ...codeInput, definition: codeApp, repository: "aidlc-sandbox/depreciation-app", code: { ...code, target: { id: "depreciation-app", kind: "app" as const, consumes: ["depreciation-service"] }, tasks: ["DEP-E01-S02-T2"] }, item: workItemOf("code", "DEP-E01-S02") };
+
+test("Code on an app also reads its epic's design proposal, its Markdown and its mocks, never the rendered images", () => {
+  const work = workOf(appInput);
+  assert.equal(work.agent, "code-app");
+  assert.deepEqual(work.delivery?.inputs.slice(-2), ["docs/designs/DEP-E01/design.md", "docs/designs/DEP-E01/mocks/"]);
+  assert.ok(!work.delivery?.inputs.some((path) => path.includes("screens")));
+  const inputs = recordInputs({ work, referencePaths: [], reference: null, trigger: { event: "push to `main`", actor: "fabio-vitali" } });
+  assert.ok(inputs.some((i) => i.input === "`docs/designs/DEP-E01/mocks/`" && i.origin === "`aidlc-sandbox/depreciation`, `main` at `87135e6`"));
+});
+
+test("Code on an app refuses to start while its epic's design proposal is not on main; a service never waits for it", () => {
+  assert.equal(codeInputsProblem("app", "DEP-E01-S02", () => true), null);
+  assert.equal(
+    codeInputsProblem("app", "DEP-E01-S02", (path) => !path.endsWith("mocks/")),
+    "the design proposal of DEP-E01 is not on main (docs/designs/DEP-E01/mocks/): the code of an app waits for its approved Design",
+  );
+  assert.equal(codeInputsProblem("service", "DEP-E01-S01", () => false), null);
 });
 
 test("a Revision of a red draft receives the failed checks, and its prompt says so", () => {
