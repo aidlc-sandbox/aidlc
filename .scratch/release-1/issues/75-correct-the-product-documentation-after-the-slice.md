@@ -10,3 +10,11 @@
 - [ ] The eight diagrams are present and match the behaviour observed in the slice
 - [ ] No hand-written page states a configured value; they link `reference.md`, the ADRs and the glossary
 - [ ] Every page ends with Portability; nothing under `product/` names these pages (`test` green)
+
+## Comments
+
+**2026-12-08, from the Retrospective spec.** This ticket is best run after the tickets of the
+[Retrospective](../../evaluation-stage/spec.md), and is not blocked by them. If they are
+resolved, the pass also covers the Retrospective page, and the Improvements that the slice's
+Retrospective proposed for the Product documentation's sources (Skills, Agent definitions,
+Product configuration) are checked here against what was applied.

@@ -10,3 +10,14 @@
 - [ ] Wave counts match the classification, adjusted for cuts added since
 - [ ] No cost estimates or per-item dependencies
 - [ ] The root README links the Roadmap
+
+## Comments
+
+**2026-12-08, from the Retrospective spec.** The evaluation stage is taken up as the
+[Retrospective](../../evaluation-stage/spec.md) (ADR-0018). Do not list it in Wave 4: list it
+as built, or in progress, depending on its tickets when this one runs. Its four Cuts are in the
+register of cuts under "Retrospective": a dispatch that applies an Improvement (Wave 4), reading
+the Retrospectives of other Runs and a second Retrospective of a Run (Wave 3), and a
+Retrospective of a Run too large for one execution (Wave 2, with the larger Run scope). The
+register's row count in the release 1 spec no longer holds. This ticket is best run after the
+Retrospective's tickets, and is not blocked by them.

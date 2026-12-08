@@ -4,6 +4,10 @@ status: accepted
 
 # The product is tested at its deterministic core; Agents only by the planted cases
 
+> Amended by ADR-0018 (2026-12-08): the Retrospective's Agent is checked by a deterministic
+> check that every event of its evidence pack is cited by a Finding, and by its Gate. The
+> planted cases stay the only check of the other Agents.
+
 Runs call the product at `@main`, so a broken `main` breaks a Run in progress, and every real
 Run costs usage budget and waits for Gates. We decided to test only what can be tested without
 GitHub, Jira or a model. Every script of the product is TypeScript, run by Node.js 24 with type

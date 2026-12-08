@@ -10,3 +10,10 @@
 - [ ] Marks reflect the slice and the `gh-aw` proof loop (Verified only for what ran)
 - [ ] The move to Copilot reads as a checklist of settings: the corporate environment file, one secret, the regenerated `gh-aw` workflows
 - [ ] Nothing names the real company; nothing under `product/` names the guide
+
+## Comments
+
+**2026-12-08, from the Retrospective spec.** This ticket is best run after the tickets of the
+[Retrospective](../../evaluation-stage/spec.md), and is not blocked by them. If the Product
+steward Role exists by then (ADR-0018), the guide says who holds it, what it does at the
+Retrospective's Gate and how an Improvement is carried into the Home or Reference repository.

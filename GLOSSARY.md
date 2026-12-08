@@ -62,8 +62,8 @@ _Avoid_: summary, digest
 
 **Artifact**:
 Something an **Agent** proposes and a **Role** approves: a **Plan**, an epic, an architecture
-decision, a **Contract**, a repository manifest, a story with its **Tasks**, a design proposal
-or code.
+decision, a **Contract**, a repository manifest, a story with its **Tasks**, a design proposal,
+code or a **Retrospective**.
 _Avoid_: deliverable, output, document
 
 **Plan**:
@@ -98,8 +98,9 @@ _Avoid_: bot, assistant
 
 **Role**:
 A Northwind Lending responsibility that approves **Artifacts**: Architect, Security, DevOps, Product
-Manager, Functional Expert, UI/UX or Tech Lead. One person may hold several roles, and several
-people may hold one.
+Manager, Functional Expert, UI/UX, Tech Lead or Product steward. One person may hold several
+roles, and several people may hold one. The Product steward looks after the **Product** itself
+and approves the **Retrospective**.
 _Avoid_: persona, user, approver
 
 **Gate**:
@@ -150,7 +151,8 @@ _Avoid_: selection, slice (the **Vertical slice** is what release 1 carries)
 **Work item**:
 What one pull request carries: the **Artifacts** of one **Stage** for one subject, which is
 the **Run**, an epic, a story on one **Target**, an approved Artifact under **Amendment**, or
-a changed **Contract** on one Target. An **Agent** proposes it once and revises
+a changed **Contract** on one Target. The **Retrospective** of a Run is one more, outside any
+Stage. An **Agent** proposes it once and revises
 it as often as its **Gate** asks; it is done when the pull request is merged. It is stopped
 when its Agent will not be started again until a person acts outside the review: its last job
 failed, or its **Revisions** reached their limit. Waiting for a **Role** is not stopped.
@@ -188,6 +190,27 @@ _Avoid_: spec change, erratum, note
 A **Work item** merged as its **Agent** first proposed it: no **Revision**, no change by
 anyone but its Agent, and no second proposal. A Work item that was stopped never has it.
 _Avoid_: first-time right, clean approval
+
+**Retrospective**:
+The **Artifact** that looks back on a **Run** once its code is approved: it explains each
+problem of the Run as a **Finding** and proposes **Improvements**. It changes nothing outside
+the **Delivery repository**.
+_Avoid_: evaluation (the reading of repository state that every merge wakes), evaluation stage,
+judge, post-mortem
+
+**Finding**:
+One problem a **Retrospective** reports, with its evidence, the chain of causes behind it and
+the place where its correction belongs. It is either friction the **Run** recorded, such as a
+review that requests changes, a **Gap** or a stopped **Work item**, or a defect a **Gate**
+approved. It names **Roles**, never people.
+_Avoid_: issue, defect, Gap (a Gap is reported by an **Agent** during the Run)
+
+**Improvement**:
+The correction a **Retrospective** proposes for one or more **Findings**: a change ready to
+apply to one file of the **Product** or of the **Reference material**, or a rule for what has
+no file to change, such as the way functional specifications are written. It takes effect only
+when a person carries it into the repository it belongs to and it passes review there.
+_Avoid_: fix, recommendation, lesson learned
 
 **Product configuration**:
 The versioned settings that say which model, tools and skills each **Agent** uses and which
