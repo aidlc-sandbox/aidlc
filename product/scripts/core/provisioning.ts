@@ -133,7 +133,7 @@ export function targetsToCreate(snapshot: Omit<ProvisioningSnapshot, "overlay" |
   const { delivery } = snapshot;
   const organization = String(field(field(snapshot.environment, "github"), "organization"));
 
-  if (snapshot.deliveryStub === null || !callsHome(snapshot.deliveryStub, snapshot.homeRepository) || deliveryNamedBy(snapshot.deliveryStub) !== null) {
+  if (!isDeliveryStub(snapshot.deliveryStub, snapshot.homeRepository)) {
     refusals.push(`${delivery} is not a Delivery repository of ${snapshot.homeRepository}: its ${STUB} does not call the home repository's workflow`);
   }
   if (!requiresCodeOwnerReview(snapshot.mainRules)) {
@@ -231,6 +231,14 @@ export function planProvisioning(snapshot: ProvisioningSnapshot, scaffolds: Read
 /** Whether a path is a Contract copy: the product writes those, never a scaffolder or an Agent. */
 export function isContractCopy(path: string): boolean {
   return path.startsWith(`${OWN_CONTRACT}/`) || path.startsWith(`${CONSUMED_CONTRACTS}/`);
+}
+
+/**
+ * Whether a repository's stub (null when it has none) is a Delivery repository's: it calls the
+ * home repository's `aidlc` workflow at `main` and names no Delivery repository, as a Target's does.
+ */
+export function isDeliveryStub(stub: string | null, home: string): boolean {
+  return stub !== null && callsHome(stub, home) && deliveryNamedBy(stub) === null;
 }
 
 /** Whether a stub calls the home repository's reusable `aidlc` workflow at `main`. */
