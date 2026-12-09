@@ -224,9 +224,9 @@ admitted because its own events (a pull request opened, a Revision pushed and it
 stopped Work item) are the ones the `review` workflow must hear about. A Revision's reply wakes
 it as well as its push, because the reply comes after the push.
 
-`provisioning` has its receiver, described above; `review` is described on the
-[Jira](jira.md#the-review-workflow) page. The Jira mirror's receiver is built later; until it
-is, the reusable workflow sends `jira-mirror` dispatches that nothing receives.
+`provisioning` has its receiver, described above; `review` and the Jira mirror's receiver,
+`jira-mirror`, are described on the [Jira](jira.md#the-review-workflow) page
+([the Jira mirror](jira.md#the-jira-mirror)).
 
 ### Revisions
 

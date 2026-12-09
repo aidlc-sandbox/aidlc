@@ -1,6 +1,10 @@
 // Executor helper: the Jira Cloud REST API through api.atlassian.com, with a scoped API token
 // (basic, with the account's email) or a service account's token (bearer), as the environment
-// file's `jira.authentication` says. Never logs the token.
+// file's `jira.authentication` says. Never logs the token. A call that Jira refuses for its rate
+// limit, or that fails on its side and can be repeated, is tried again after the wait the core
+// says (core/retry.ts).
+
+import { retryDelay } from "./core/retry.ts";
 
 export type JiraResponse = { status: number; body: unknown; location: string | null };
 
@@ -18,10 +22,19 @@ export function jiraClient(cloudId: string, authentication: "basic" | "bearer", 
   if (authentication === "basic" && !email) throw new Error("basic authentication needs the account's email (JIRA_EMAIL)");
   const authorization = authentication === "basic" ? `Basic ${Buffer.from(`${email}:${token}`).toString("base64")}` : `Bearer ${token}`;
   const base = `https://api.atlassian.com/ex/jira/${cloudId}/rest/api/3`;
+  /** Sends a call, again while the core says to wait and try once more. */
+  async function send(method: string, url: string, init: () => RequestInit): Promise<Response> {
+    for (let attempt = 1; ; attempt++) {
+      const response = await fetch(url, { method, redirect: "manual", ...init() });
+      const wait = retryDelay(attempt, method, response.status, response.headers.get("retry-after"), Date.now());
+      if (wait === null) return response;
+      await response.arrayBuffer();
+      console.log(`${method} ${url.slice(base.length) || url} answered ${response.status}: trying again in ${Math.round(wait / 1000)} s`);
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
   async function request(method: string, url: string, body?: unknown): Promise<JiraResponse> {
-    const response = await fetch(url, {
-      method,
-      redirect: "manual",
+    const response = await send(method, url, () => ({
       headers: {
         Accept: "application/json",
         Authorization: authorization,
@@ -29,7 +42,7 @@ export function jiraClient(cloudId: string, authentication: "basic" | "bearer", 
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }));
     const text = await response.text();
     let parsed: unknown = text;
     try {
@@ -48,14 +61,11 @@ export function jiraClient(cloudId: string, authentication: "basic" | "bearer", 
     return response.body;
   }
   async function attach(key: string, files: ReadonlyArray<{ name: string; bytes: Uint8Array; type: string }>): Promise<void> {
-    const form = new FormData();
-    for (const file of files) form.append("file", new Blob([new Uint8Array(file.bytes)], { type: file.type }), file.name);
     const path = `/issue/${encodeURIComponent(key)}/attachments`;
-    const response = await fetch(`${base}${path}`, {
-      method: "POST",
-      redirect: "manual",
-      headers: { Accept: "application/json", Authorization: authorization, "X-Atlassian-Token": "no-check" },
-      body: form,
+    const response = await send("POST", `${base}${path}`, () => {
+      const form = new FormData();
+      for (const file of files) form.append("file", new Blob([new Uint8Array(file.bytes)], { type: file.type }), file.name);
+      return { headers: { Accept: "application/json", Authorization: authorization, "X-Atlassian-Token": "no-check" }, body: form };
     });
     if (response.status !== 200) throw new Error(`POST ${path} answered ${response.status}: ${(await response.text()).slice(0, 800)}`);
   }

@@ -25,7 +25,8 @@ value.
    from the reviewer's side.
 9. [Jira](jira.md): what the Jira site holds for Review issues, the script that configures
    it and what is made by hand, the Review issue, the `review` workflow that keeps it in
-   line with its pull request, and how a holder's decision is recorded there.
+   line with its pull request, how a holder's decision is recorded there, and the Jira mirror
+   of approved epics, stories and Tasks.
 10. [Gaps and Amendments](amendments.md): a Gap reported downstream, the Amendment it starts
     upstream, and the Revision after it.
 11. [Guardrails and audit](guardrails-and-audit.md): what an Agent can reach, the path check
@@ -34,8 +35,7 @@ value.
 13. [Reference](reference.md): every configured value (the Approval matrix, the baseline, the
     Agent definitions and both environments), generated from the Product configuration.
 
-More pages are added as each mechanism is built: measuring. The Jira page grows with the
-recording of a Jira decision and the Jira mirror.
+More pages are added as each mechanism is built: measuring.
 
 ## Portability
 

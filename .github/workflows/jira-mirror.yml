@@ -1,0 +1,152 @@
+# The Jira mirror (spec, "Jira mirror"): approved epics, stories and Tasks of a Run become Epic,
+# Story and Sub-task issues in Jira, linked to their Artifacts on main and to the pull requests
+# that approved them, and move to Done as their code is merged. It keeps no state (ADR-0011):
+# every run reconciles the whole Run of one Delivery repository, so a run that failed is
+# repaired by the next one.
+#
+# Woken by the stubs' `jira-mirror` dispatches (every push to main of a Delivery repository,
+# every merged code pull request of a Target, naming its Delivery repository) and by the
+# operator by hand, with a dry run that prints the writes and makes none. Nothing a wake carries
+# is trusted: it only names the repository to read.
+#
+# - `guard` holds no secret: it names the logins admitted (the agent App for a dispatch, the
+#   operator by hand) and the Delivery repository.
+# - `read` (`agent`) checks that the repository is a Delivery repository of this home
+#   repository and reads main of it and of its Targets with the agent App's read-only token.
+#   It holds no Jira token.
+# - `mirror` (`jira`) finds the Run's issues by label, reads each by key and writes what
+#   differs. It holds no GitHub credential.
+#
+# One run at a time per Delivery repository; a newer wake replaces one still waiting, since it
+# reads everything again. A dry run has a queue of its own, so that it never replaces a run that
+# writes. Nobody is notified when a run fails. No job runs an Agent.
+name: jira-mirror
+
+on:
+  repository_dispatch:
+    types: [jira-mirror]
+  workflow_dispatch:
+    inputs:
+      repository:
+        description: "The name of a Delivery repository of the organization"
+        type: string
+        required: true
+      dry_run:
+        description: "Print the writes and make none"
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: jira-mirror-${{ github.event_name == 'workflow_dispatch' && format('{0}/{1}', github.repository_owner, inputs.repository) || github.event.client_payload.repository }}${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && format('-dry-run-{0}', github.run_id) || '' }}
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      actors: ${{ steps.wake.outputs.actors }}
+      delivery: ${{ steps.wake.outputs.delivery }}
+      dry_run: ${{ steps.wake.outputs.dry_run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Read the wake
+        id: wake
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
+        run: node product/scripts/jira-mirror.ts guard
+
+  read:
+    needs: guard
+    # The admitted logins only: the agent environment holds the App's key.
+    if: contains(fromJSON(needs.guard.outputs.actors), github.actor) && contains(fromJSON(needs.guard.outputs.actors), github.triggering_actor)
+    runs-on: ubuntu-latest
+    environment: agent
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Mint the agent App's read-only token for the organization
+        id: read-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-contents: read
+          permission-pull-requests: read
+
+      - name: Read the Run from main
+        env:
+          GH_TOKEN: ${{ steps.read-token.outputs.token }}
+          DELIVERY: ${{ needs.guard.outputs.delivery }}
+        run: node product/scripts/jira-mirror.ts read "$RUNNER_TEMP/run.json"
+
+      - name: Hand the Run on
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: jira-mirror-run
+          path: ${{ runner.temp }}/run.json
+          retention-days: 1
+          if-no-files-found: error
+
+  mirror:
+    needs: [guard, read]
+    if: contains(fromJSON(needs.guard.outputs.actors), github.actor) && contains(fromJSON(needs.guard.outputs.actors), github.triggering_actor)
+    runs-on: ubuntu-latest
+    environment: jira
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: jira-mirror-run
+          path: ${{ runner.temp }}/run
+
+      - name: Bring the Run's issues in line with main
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
+          DRY_RUN: ${{ needs.guard.outputs.dry_run }}
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+        run: node product/scripts/jira-mirror.ts mirror "$RUNNER_TEMP/run/run.json"

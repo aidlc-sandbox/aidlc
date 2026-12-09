@@ -118,7 +118,7 @@ function idOf(files: MainFiles, path: string): string {
 }
 
 /** The YAML front matter of a fetched file; null when the file is absent. */
-function frontMatter(files: MainFiles, path: string): Record<string, unknown> | null {
+export function frontMatter(files: MainFiles, path: string): Record<string, unknown> | null {
   const text = files.texts[path];
   if (text === undefined) return null;
   const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
