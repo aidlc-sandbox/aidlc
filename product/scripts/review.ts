@@ -11,6 +11,11 @@
 //     `agent`, with the agent App's read-only token (GH_TOKEN, APP_SLUG). Reads the pull request,
 //     ends when no owning Role has holders in Jira, and writes the snapshot, the Artifacts at the
 //     head commit and the images they show under <out>.
+//   node product/scripts/review.ts record <snapshot>
+//     `gate`, with the Proxy reviewer's token (PROXY_REVIEWER_TOKEN) and the Jira token. Reads the
+//     Review issue and the pull request again and runs the eight checks: records a standing Jira
+//     decision as the Proxy reviewer's review and confirms it on the issue, or comments why not
+//     and moves the issue Back to review. With DRY_RUN=true it prints what it would do.
 //   node product/scripts/review.ts render <snapshot> <out>
 //     No environment. Prints one PDF per Artifact with headless Chrome (CHROME, or found).
 //   node product/scripts/review.ts issue <snapshot> <pdfs>
@@ -26,6 +31,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { readEnvironment, readProduct } from "./configuration.ts";
 import { artifactHtml, imagePaths, imageType, pdfName } from "./core/artifact-pdf.ts";
+import { decisionPlan, type ChangelogEntry, type DecisionIssue, type DecisionPullRequest, type JiraComment } from "./core/jira-decision.ts";
+import type { AdfDocument } from "./core/adf.ts";
 import { codeOf, isCode, stageOf } from "./core/agent-work.ts";
 import { ownersOfPaths, type Ownership } from "./core/ownership.ts";
 import { workItemOfBranch } from "./core/revision.ts";
@@ -48,7 +55,7 @@ import {
   type ReviewProperty,
   type ReviewState,
 } from "./core/review-issue.ts";
-import { github, paged, summary } from "./github.ts";
+import { call, github, paged, summary } from "./github.ts";
 import { jiraClient, type Jira } from "./jira.ts";
 import { output, required } from "./repository.ts";
 
@@ -272,6 +279,152 @@ async function runCode(token: string, repository: string, item: NonNullable<Retu
 
 // ---------------------------------------------------------------------------------------------
 
+type RecordIssue = {
+  key: string;
+  fields: {
+    status: { id: string };
+    labels: string[];
+    issuetype: { id: string };
+    project: { key: string };
+    created: string;
+    creator: { accountId: string };
+    description: AdfDocument | null;
+    attachment: Array<{ id: string; filename: string; author: { accountId: string } }>;
+  };
+};
+
+/** The whole changelog of an issue, with each item's field id and the ids it moved between. */
+async function changelogOf(client: Jira, key: string): Promise<ChangelogEntry[]> {
+  const entries: ChangelogEntry[] = [];
+  for (let startAt = 0; ; ) {
+    const page = (await client.call("GET", `/issue/${key}/changelog?startAt=${startAt}&maxResults=100`)) as {
+      values: Array<{ id: string; created: string; author?: { accountId: string; displayName?: string }; items: Array<{ field: string; fieldId?: string; from: string | null; to: string | null }> }>;
+      isLast: boolean;
+    };
+    for (const entry of page.values) {
+      entries.push({
+        id: entry.id,
+        created: entry.created,
+        authorAccountId: entry.author?.accountId ?? "",
+        authorName: entry.author?.displayName ?? "an unknown Jira account",
+        items: entry.items.map((i) => ({ field: i.fieldId ?? i.field, from: i.from, to: i.to })),
+      });
+    }
+    if (page.isLast || page.values.length === 0) break;
+    startAt += page.values.length;
+  }
+  return entries;
+}
+
+async function commentsOf(client: Jira, key: string): Promise<JiraComment[]> {
+  const comments: JiraComment[] = [];
+  for (let startAt = 0; ; ) {
+    const page = (await client.call("GET", `/issue/${key}/comment?orderBy=created&startAt=${startAt}&maxResults=100`)) as {
+      comments: Array<{ id: string; created: string; author?: { accountId: string }; body: unknown }>;
+      total: number;
+    };
+    for (const c of page.comments) comments.push({ id: c.id, created: c.created, authorAccountId: c.author?.accountId ?? "", body: c.body });
+    startAt += page.comments.length;
+    if (page.comments.length === 0 || startAt >= page.total) break;
+  }
+  return comments;
+}
+
+async function record(snapshotDir: string): Promise<void> {
+  const env = environment();
+  const flow = env.jira.review_workflow;
+  if (!flow || env.jira.issue_types.review === null) throw new Error("the environment file records no Review workflow: run product/scripts/jira-site.ts apply");
+  const snapshot = JSON.parse(readFileSync(join(snapshotDir, SNAPSHOT), "utf8")) as Snapshot;
+  const { repository, number } = snapshot.pullRequest;
+  const client = jira(env);
+  const label = pullRequestLabel(repository, number);
+  const jql = `project = "${env.jira.project_key}" AND issuetype = ${env.jira.issue_types.review} AND labels = "${label}" ORDER BY created ASC`;
+  const fields = ["status", "labels", "issuetype", "project", "created", "creator", "description", "attachment"];
+  const found = ((await client.call("POST", "/search/jql", { jql, fields, maxResults: 1 })) as { issues: RecordIssue[] }).issues[0];
+  if (!found) {
+    await summary(`No Review issue carries \`${label}\`: no Jira decision to record.\n`);
+    return;
+  }
+  const site = `https://${env.jira.site}/browse/${found.key}`;
+  const statuses = flow.statuses;
+  if (found.fields.status.id !== statuses.approved && found.fields.status.id !== statuses.changes_requested) {
+    await summary(`[${found.key}](${site}) holds no decision: nothing to record.\n`);
+    return;
+  }
+  const [changelog, comments] = await Promise.all([changelogOf(client, found.key), commentsOf(client, found.key)]);
+  const issue: DecisionIssue = {
+    key: found.key,
+    projectKey: found.fields.project.key,
+    issueTypeId: found.fields.issuetype.id,
+    statusId: found.fields.status.id,
+    created: found.fields.created,
+    creatorAccountId: found.fields.creator.accountId,
+    labels: found.fields.labels,
+    description: found.fields.description,
+    attachments: found.fields.attachment.map((a) => ({ id: a.id, filename: a.filename, authorAccountId: a.author.accountId })),
+    changelog,
+    comments,
+  };
+
+  // The pull request, read again just before deciding, with the token that records.
+  const token = required("PROXY_REVIEWER_TOKEN");
+  const pr = (await call(token, "GET", `/repos/${repository}/pulls/${number}`)) as {
+    state: "open" | "closed";
+    user: { login: string } | null;
+    head: { ref: string; sha: string; repo: { full_name: string } | null };
+  };
+  const reviews = await paged<{ id: number; user: { login: string } | null; body: string | null }>(token, `/repos/${repository}/pulls/${number}/reviews`);
+  const pullRequest: DecisionPullRequest = {
+    repository,
+    number,
+    state: pr.state,
+    author: pr.user?.login ?? "",
+    headRef: pr.head.ref,
+    headRepository: pr.head.repo?.full_name ?? null,
+    headSha: pr.head.sha,
+    reviews: reviews.map((r) => ({ id: r.id, login: r.user?.login ?? "", body: r.body ?? "" })),
+  };
+  const plan = decisionPlan(issue, pullRequest, {
+    code: snapshot.context.code,
+    owners: snapshot.context.owners,
+    roles: env.roles,
+    appLogin: `${env.github.agent_app}[bot]`,
+    jira: {
+      projectKey: env.jira.project_key,
+      reviewIssueTypeId: env.jira.issue_types.review,
+      productAccountId: env.jira.product_account_id,
+      statuses: { waitingForReview: statuses.waiting_for_review, approved: statuses.approved, changesRequested: statuses.changes_requested },
+      backToReview: flow.transitions.back_to_review,
+    },
+  });
+  const dry = process.env["DRY_RUN"] === "true";
+  if (plan.kind === "none") {
+    await summary(`[${found.key}](${site}): ${plan.why}. Nothing written.\n`);
+    return;
+  }
+  if (plan.kind === "refuse") {
+    if (!dry) {
+      await client.call("POST", `/issue/${found.key}/comment`, { body: plan.comment }, [201]);
+      await client.call("POST", `/issue/${found.key}/transitions`, { transition: { id: plan.transition } }, [204]);
+    }
+    await summary(`${dry ? "Dry run, nothing written. " : ""}[${found.key}](${site}): check ${plan.check} failed, so the decision is not recorded. ${plan.reason} ${dry ? "It would comment that and move the issue" : "Commented that and moved the issue"} Back to review.\n`);
+    return;
+  }
+  // The token must be the Proxy reviewer of the Role the decision is for: one approval counts
+  // for every team its author is in (ADR-0014).
+  const login = ((await call(token, "GET", "/user")) as { login: string }).login;
+  if (login !== plan.proxyReviewer) throw new Error(`the token of the gate environment is ${login}'s, not the Proxy reviewer ${plan.proxyReviewer} of ${plan.role}`);
+  if (!dry) {
+    await call(token, "POST", `/repos/${repository}/pulls/${number}/reviews`, { commit_id: plan.commitId, event: plan.event, body: plan.body }, [200]);
+    await client.call("POST", `/issue/${found.key}/comment`, { body: plan.confirmation }, [201]);
+  }
+  await summary(
+    `${dry ? "Dry run, nothing written. " : ""}[${found.key}](${site}): the Jira decision (changelog entry ${plan.entry}) passed the eight checks. ${dry ? "It would record" : "Recorded"} ${plan.event === "APPROVE" ? "an approval" : "a Request changes"} by \`${plan.proxyReviewer}\` on \`${repository}#${number}\` at \`${plan.commitId.slice(0, 7)}\`, and the confirmation on the issue.\n\n${plan.body.replace(/^/gm, "> ")}\n`,
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+
 function chrome(): string {
   const named = process.env["CHROME"];
   if (named) return named;
@@ -434,9 +587,10 @@ try {
   if (command === "guard") await guard();
   else if (command === "resolve") await resolve();
   else if (command === "read" && args[0]) await read(args[0]);
+  else if (command === "record" && args[0]) await record(args[0]);
   else if (command === "render" && args[0] && args[1]) await render(args[0], args[1]);
   else if (command === "issue" && args[0] && args[1]) await issue(args[0], args[1]);
-  else throw new Error("usage: review.ts guard | resolve | read <out> | render <snapshot> <out> | issue <snapshot> <pdfs>");
+  else throw new Error("usage: review.ts guard | resolve | read <out> | record <snapshot> | render <snapshot> <out> | issue <snapshot> <pdfs>");
 } catch (error) {
   console.log(`::error title=review::${error instanceof Error ? error.message : String(error)}`);
   process.exitCode = 1;

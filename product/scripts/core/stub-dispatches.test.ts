@@ -113,13 +113,14 @@ const environment = {
   },
 };
 
-test("dispatches may be caused by the operator, the Proxy reviewers and the agent App", () => {
-  assert.deepEqual(dispatchActors(environment), ["the-operator", "fe-proxy", "northwind-agent[bot]"]);
+test("dispatches may be caused by the operator and the agent App, and by the Proxy reviewers with a review only", () => {
+  assert.deepEqual(dispatchActors(environment, "pull_request_review"), ["the-operator", "fe-proxy", "northwind-agent[bot]"]);
+  for (const name of ["pull_request", "issue_comment", "push", "workflow_dispatch"]) assert.deepEqual(dispatchActors(environment, name), ["the-operator", "northwind-agent[bot]"]);
 });
 
 test("unknown logins are left out of the dispatch actors", () => {
   const unknown = { github: { organization: null, operator: null, agent_app: null }, roles: { architect: { team: null, proxy_reviewer: null } } };
-  assert.deepEqual(dispatchActors(unknown), []);
+  assert.deepEqual(dispatchActors(unknown, "pull_request_review"), []);
 });
 
 test("the environment of a called workflow is the one file naming the caller's organization", () => {

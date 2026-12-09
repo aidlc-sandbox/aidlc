@@ -72,7 +72,7 @@ async function main(): Promise<void> {
 
   const environment = environmentForOrganization(readEnvironments("."), required("GITHUB_REPOSITORY_OWNER"));
   const dispatches = stubDispatches(event);
-  const actors = dispatchActors(environment.value);
+  const actors = dispatchActors(environment.value, name);
   const revision = revisionToStart({ ...event, reviewState: payload.review?.state ?? null, headRepository: payload.pull_request?.head.repo?.full_name ?? null });
 
   const output = process.env["GITHUB_OUTPUT"];

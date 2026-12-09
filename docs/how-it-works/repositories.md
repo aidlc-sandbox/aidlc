@@ -218,8 +218,9 @@ its `dispatch` job sends it with the agent App's token.
 A dispatch only wakes its receiver. Its payload names a repository and, for `review`, a pull
 request; the receiver reads everything again from protected `main` and trusts nothing else.
 The `dispatch` job holds the agent App's key, so it carries an actor guard like every job in
-the `agent` environment. It admits the operator, the Proxy reviewers and the agent App itself,
-because the App's own events (a pull request opened, a Revision pushed and its reply, a
+the `agent` environment. It admits the operator, the agent App itself and, for a review only,
+the Proxy reviewers, whose one gesture is the review that records a Jira decision. The App is
+admitted because its own events (a pull request opened, a Revision pushed and its reply, a
 stopped Work item) are the ones the `review` workflow must hear about. A Revision's reply wakes
 it as well as its push, because the reply comes after the push.
 

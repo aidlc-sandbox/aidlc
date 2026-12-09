@@ -4,7 +4,9 @@
 // - every step action is pinned by a full commit SHA (a Docker image by digest);
 // - every Agent job uses the `agent` environment, carries the login guard and declares
 //   minimal `permissions`;
-// - every caller stub passes `secrets: inherit`.
+// - every caller stub passes `secrets: inherit`;
+// - the `gate` environment and the Proxy reviewer's token are the `record` job's of `review`
+//   alone, and that job carries the login guard (ADR-0015).
 //
 // An Agent job is a job that runs the Claude Code CLI (by name, path or package) or uses an
 // action whose name says Claude Code or adapter, or that uses the `agent` environment and so
@@ -40,6 +42,9 @@ const FULL_SHA = /@[0-9a-f]{40}$/;
 const RUNS_CLAUDE = /(?:^|[\s;&|(`$/])claude(?:\s|$)|@anthropic-ai\/claude-code/m;
 const AGENT_ACTION = /claude-code|adapter/;
 const STATUS_FUNCTION = /\b(?:always|failure|cancelled)\s*\(/;
+// The one job that may hold the credential that approves as a Role (ADR-0015).
+const GATE_JOB = { path: ".github/workflows/review.yml", id: "record" };
+const PROXY_SECRET = /\bsecrets\.PROXY_REVIEWER\w*/;
 
 export function checkWorkflowInvariants(files: readonly FileEntry[]): Finding[] {
   return files.flatMap((file) => {
@@ -100,6 +105,17 @@ function checkWorkflow(file: FileEntry, isSkeleton: boolean): Finding[] {
       if (!isSkeleton && !FULL_SHA.test(job.uses)) {
         finding("pinned-by-sha", `job "${id}": ${job.uses} is not pinned by a full commit SHA`);
       }
+    }
+
+    const gate = environmentName(job) === "gate";
+    const proxySecret = PROXY_SECRET.test(JSON.stringify(job));
+    if (gate || proxySecret) {
+      if (!isSkeleton && file.path === GATE_JOB.path && id === GATE_JOB.id) {
+        if (!gate) finding("gate-alone", `job "${id}" reads the Proxy reviewer's token outside the gate environment`);
+      } else {
+        finding("gate-alone", `job "${id}" ${gate ? "uses the gate environment" : "reads the Proxy reviewer's token"}, which only the record job of review may`);
+      }
+      if (gate && !isGuarded(id, jobs, new Set())) finding("gate-login-guard", `job "${id}" uses the gate environment without a login guard on github.actor and github.triggering_actor`);
     }
 
     if (!isAgentJob(job)) continue;

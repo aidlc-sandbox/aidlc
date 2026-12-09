@@ -14,11 +14,15 @@
 # - `read` (`agent`) reads the pull request with the agent App's read-only token, ends when no
 #   owning Role has holders in Jira, and hands the snapshot, the Artifacts at the head commit
 #   and their images to the jobs after it. It holds no Jira token.
+# - `record` (`gate`) reads the Review issue and the pull request again and runs the eight
+#   checks: it records a standing Jira decision as the Proxy reviewer's review and confirms it
+#   on the issue, or comments why not and moves the issue Back to review. It is the only job
+#   that holds the Proxy reviewer's token, and it renders and copies no text an Agent wrote.
 # - `render` (no environment, no secret) prints one PDF per Artifact with headless Chrome.
 # - `issue` (`jira`) reads the Review issue and creates or updates it.
 #
-# The jobs after `resolve` share one queue per pull request. No job here holds the Proxy
-# reviewer's token, and none runs an Agent.
+# The jobs after `resolve` share one queue per pull request, so a decision is recorded before
+# the issue is brought in line, and never twice. No job runs an Agent.
 name: review
 
 on:
@@ -165,9 +169,49 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  record:
+    needs: [guard, resolve, read]
+    # The admitted logins only, and only when the pull request has holders in Jira.
+    if: needs.read.outputs.go == 'true' && contains(fromJSON(needs.guard.outputs.actors), github.actor) && contains(fromJSON(needs.guard.outputs.actors), github.triggering_actor)
+    runs-on: ubuntu-latest
+    environment: gate
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    concurrency:
+      group: review-${{ needs.resolve.outputs.repository }}-${{ needs.resolve.outputs.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: review-snapshot
+          path: ${{ runner.temp }}/review
+
+      - name: Record a standing Jira decision
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
+          PROXY_REVIEWER_TOKEN: ${{ secrets.PROXY_REVIEWER_TOKEN }}
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+        run: node product/scripts/review.ts record "$RUNNER_TEMP/review"
+
   render:
-    needs: [resolve, read]
-    if: needs.read.outputs.render == 'true'
+    needs: [resolve, read, record]
+    # After `record`, whatever its result: the issue is brought in line even when a decision
+    # could not be recorded, and the next wake tries again.
+    if: ${{ !cancelled() && needs.read.result == 'success' && needs.read.outputs.render == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -204,7 +248,7 @@ jobs:
           if-no-files-found: error
 
   issue:
-    needs: [resolve, read, render]
+    needs: [resolve, read, record, render]
     # After `render`, or without it when there is nothing to print (a closed pull request).
     if: ${{ !cancelled() && needs.read.result == 'success' && needs.read.outputs.go == 'true' && (needs.render.result == 'success' || needs.render.result == 'skipped') }}
     runs-on: ubuntu-latest

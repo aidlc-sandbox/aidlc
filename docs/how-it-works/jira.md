@@ -10,9 +10,9 @@ Jira is a second place where a decision is given; the pull request stays the onl
 own word: a transition only wakes a workflow of the home repository, which reads Jira and
 GitHub again ([ADR-0015](../adr/0015-what-comes-from-jira-only-wakes-the-workflow.md)).
 
-This page says what the Jira site holds and how it gets there, what a Review issue shows and
-how the `review` workflow keeps it in line with its pull request. How `review` records a
-decision, and the [Jira mirror](../../GLOSSARY.md#language), are added when they are built.
+This page says what the Jira site holds and how it gets there, what a Review issue shows, how
+the `review` workflow keeps it in line with its pull request, and how it records a holder's
+decision there. The [Jira mirror](../../GLOSSARY.md#language) is added when it is built.
 
 ## What the Jira site holds
 
@@ -139,19 +139,23 @@ event is recovered by the next one and a second run writes nothing.
 
 ```mermaid
 flowchart LR
-  guard["guard<br>no secret"] --> resolve["resolve<br>jira"] --> read["read<br>agent, read-only token"] --> render["render<br>no environment"] --> issue["issue<br>jira"]
+  guard["guard<br>no secret"] --> resolve["resolve<br>jira"] --> read["read<br>agent, read-only token"] --> record["record<br>gate"] --> render["render<br>no environment"] --> issue["issue<br>jira"]
 ```
 
 - **`guard`** holds no secret. It admits the agent App for a repository dispatch, and the
   Proxy reviewers (the Jira rule's token) and the operator for a workflow dispatch
   ([ADR-0015](../adr/0015-what-comes-from-jira-only-wakes-the-workflow.md)), and reads what the
-  wake names.
+  wake names. No other workflow of the home repository admits a Proxy reviewer, except the
+  reusable workflow `aidlc` for the review that records a decision.
 - **`resolve`** (`jira`) pairs an issue key with its pull request by the issue's label, after
   checking that it is a Review issue of the project.
 - **`read`** (`agent`) reads the pull request with the agent App's read-only token, because the
   `jira` environment holds no GitHub credential. It ends the run when the pull request is not a
   Work item's or no owning Role has holders in Jira. Otherwise it hands on the pull request, the
   Artifacts at the head commit and the images they show.
+- **`record`** (`gate`) records a standing Jira decision on the pull request, as the next
+  section says. It is the one job that holds the Proxy reviewer's token, and a check of the
+  repository refuses that token, or the `gate` environment, anywhere else.
 - **`render`** holds no secret and no environment. It renders each Artifact's Markdown with the
   `marked` library into one HTML page and prints it with headless Chrome. The page's Content
   Security Policy forbids scripts and every fetch, since the Markdown was written by an Agent.
@@ -159,8 +163,9 @@ flowchart LR
   changelog) and applies what the core computes. With `DRY_RUN=true` it prints the writes and
   makes none.
 
-The jobs after `resolve` share one queue per pull request. No job here holds the Proxy
-reviewer's token, and none runs an Agent.
+The jobs after `resolve` share one queue per pull request, so a decision is recorded before
+the issue is brought in line, and never twice. No job runs an Agent. `render` and `issue` run
+whatever `record` did: the issue is kept in line even when a decision cannot be recorded.
 
 What the issue already shows is kept on the issue, in its entity property `aidlc-review`: the
 commit, a digest of the description written, and the reviews and comments already told. A
@@ -169,6 +174,96 @@ written again.
 
 The core (`product/scripts/core/review-issue.ts`, with `adf.ts` for Jira's document format and
 `artifact-pdf.ts` for the PDF pages) is tested without GitHub or Jira ([Testing](testing.md)).
+
+## How a decision is recorded
+
+```mermaid
+sequenceDiagram
+  actor Holder as Holder in Jira
+  participant Jira
+  participant Home as Home repository, review
+  participant PR as Pull request
+  participant Stub as Run repository stub
+  Holder->>Jira: Approve, or Request changes with a comment
+  Jira->>Home: the rule's workflow_dispatch, the issue key alone
+  Home->>Home: guard: a Proxy reviewer or the operator dispatched it
+  Home->>Jira: resolve: the issue's label names the pull request
+  Home->>PR: read: owners, holders in Jira, Artifacts
+  Note over Home: record, in the gate environment, in the queue of the pull request
+  Home->>Jira: the issue, its changelog and its comments
+  Home->>PR: the head, the author and the reviews
+  alt check 7: a review already carries this decision
+    Home-->>Home: nothing
+  else another check fails
+    Home->>Jira: a comment with the reason, then Back to review
+  else the eight checks pass
+    Home->>PR: a review by the Proxy reviewer, at the commit shown
+    Home->>Jira: a confirmation comment
+  end
+  Home->>Jira: issue: the Review issue in line
+  opt Request changes was recorded
+    PR->>Stub: pull_request_review by the Proxy reviewer
+    Stub->>Home: aidlc: a Revision, as for any review
+    Note over PR,Jira: its push and its reply wake review: new PDFs, the reply, Back to review
+  end
+```
+
+A holder decides with the issue's status: Approved or Changes requested. Jira tells GitHub
+nothing but the issue key; whatever woke `review`, `record` reads the decision from the issue's
+changelog, the last move of its status, and records it only when the eight checks pass, in
+this order:
+
+1. the issue is of the type `Review`, in the project the environment file names;
+2. its summary, description and labels were last written by the product's account, by the
+   changelog, and every PDF file the description names was attached by it and by nobody else;
+3. its labels name an open pull request of the agent App, on a Work item's branch of that
+   repository, of the Run its other label names;
+4. the author of the last move is listed in `roles.<role>.jira_account_ids` for a Role that
+   owns paths the pull request changes, and that Role has a Proxy reviewer;
+5. the issue is still in the status that move put it in;
+6. the commit the description shows is the head of the pull request;
+7. no review by a Proxy reviewer ends with that changelog entry's id;
+8. a Request changes has text.
+
+Check 7 is read first: a decision already recorded is left alone whatever happened since, a
+Revision's push or a merge, and a second wake for it writes nothing. Check 1 writes nothing
+either, since an issue of another type has no Back to review. When any other check fails,
+`record` comments the reason on the issue and moves it Back to review: the holder decides again
+on what the issue now shows. A decision on a superseded commit is the common case (check 6):
+the comment names the commit decided on and the new one.
+
+The commit shown and the PDF files named are read from the description, which check 2 proves
+the product wrote, never from the issue's entity property, which any Jira user can change
+without a changelog entry. Who holds a Role is read from the environment file only: the token
+in the `gate` environment cannot read Jira's groups, and the group is the guard Jira applies
+when it offers Approve and Request changes. So a holder must be in both, and changing Jira alone
+grants nothing ([ADR-0015](../adr/0015-what-comes-from-jira-only-wakes-the-workflow.md)).
+
+When the checks pass, the Proxy reviewer of the holder's Role submits an approving or a
+"Request changes" review with `commit_id` set to the commit shown. Its body is the record
+([ADR-0014](../adr/0014-a-gate-decided-in-jira-is-recorded-as-a-review-by-a-proxy-reviewer.md)):
+
+- a bold line: the decision, who took it by their Jira name, as which Role, on which Review
+  issue, when, and for which commit;
+- every comment the holder wrote on the issue since it last entered Waiting for review, as a
+  quote, approvals included, so that answers to Open questions reach the Agent;
+- how many pictures or files those comments show, which stay in Jira;
+- the changelog entry's id, the mark check 7 reads.
+
+It never shows an email address. Then the issue gets a confirmation comment; a holder who sees
+none knows the path failed, since Jira shows the issue as decided either way.
+
+A recorded approval counts like anyone's: the `functional-expert` team holds only the Proxy
+reviewer, so the merge waits for it, and a later push dismisses it. A recorded Request changes
+starts a [Revision](gate.md#a-revision) like any review, since the reusable workflow `aidlc`
+admits the Proxy reviewer for a review; the Revision's push and reply then reach the issue as
+the table above says.
+
+When the path from Jira is broken, the operator joins the Role's team on GitHub and reviews
+there: one approval, given either way, passes the Role's part of the Gate.
+
+The core (`product/scripts/core/jira-decision.ts`) is tested without GitHub or Jira
+([Testing](testing.md)).
 
 ## Portability
 
@@ -179,6 +274,10 @@ from its identity provider. The issue type, statuses and transitions are matched
 recorded by id, so a site with other types and workflows of its own is left alone. The rule is
 made by hand there too, owned by whoever operates the Product. The step and email limits of
 Jira Free do not apply on Standard or Premium. The `review` workflow needs nothing but the
-environment file: the issue type, statuses and transitions it uses are the ids the script
-recorded, and the product's account is a service account with bearer authentication if the
-company prefers one. Chrome must be on the runner; GitHub's hosted runners have it.
+environment file and two environments: `jira` with the scripts' Jira token, and `gate` with
+the same Jira token and the Proxy reviewer's token, which can review pull requests in the
+organization and do nothing else. `gate` holds one such token, and `record` refuses it when its
+account is not the Proxy reviewer of the Role decided: a company with holders in Jira for
+several Roles needs a token per Proxy reviewer there, and `record` must pick it by Role. The
+issue type, statuses and transitions are the ids the script recorded, and the product's account
+is a service account with bearer authentication if the company prefers one. Chrome must be on the runner; GitHub's hosted runners have it.

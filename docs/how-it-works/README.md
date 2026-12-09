@@ -24,8 +24,8 @@ value.
 8. [What happens at a Gate](gate.md): the Gate loop, the pull request body and Revisions,
    from the reviewer's side.
 9. [Jira](jira.md): what the Jira site holds for Review issues, the script that configures
-   it and what is made by hand, the Review issue and the `review` workflow that keeps it in
-   line with its pull request.
+   it and what is made by hand, the Review issue, the `review` workflow that keeps it in
+   line with its pull request, and how a holder's decision is recorded there.
 10. [Gaps and Amendments](amendments.md): a Gap reported downstream, the Amendment it starts
     upstream, and the Revision after it.
 11. [Guardrails and audit](guardrails-and-audit.md): what an Agent can reach, the path check

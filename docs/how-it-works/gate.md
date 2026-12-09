@@ -4,7 +4,8 @@ A [Gate](../../GLOSSARY.md#language) is an ordinary pull request review
 ([ADR-0001](../adr/0001-pr-review-is-the-only-approval-gate.md)): an Agent proposes, the
 owning [Roles](../../GLOSSARY.md#language) review with native gestures, and a person merges.
 This page follows the loop from the reviewer's side: the proposal and the body of the pull
-request, then what a review starts. Decisions taken in Jira are added when they are built.
+request, then what a review starts. A decision taken in Jira reaches the pull request as a
+review by a Proxy reviewer ([Jira](jira.md#how-a-decision-is-recorded)).
 
 ## The Gate loop
 

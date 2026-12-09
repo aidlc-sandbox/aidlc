@@ -461,6 +461,11 @@ export function reviewIssueWrites(pr: PullRequestSnapshot, issue: IssueSnapshot 
     if (Object.keys(fields).length > 0) writes.push({ kind: "edit", fields });
     // The PDFs of an earlier commit go once the new ones and the description naming them are there.
     for (const stale of ours.filter((a) => !pdfs.includes(a.filename))) writes.push({ kind: "remove-attachment", id: stale.id, filename: stale.filename });
+    // A file someone else attached under a PDF's name could be read in its place: `record` refuses
+    // a decision while it is there (check 2).
+    for (const foreign of issue.attachments.filter((a) => a.authorAccountId !== product && pdfs.includes(a.filename))) {
+      writes.push({ kind: "remove-attachment", id: foreign.id, filename: foreign.filename });
+    }
     property = { ...property, repository: pr.repository, pullRequest: pr.number, commit: pr.headSha, description: digest };
   }
 

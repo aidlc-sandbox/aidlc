@@ -95,3 +95,13 @@ test("actions used inside a local composite action are pinned too", () => {
   ]);
   assert.deepEqual(findings.map((f) => f.rule), ["pinned-by-sha"]);
 });
+
+test("the gate environment and the Proxy reviewer's token belong to the guarded record job of review alone", () => {
+  const findings = checkWorkflowInvariants([fixture("gate.yml", ".github/workflows/review.yml")]);
+  assert.deepEqual(
+    findings.map((f) => `${f.rule} ${f.message.match(/"(\w+)"/)?.[1]}`),
+    ["gate-alone unguarded", "gate-login-guard unguarded", "gate-alone leaked"],
+  );
+  // The same record job in any other workflow is refused too.
+  assert.deepEqual(rules("gate.yml").filter((r) => r === "gate-alone").length, 3);
+});

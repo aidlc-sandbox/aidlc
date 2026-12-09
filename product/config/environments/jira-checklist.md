@@ -37,15 +37,26 @@ script reads and records are in `sandbox.yaml`, next to this file. The whole lis
    `aidlc-sandbox`, only the repository `aidlc`, the permission Actions read and write and
    nothing else, the longest expiry offered. It is kept in `.env` as
    `PROXY_REVIEWER_DISPATCH_TOKEN` and in the rule's hidden header, nowhere else. It is not the
-   Proxy reviewer's token of the `gate` environment, which can review and cannot dispatch.
+   Proxy reviewer's token of the `gate` environment (line 6), which can review and cannot
+   dispatch.
    The organization approves fine-grained tokens: an owner of `aidlc-sandbox` approves the
    request at Organization settings, Personal access tokens, Pending requests; until then
    every call answers 403. Check, with the token: `GET /repos/aidlc-sandbox/aidlc/actions/workflows`
    answers 200, and a dispatch to a workflow the repository does not have answers 404, not 403.
 
+6. **The token that reviews.** Signed in as `aidlc-proxy-reviewer`: a second fine-grained
+   token, resource owner `aidlc-sandbox`, all repositories, the permission Pull requests read
+   and write and nothing else (Metadata read comes with it), the longest expiry offered. It is
+   kept in `.env` as `PROXY_REVIEWER_GITHUB_TOKEN` and in the `gate` environment of the home
+   repository as `PROXY_REVIEWER_TOKEN`, nowhere else. In the sandbox it expires on
+   2027-12-07. Check, with the token: a review on a pull request number that does not exist,
+   `POST /repos/aidlc-sandbox/<repository>/pulls/99999/reviews`, answers 404, not 403, in every
+   Run repository; a blob, `POST /repos/aidlc-sandbox/aidlc/git/blobs`, and a dispatch,
+   `POST /repos/aidlc-sandbox/aidlc/actions/workflows/none.yml/dispatches`, answer 403.
+
 ## 3. The Automation rule
 
-6. **Create it** in the project `AIDLC`: Project settings, Automation, Create rule.
+7. **Create it** in the project `AIDLC`: Project settings, Automation, Create rule.
    - Trigger "Work item transitioned", to the statuses Approved and Changes requested.
    - Condition "Work item fields condition": Work item type equals `Review`.
    - Action "Send web request":
@@ -59,12 +70,12 @@ script reads and records are in `sandbox.yaml`, next to this file. The whole lis
    - Rule details: name `AIDLC Review decision to GitHub`, owner the operator (the developer),
      actor "Automation for Jira", "Notify on error" set to email the owner every time the rule
      fails. Turn it on.
-7. **Cost.** A decision runs the rule once: the trigger and the web request, two of the
+8. **Cost.** A decision runs the rule once: the trigger and the web request, two of the
    site's monthly Automation steps.
 
 ## 4. Live test of the error email
 
-8. **Make it fail and read the email.** On a Review issue made for the test, the Functional
+9. **Make it fail and read the email.** On a Review issue made for the test, the Functional
    Expert (sandbox) moves it with Request changes and a comment. The rule calls a workflow the
    home repository does not have, or with a token that no longer works, and GitHub refuses.
    Check: the rule's audit log shows the call with "Some errors" and GitHub's answer, and the
