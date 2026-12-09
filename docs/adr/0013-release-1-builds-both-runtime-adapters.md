@@ -66,6 +66,16 @@ corporate ones only in `engine:`, across repositories included. Since `guard`, `
     the stubs, grants that, and the stubs written before were changed once. The workflow
     invariants refuse a write grant on any other job, and the generated jobs still publish only
     with the App's credentials.
+  - GitHub reads a workflow together with every workflow it calls, each as often as it is
+    called, and past a size it refuses the run at startup with "Maximum object size exceeded",
+    in jobs it would skip too. A lock file is about 200,000 characters: a tree of 22 starts,
+    one of 24 does not (seen on 2026-12-09). The adapter's first merge put `agent`, and so six
+    lock files, four times in the tree of `aidlc`: every run of the sandbox failed at startup
+    and the merge was reverted. `aidlc` now reaches `agent` three times, because the evaluation
+    at the end of a run is one job for the Agents' end and for a Revision's. The workflow
+    invariants hold every workflow tree under a budget below the tree seen to start, so a
+    prompt that grows fails `test` and not the sandbox. When the budget is passed, the next
+    step is to call the lock files from a workflow of their own, which a stub dispatches.
   - The path check of the Claude Code adapter runs in steps of the `safe_outputs` job, before
     any safe output, on the change rebuilt from `gh-aw`'s bundle. It fails closed: a change
     carried as a patch alone, or one that starts anywhere but where the Agent was put, is

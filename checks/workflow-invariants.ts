@@ -30,6 +30,11 @@
 // workflow reaching a lock file grants the same; no other calling job grants any write. No job
 // with steps, and no workflow as a whole, grants write to the run's token outside a lock file:
 // the Product writes with an App's token, minted in the job that needs it.
+//
+// The size of a workflow tree: GitHub reads a workflow together with every workflow it calls,
+// each as often as it is called, and past a size it refuses the run at startup ("Maximum object
+// size exceeded"), in a job it would skip too. A lock file is about 200,000 characters, so a
+// workflow and all it calls stay under a budget, the caller stubs included.
 
 import { parse as parseYaml } from "yaml";
 import { isRecord, type FileEntry, type Finding } from "./snapshot.ts";
@@ -59,14 +64,59 @@ const STATUS_FUNCTION = /\b(?:always|failure|cancelled)\s*\(/;
 const GATE_JOB = { path: ".github/workflows/review.yml", id: "record" };
 const PROXY_SECRET = /\bsecrets\.PROXY_REVIEWER\w*/;
 
-export function checkWorkflowInvariants(files: readonly FileEntry[]): Finding[] {
+/**
+ * The characters a workflow and all it calls may hold. Seen on 2026-12-09 with the lock files of
+ * gh-aw v1.2.2: a tree of 4,458,814 characters starts and one of 4,874,536 does not, and the
+ * sandbox's own tree stopped at about 4,660,000. The budget stays under the tree seen to start.
+ */
+export const WORKFLOW_TREE_BUDGET = 4_300_000;
+
+export function checkWorkflowInvariants(files: readonly FileEntry[], treeBudget: number = WORKFLOW_TREE_BUDGET): Finding[] {
   const reaching = reachingGhAw(files);
-  return files.flatMap((file) => {
+  const findings = files.flatMap((file) => {
     if (HOME_WORKFLOW.test(file.path)) return checkWorkflow(file, false, reaching);
     if (SKELETON_WORKFLOW.test(file.path)) return checkWorkflow(file, true, reaching);
     if (COMPOSITE_ACTION.test(file.path)) return checkCompositeAction(file);
     return [];
   });
+  return [...findings, ...checkTreeSizes(files, treeBudget)];
+}
+
+/** The characters of each workflow together with every home workflow it calls, each as often as it is called. */
+export function workflowTreeSizes(files: readonly FileEntry[]): Map<string, number> {
+  const workflows = new Map<string, { size: number; calls: string[] }>();
+  for (const file of files) {
+    if (!HOME_WORKFLOW.test(file.path) && !SKELETON_WORKFLOW.test(file.path)) continue;
+    let workflow: unknown;
+    try {
+      workflow = parseYaml(file.text);
+    } catch {
+      continue;
+    }
+    const jobs = isRecord(workflow) && isRecord(workflow["jobs"]) ? Object.values(workflow["jobs"]) : [];
+    workflows.set(file.path, { size: file.text.length, calls: jobs.flatMap((job) => (isRecord(job) ? (calledWorkflow(job["uses"]) ?? []) : [])) });
+  }
+  const sizes = new Map<string, number>();
+  const sizeOf = (path: string, above: readonly string[]): number => {
+    const known = sizes.get(path);
+    if (known !== undefined) return known;
+    const workflow = workflows.get(path);
+    // A workflow that is not here, or that calls itself, adds nothing: GitHub refuses the second.
+    if (!workflow || above.includes(path)) return 0;
+    const size = workflow.size + workflow.calls.reduce((sum, called) => sum + sizeOf(called, [...above, path]), 0);
+    sizes.set(path, size);
+    return size;
+  };
+  for (const path of workflows.keys()) sizeOf(path, []);
+  return sizes;
+}
+
+function checkTreeSizes(files: readonly FileEntry[], budget: number): Finding[] {
+  return [...workflowTreeSizes(files)].flatMap(([path, size]) =>
+    size > budget
+      ? [{ path, rule: "workflow-tree-size", message: `holds ${size} characters with the workflows it calls, each as often as it is called, and GitHub refuses a run past about 4.5 million: the budget is ${budget}` }]
+      : [],
+  );
 }
 
 function parse(file: FileEntry, findings: Finding[]): Record<string, unknown> | null {

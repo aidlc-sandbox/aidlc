@@ -381,6 +381,13 @@ skips. The generated jobs that publish ask for write on contents, issues and pul
 every caller up to the [stub](repositories.md#stubs) grants that; the workflow invariants refuse
 write on the run's token in any other job ([Guardrails and audit](guardrails-and-audit.md)).
 
+**Size.** GitHub reads a workflow together with every workflow it calls, each as often as it
+is called, and past a size it refuses the run at startup, in jobs it would skip too. A
+generated lock file is large, and every call of `agent` brings all six into the caller's tree.
+So the home workflows call `agent` as few times as they can, and the workflow invariants hold
+every workflow tree, a stub's included, under a budget ([How the Product is tested](testing.md)):
+a prompt that grows too far fails `test`, not the Runs.
+
 ## The code quality bar
 
 A code pull request in a Target repository is checked by the Target's CI overlay, the `checks`

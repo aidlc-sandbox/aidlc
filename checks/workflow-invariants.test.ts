@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { checkWorkflowInvariants } from "./workflow-invariants.ts";
+import { WORKFLOW_TREE_BUDGET, checkWorkflowInvariants, workflowTreeSizes } from "./workflow-invariants.ts";
 
 function fixture(name: string, path = `.github/workflows/${name}`, folder = "workflows") {
   return { path, text: readFileSync(new URL(`fixtures/${folder}/${name}`, import.meta.url), "utf8") };
@@ -143,4 +143,26 @@ test("no job with steps, and no workflow as a whole, grants the run's token writ
       'token-read-only job "commits" grants the run\'s token write (contents, pull-requests): only the gh-aw adapter\'s generated jobs may',
     ],
   );
+});
+
+test("a workflow and all it calls, each as often as it is called, stay under the size GitHub reads", () => {
+  const workflow = (name: string, calls: string[]) => ({
+    path: `.github/workflows/${name}.yml`,
+    text: ["on: workflow_call", "permissions: {}", "jobs:", ...calls.flatMap((call, i) => [`  j${i}:`, `    uses: ./.github/workflows/${call}.yml`, "    permissions: {}"])].join("\n") + "\n" + "#".repeat(1000),
+  });
+  const leaf = { path: ".github/workflows/leaf.yml", text: `on: workflow_call\npermissions: {}\njobs: {}\n${"#".repeat(10_000)}` };
+  const middle = workflow("middle", ["leaf", "leaf"]);
+  const top = workflow("top", ["middle", "middle", "leaf"]);
+  const stub = { path: "product/skeletons/delivery/.github/workflows/stub.yml", text: "on: push\npermissions: {}\njobs:\n  call:\n    uses: __HOME_REPOSITORY__/.github/workflows/top.yml@main\n    secrets: inherit\n    permissions: {}\n" };
+  const files = [leaf, middle, top, stub];
+  const sizes = workflowTreeSizes(files);
+  assert.equal(sizes.get(middle.path), middle.text.length + 2 * leaf.text.length);
+  assert.equal(sizes.get(top.path), top.text.length + 2 * sizes.get(middle.path)! + leaf.text.length, "the leaf counts five times");
+  assert.equal(sizes.get(stub.path), stub.text.length + sizes.get(top.path)!, "a stub's tree is the home workflow's");
+  assert.deepEqual(checkWorkflowInvariants(files, sizes.get(stub.path)!), []);
+  assert.deepEqual(
+    checkWorkflowInvariants(files, sizes.get(top.path)! - 1).map((f) => `${f.path} ${f.rule}`),
+    [".github/workflows/top.yml workflow-tree-size", "product/skeletons/delivery/.github/workflows/stub.yml workflow-tree-size"],
+  );
+  assert.ok(WORKFLOW_TREE_BUDGET < 4_458_814, "under the tree that was seen to start");
 });

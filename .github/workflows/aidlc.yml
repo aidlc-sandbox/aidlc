@@ -119,24 +119,6 @@ jobs:
       delivery: ${{ needs.guard.outputs.delivery }}
       trigger: "`${{ github.event_name }}`${{ github.event_name == 'pull_request' && format(' (#{0} closed)', github.event.pull_request.number) || ' on `main`' }} of `${{ github.repository }}`"
 
-  # Once more at the end of a run whose Agents started, even if some failed: what the others
-  # published is read, and the claims of the failed ones are listed.
-  evaluate-again:
-    needs: [guard, evaluate]
-    if: ${{ !cancelled() && needs.evaluate.outputs.started != '' && needs.evaluate.outputs.started != '[]' }}
-    uses: ./.github/workflows/evaluate.yml
-    # What the gh-aw adapter's generated jobs ask for: a called workflow may not ask for more than
-    # its caller grants, even in a job it skips (ADR-0013). Only those jobs ask for it.
-    permissions:
-      actions: read
-      contents: write
-      issues: write
-      pull-requests: write
-    secrets: inherit
-    with:
-      delivery: ${{ needs.guard.outputs.delivery }}
-      trigger: "the end of the Agents started by `${{ github.event_name }}`${{ github.event_name == 'pull_request' && format(' (#{0} closed)', github.event.pull_request.number) || ' on `main`' }} of `${{ github.repository }}`"
-
   revise:
     needs: guard
     if: needs.guard.outputs.revise_pull_request != ''
@@ -163,9 +145,14 @@ jobs:
       trigger: '"Request changes" review'
       pull_request: ${{ fromJSON(needs.guard.outputs.revise_pull_request) }}
 
-  evaluate-after-revise:
-    needs: [guard, revise]
-    if: ${{ !cancelled() && needs.revise.outputs.published != '' }}
+  # Once more at the end of a run whose Agents started, even if some failed, or whose Revision
+  # published: what they published is read, and the claims of the failed ones are listed. One job
+  # for both ends: each call of `evaluate` or `agent` brings the gh-aw adapter's six lock files
+  # into this workflow's tree once more, and GitHub refuses a run whose tree passes a size
+  # (ADR-0013). The workflow invariants keep the count.
+  evaluate-again:
+    needs: [guard, evaluate, revise]
+    if: ${{ !cancelled() && ((needs.evaluate.outputs.started != '' && needs.evaluate.outputs.started != '[]') || needs.revise.outputs.published != '') }}
     uses: ./.github/workflows/evaluate.yml
     # What the gh-aw adapter's generated jobs ask for: a called workflow may not ask for more than
     # its caller grants, even in a job it skips (ADR-0013). Only those jobs ask for it.
@@ -177,4 +164,4 @@ jobs:
     secrets: inherit
     with:
       delivery: ${{ needs.guard.outputs.delivery }}
-      trigger: "the end of the Revision of `${{ github.repository }}#${{ needs.guard.outputs.revise_pull_request }}`"
+      trigger: "${{ needs.revise.outputs.published != '' && format('the end of the Revision of `{0}#{1}`', github.repository, needs.guard.outputs.revise_pull_request) || format('the end of the Agents started by `{0}`{1} of `{2}`', github.event_name, github.event_name == 'pull_request' && format(' (#{0} closed)', github.event.pull_request.number) || ' on `main`', github.repository) }}"
