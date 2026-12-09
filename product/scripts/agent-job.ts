@@ -779,8 +779,9 @@ async function publish(home: string, tree: string, changes: string): Promise<voi
       record: recordSection,
       links: (text) => resolveLinks(text, resolved),
     });
-    const comment = (await call(token, "POST", `/repos/${c.repository}/issues/${number}/comments`, { body: reply })) as { html_url: string };
+    // The body first: the reply wakes `review`, which copies the body into the Review issue.
     await call(token, "PATCH", `/repos/${c.repository}/pulls/${number}`, { title, body: bodyOf(resolved, owners) });
+    const comment = (await call(token, "POST", `/repos/${c.repository}/issues/${number}/comments`, { body: reply })) as { html_url: string };
     output({ pull_request: String(number), commit });
     summary(`- Revision ${revision.number} of ${revision.limit} pushed to \`${branch}\` at \`${commit.slice(0, 7)}\` (${changed.length} changed files); [the reply](${comment.html_url}); the body rewritten`);
     return;

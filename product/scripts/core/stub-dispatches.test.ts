@@ -92,6 +92,14 @@ test("the agent App's Work item stopped comment on a pull request reaches review
   assert.deepEqual(types(comment("Looks good to me")), []);
 });
 
+test("a Revision's reply comment reaches review, which tells the holder in Jira", () => {
+  const comment = (body: string, authorType = "Bot"): StubEvent =>
+    event({ name: "issue_comment", action: "created", ref: "refs/heads/main", comment: { issueNumber: 9, onPullRequest: true, authorType, body } });
+  const reply = "### Revision 1 of 5 · for the review of Product Manager\n\n...\n<!-- aidlc:revision 1 -->\n";
+  assert.deepEqual(stubDispatches(comment(reply)), [{ event_type: "review", client_payload: { repository: DELIVERY, pull_request: 9 } }]);
+  assert.deepEqual(types(comment(reply, "User")), []);
+});
+
 test("a dispatch of the stub with no inputs sends nothing: it only wakes an evaluation", () => {
   assert.deepEqual(types(event({ name: "workflow_dispatch" })), []);
 });

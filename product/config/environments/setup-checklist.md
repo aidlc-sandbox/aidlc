@@ -57,9 +57,11 @@ Each line gives the setting, its value and how to read it back. All of them were
 
 12. **Environment selection:** the repository variable `AIDLC_ENVIRONMENT` is `sandbox`. Check:
     `gh api repos/aidlc-sandbox/aidlc/actions/variables`. Set on 2026-12-07.
-13. **Environments:** `agent` (the Claude token and the agent App's credentials) and
-    `provisioning` (the same, plus the provisioning App's credentials). `jira` and `gate` are
-    added by the work that first needs them. `ANTHROPIC_API_KEY` is in no environment until
+13. **Environments:** `agent` (the Claude token and the agent App's credentials),
+    `provisioning` (the same, plus the provisioning App's credentials) and `jira` (the scripts'
+    Jira token `JIRA_API_TOKEN` and its account's email `JIRA_EMAIL`, deployment branch `main`
+    only; added on 2026-12-09 for the `review` workflow). `gate` is added by the work that
+    first needs it. `ANTHROPIC_API_KEY` is in no environment until
     the `gh-aw` proof run. Check:
     `gh api repos/aidlc-sandbox/aidlc/environments/<name>/secrets -q '.secrets[].name'`.
 
