@@ -9,6 +9,8 @@ export type Jira = {
   call(method: string, path: string, body?: unknown, expected?: readonly number[]): Promise<unknown>;
   /** The raw answer, for a call whose failure is an answer. */
   request(method: string, url: string, body?: unknown): Promise<JiraResponse>;
+  /** Attaches files to an issue in one multipart call; throws, naming the call, unless it succeeds. */
+  attach(key: string, files: ReadonlyArray<{ name: string; bytes: Uint8Array; type: string }>): Promise<void>;
   base: string;
 };
 
@@ -45,5 +47,17 @@ export function jiraClient(cloudId: string, authentication: "basic" | "bearer", 
     }
     return response.body;
   }
-  return { call, request, base };
+  async function attach(key: string, files: ReadonlyArray<{ name: string; bytes: Uint8Array; type: string }>): Promise<void> {
+    const form = new FormData();
+    for (const file of files) form.append("file", new Blob([new Uint8Array(file.bytes)], { type: file.type }), file.name);
+    const path = `/issue/${encodeURIComponent(key)}/attachments`;
+    const response = await fetch(`${base}${path}`, {
+      method: "POST",
+      redirect: "manual",
+      headers: { Accept: "application/json", Authorization: authorization, "X-Atlassian-Token": "no-check" },
+      body: form,
+    });
+    if (response.status !== 200) throw new Error(`POST ${path} answered ${response.status}: ${(await response.text()).slice(0, 800)}`);
+  }
+  return { call, request, attach, base };
 }

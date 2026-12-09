@@ -1,0 +1,247 @@
+# The Review issue (ADR-0014, ADR-0015): one reconciliation of a pull request with its Review
+# issue in Jira per wake. It keeps no state: every wake reads the pull request and the issue
+# again, so a lost event is recovered by the next one.
+#
+# Woken by the stubs' repository dispatches (opened or ready, a push, a review, the agent App's
+# "Work item stopped" comment and a Revision's reply, closed), by the Jira rule "AIDLC Review
+# decision to GitHub" with the issue key alone, and by hand with an issue key, or a repository
+# and a pull request number. Nothing a wake carries is trusted: it only names where to read.
+#
+# - `guard` holds no secret: it names the logins admitted (the agent App for a repository
+#   dispatch; the Proxy reviewers and the operator for a workflow dispatch) and what the wake
+#   names.
+# - `resolve` (`jira`) pairs an issue key with its pull request by the issue's label.
+# - `read` (`agent`) reads the pull request with the agent App's read-only token, ends when no
+#   owning Role has holders in Jira, and hands the snapshot, the Artifacts at the head commit
+#   and their images to the jobs after it. It holds no Jira token.
+# - `render` (no environment, no secret) prints one PDF per Artifact with headless Chrome.
+# - `issue` (`jira`) reads the Review issue and creates or updates it.
+#
+# The jobs after `resolve` share one queue per pull request. No job here holds the Proxy
+# reviewer's token, and none runs an Agent.
+name: review
+
+on:
+  repository_dispatch:
+    types: [review]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: "A Review issue's key, as the Jira rule sends it"
+        type: string
+        required: false
+      repository:
+        description: "Or a repository of the organization (its name)"
+        type: string
+        required: false
+      pull_request:
+        description: "and the number of its pull request"
+        type: string
+        required: false
+
+permissions: {}
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      actors: ${{ steps.wake.outputs.actors }}
+      issue: ${{ steps.wake.outputs.issue }}
+      repository: ${{ steps.wake.outputs.repository }}
+      number: ${{ steps.wake.outputs.number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Read the wake
+        id: wake
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
+        run: node product/scripts/review.ts guard
+
+  resolve:
+    needs: guard
+    if: contains(fromJSON(needs.guard.outputs.actors), github.actor) && contains(fromJSON(needs.guard.outputs.actors), github.triggering_actor)
+    runs-on: ubuntu-latest
+    environment: jira
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      repository: ${{ steps.pair.outputs.repository }}
+      number: ${{ steps.pair.outputs.number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Pair the issue and the pull request
+        id: pair
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
+          ISSUE: ${{ needs.guard.outputs.issue }}
+          REPOSITORY: ${{ needs.guard.outputs.repository }}
+          NUMBER: ${{ needs.guard.outputs.number }}
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+        run: node product/scripts/review.ts resolve
+
+  read:
+    needs: [guard, resolve]
+    # The admitted logins only: the agent environment holds the App's key.
+    if: contains(fromJSON(needs.guard.outputs.actors), github.actor) && contains(fromJSON(needs.guard.outputs.actors), github.triggering_actor)
+    runs-on: ubuntu-latest
+    environment: agent
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    concurrency:
+      group: review-${{ needs.resolve.outputs.repository }}-${{ needs.resolve.outputs.number }}
+      cancel-in-progress: false
+    outputs:
+      go: ${{ steps.read.outputs.go }}
+      render: ${{ steps.read.outputs.render }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Mint the agent App's read-only token for the organization
+        id: read-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-contents: read
+          permission-pull-requests: read
+          permission-issues: read
+          permission-members: read
+
+      - name: Read the pull request
+        id: read
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
+          GH_TOKEN: ${{ steps.read-token.outputs.token }}
+          APP_SLUG: ${{ steps.read-token.outputs.app-slug }}
+          REPOSITORY: ${{ needs.resolve.outputs.repository }}
+          NUMBER: ${{ needs.resolve.outputs.number }}
+        run: node product/scripts/review.ts read "$RUNNER_TEMP/review"
+
+      - name: Hand the snapshot on
+        if: steps.read.outputs.go == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: review-snapshot
+          path: ${{ runner.temp }}/review
+          retention-days: 1
+          if-no-files-found: error
+
+  render:
+    needs: [resolve, read]
+    if: needs.read.outputs.render == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    concurrency:
+      group: review-${{ needs.resolve.outputs.repository }}-${{ needs.resolve.outputs.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: review-snapshot
+          path: ${{ runner.temp }}/review
+
+      - name: Print one PDF per Artifact
+        run: node product/scripts/review.ts render "$RUNNER_TEMP/review" "$RUNNER_TEMP/pdfs"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: review-pdfs
+          path: ${{ runner.temp }}/pdfs
+          retention-days: 1
+          if-no-files-found: error
+
+  issue:
+    needs: [resolve, read, render]
+    # After `render`, or without it when there is nothing to print (a closed pull request).
+    if: ${{ !cancelled() && needs.read.result == 'success' && needs.read.outputs.go == 'true' && (needs.render.result == 'success' || needs.render.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    environment: jira
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    concurrency:
+      group: review-${{ needs.resolve.outputs.repository }}-${{ needs.resolve.outputs.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: review-snapshot
+          path: ${{ runner.temp }}/review
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.render.result == 'success'
+        with:
+          name: review-pdfs
+          path: ${{ runner.temp }}/pdfs
+
+      - name: Bring the Review issue in line
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+        run: node product/scripts/review.ts issue "$RUNNER_TEMP/review" "$RUNNER_TEMP/pdfs"

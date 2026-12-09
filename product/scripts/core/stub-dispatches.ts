@@ -10,7 +10,8 @@
 //   request of a Target repository (naming its Delivery repository).
 // - `review`: every pull request event that may concern a Review issue, on an `aidlc/**`
 //   branch: opened or marked ready, a push, a review, the agent App's "Work item stopped"
-//   comment, closed.
+//   comment and a Revision's reply, closed. The reply follows the Revision's push, so the
+//   push alone would leave it to the next event.
 //
 // The dispatches are sent with the agent App's token, so the job that sends them holds the
 // `agent` environment and carries an actor guard: it admits the operator, the Proxy reviewers
@@ -48,6 +49,9 @@ export const MANIFEST = "docs/repositories.yaml";
 /** The first line of the agent App's comment on a pull request whose Work item stopped. */
 export const WORK_ITEM_STOPPED = "Work item stopped";
 
+/** The marker that ends a Revision's reply comment (revision.ts). */
+const REVISION_REPLY = /<!-- aidlc:revision \d+ -->/;
+
 const PULL_REQUEST_ACTIONS = new Set(["opened", "ready_for_review", "synchronize", "closed"]);
 
 export function stubDispatches(event: StubEvent): Dispatch[] {
@@ -78,7 +82,7 @@ export function stubDispatches(event: StubEvent): Dispatch[] {
       break;
     case "issue_comment": {
       const comment = event.comment;
-      if (event.action === "created" && comment?.onPullRequest && comment.authorType === "Bot" && isWorkItemStopped(comment.body)) {
+      if (event.action === "created" && comment?.onPullRequest && comment.authorType === "Bot" && (isWorkItemStopped(comment.body) || REVISION_REPLY.test(comment.body))) {
         review(comment.issueNumber);
       }
       break;

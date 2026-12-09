@@ -212,18 +212,20 @@ its `dispatch` job sends it with the agent App's token.
 | the same push, when it changes the repository manifest | `provisioning` |
 | pull request on an `aidlc/**` branch opened, marked ready, pushed to or closed | `review` |
 | review submitted on such a pull request | `review` |
-| the agent App's "Work item stopped" comment on a pull request | `review` |
+| the agent App's "Work item stopped" comment, or a Revision's reply, on a pull request | `review` |
 | code pull request of a Target repository merged | `jira-mirror`, naming its Delivery repository |
 
 A dispatch only wakes its receiver. Its payload names a repository and, for `review`, a pull
 request; the receiver reads everything again from protected `main` and trusts nothing else.
 The `dispatch` job holds the agent App's key, so it carries an actor guard like every job in
 the `agent` environment. It admits the operator, the Proxy reviewers and the agent App itself,
-because the App's own events (a pull request opened, a Revision pushed, a stopped Work item)
-are the ones the `review` workflow must hear about.
+because the App's own events (a pull request opened, a Revision pushed and its reply, a
+stopped Work item) are the ones the `review` workflow must hear about. A Revision's reply wakes
+it as well as its push, because the reply comes after the push.
 
-`provisioning` has its receiver, described above. The other receivers are built later; until
-they are, the reusable workflow sends dispatches that nothing receives.
+`provisioning` has its receiver, described above; `review` is described on the
+[Jira](jira.md#the-review-workflow) page. The Jira mirror's receiver is built later; until it
+is, the reusable workflow sends `jira-mirror` dispatches that nothing receives.
 
 ### Revisions
 
