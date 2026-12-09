@@ -15,7 +15,7 @@
 //
 // The dispatches are sent with the agent App's token, so the job that sends them holds the
 // `agent` environment and carries an actor guard: it admits the operator, the Proxy reviewers
-// and the agent App, whose events (a pull request opened, a Revision pushed, a stopped Work
+// for their reviews, and the agent App, whose events (a pull request opened, a Revision pushed, a stopped Work
 // item) are the very ones the `review` workflow must hear about.
 
 export type DispatchType = "provisioning" | "jira-mirror" | "review";
@@ -91,15 +91,18 @@ export function stubDispatches(event: StubEvent): Dispatch[] {
   return dispatches;
 }
 
-/** The logins that may cause a dispatch: the operator, every Proxy reviewer and the agent App. */
-export function dispatchActors(environment: unknown): string[] {
+/**
+ * The logins that may cause a dispatch: the operator and the agent App, and every Proxy reviewer
+ * for a review only, since a recorded Jira decision is the one event a Proxy reviewer causes.
+ */
+export function dispatchActors(environment: unknown, eventName: string): string[] {
   const github = field(environment, "github");
   const actors = new Set<string>();
   const operator = field(github, "operator");
   if (typeof operator === "string") actors.add(operator);
   for (const holders of Object.values(asRecord(field(environment, "roles")))) {
     const proxy = field(holders, "proxy_reviewer");
-    if (typeof proxy === "string") actors.add(proxy);
+    if (typeof proxy === "string" && eventName === "pull_request_review") actors.add(proxy);
   }
   const app = field(github, "agent_app");
   if (typeof app === "string") actors.add(`${app}[bot]`);

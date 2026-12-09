@@ -60,8 +60,10 @@ Each line gives the setting, its value and how to read it back. All of them were
 13. **Environments:** `agent` (the Claude token and the agent App's credentials),
     `provisioning` (the same, plus the provisioning App's credentials) and `jira` (the scripts'
     Jira token `JIRA_API_TOKEN` and its account's email `JIRA_EMAIL`, deployment branch `main`
-    only; added on 2026-12-09 for the `review` workflow). `gate` is added by the work that
-    first needs it. `ANTHROPIC_API_KEY` is in no environment until
+    only; added on 2026-12-09 for the `review` workflow) and `gate` (the Proxy reviewer's
+    token `PROXY_REVIEWER_TOKEN`, from the [Jira checklist](jira-checklist.md), and the same
+    `JIRA_API_TOKEN` and `JIRA_EMAIL`, deployment branch `main` only; added on 2026-12-09 for
+    the `record` job of `review`). `ANTHROPIC_API_KEY` is in no environment until
     the `gh-aw` proof run. Check:
     `gh api repos/aidlc-sandbox/aidlc/environments/<name>/secrets -q '.secrets[].name'`.
 

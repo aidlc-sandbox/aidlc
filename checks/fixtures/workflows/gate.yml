@@ -1,0 +1,35 @@
+name: review
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  # The one job that may hold the Proxy reviewer's token, guarded.
+  record:
+    if: github.actor == 'operator' && github.triggering_actor == 'operator'
+    runs-on: ubuntu-latest
+    environment: gate
+    permissions:
+      contents: read
+    steps:
+      - run: node product/scripts/review.ts record
+        env:
+          PROXY_REVIEWER_TOKEN: ${{ secrets.PROXY_REVIEWER_TOKEN }}
+  # The gate environment without the guard.
+  unguarded:
+    runs-on: ubuntu-latest
+    environment: gate
+    permissions:
+      contents: read
+    steps:
+      - run: echo hi
+  # The Proxy reviewer's token outside the gate environment.
+  leaked:
+    if: github.actor == 'operator' && github.triggering_actor == 'operator'
+    runs-on: ubuntu-latest
+    environment: jira
+    permissions:
+      contents: read
+    steps:
+      - run: echo "$T"
+        env:
+          T: ${{ secrets.PROXY_REVIEWER_TOKEN }}

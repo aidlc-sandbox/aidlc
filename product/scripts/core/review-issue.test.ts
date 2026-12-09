@@ -290,9 +290,11 @@ test("a summary, description or labels last written by someone else are written 
   const writes = reviewIssueWrites(pullRequest(), edited, CONTEXT);
   assert.deepEqual(kinds(writes), ["edit"]);
   assert.deepEqual(Object.keys((writes[0] as Extract<Write, { kind: "edit" }>).fields).sort(), ["description", "labels"]);
-  // A PDF someone else attached stays.
+  // A PDF someone else attached stays, unless it bears the name of one of the product's.
   const extra = { ...created, attachments: [...created.attachments, { id: "9", filename: "notes.pdf", authorAccountId: SOMEONE }] };
   assert.deepEqual(reviewIssueWrites(pullRequest(), extra, CONTEXT), []);
+  const lookalike = { ...created, attachments: [...created.attachments, { id: "8", filename: "DEP-E01_aaaaaaa.pdf", authorAccountId: SOMEONE }] };
+  assert.deepEqual(reviewIssueWrites(pullRequest(), lookalike, CONTEXT), [{ kind: "remove-attachment", id: "8", filename: "DEP-E01_aaaaaaa.pdf" }]);
 });
 
 test("the last writer of a field is the changelog's last entry for it, else the creator", () => {
