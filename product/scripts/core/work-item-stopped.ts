@@ -21,8 +21,8 @@
 /** Marks the agent App's "Work item stopped" comment. */
 export const WORK_ITEM_STOPPED_MARKER = "<!-- aidlc:work-item-stopped -->";
 
-/** The adapter's jobs after `guard`, in the order they run. */
-export const ADAPTER_JOBS = ["read", "agent", "publish"] as const;
+/** The adapter's jobs after `guard`, in the order they run: `agent` and `publish` on Claude Code, `gh-aw` on gh-aw. */
+export const ADAPTER_JOBS = ["read", "agent", "gh-aw", "publish"] as const;
 export type AdapterJob = (typeof ADAPTER_JOBS)[number];
 
 /** One entry of the workflow's `needs` context. */
@@ -31,6 +31,22 @@ export type JobState = { result: string; outputs?: Readonly<Record<string, strin
 export type Stop =
   | { stopped: false; reason: string }
   | { stopped: true; job: AdapterJob; result: "failure" | "cancelled"; cause: string };
+
+/** The jobs that call the gh-aw workflow of each Agent (ADR-0013); one of them runs. */
+export const GH_AW_JOB_PREFIX = "gh-aw-";
+
+/**
+ * The workflow's `needs` with the gh-aw jobs, `gh-aw-<agent>`, as the one job `gh-aw`: the one
+ * that failed or was cancelled, or else the one that ran.
+ */
+export function withGhAwJob(needs: Readonly<Record<string, JobState | undefined>>): Record<string, JobState | undefined> {
+  const calls = Object.entries(needs).filter(([job]) => job.startsWith(GH_AW_JOB_PREFIX));
+  const rest = Object.fromEntries(Object.entries(needs).filter(([job]) => !job.startsWith(GH_AW_JOB_PREFIX)));
+  if (calls.length === 0) return rest;
+  const stopped = calls.find(([, state]) => state?.result === "failure" || state?.result === "cancelled");
+  const ran = calls.find(([, state]) => state?.result === "success");
+  return { ...rest, "gh-aw": (stopped ?? ran ?? calls[0]!)[1] };
+}
 
 /** What the adapter's jobs ended as; `jobTimeouts` are the `timeout-minutes` known, to name them. */
 export function stopOf(needs: Readonly<Record<string, JobState | undefined>>, jobTimeouts: Readonly<Partial<Record<AdapterJob, number>>>): Stop {
@@ -45,10 +61,17 @@ export function stopOf(needs: Readonly<Record<string, JobState | undefined>>, jo
       return { stopped: false, reason: "the `agent` job was cancelled before its first step: it waited in the queue of its branch and a newer run of the same Work item replaced it" };
     }
     const written = (outputs["cause"] ?? "").trim();
+    // A called workflow passes no step's cause: gh-aw's own logs say which job and why.
+    const ghAw =
+      state.result === "failure"
+        ? "the gh-aw workflow failed: its path check, its threat detection, its Agent or a safe output; see the run, or `gh aw audit` with its id"
+        : "the gh-aw workflow was cancelled: it reached its time limit, waited in the queue of its branch and a newer run replaced it, or someone cancelled the run";
     const cause =
       written !== ""
         ? written
-        : state.result === "failure"
+        : job === "gh-aw"
+          ? ghAw
+          : state.result === "failure"
           ? `the \`${job}\` job failed at a step that names no cause: see the run`
           : `the \`${job}\` job was cancelled: it reached its time limit${jobTimeouts[job] ? ` of ${jobTimeouts[job]} minutes` : ""}, or someone cancelled the run`;
     return { stopped: true, job, result: state.result, cause };

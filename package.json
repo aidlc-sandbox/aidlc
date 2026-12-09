@@ -9,7 +9,8 @@
     "test": "node --test \"product/scripts/**/*.test.ts\" \"checks/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "check": "node checks/run.ts",
-    "generate": "node checks/generate.ts"
+    "generate": "node checks/generate.ts",
+    "generate:gh-aw": "node product/scripts/gh-aw.ts generate"
   },
   "dependencies": {
     "ajv": "^8.20.0",

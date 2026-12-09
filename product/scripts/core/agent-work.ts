@@ -296,6 +296,9 @@ export type ViewPaths = {
   checksFile: string;
   gapsFile: string;
   contractDiff: string;
+  /** gh-aw only: what this execution is, and the frame of what it publishes. */
+  executionFile: string;
+  publishFile: string;
   output: string;
   pullRequestBody: string;
   revisionReply: string;
@@ -317,6 +320,8 @@ export function viewPaths(view: string): ViewPaths {
     checksFile: `${view}/input/checks.md`,
     gapsFile: `${view}/input/gaps.md`,
     contractDiff: `${view}/input/contract.diff`,
+    executionFile: `${view}/input/execution.md`,
+    publishFile: `${view}/input/publish.json`,
     output: `${view}/output`,
     pullRequestBody: `${view}/output/pull-request.md`,
     revisionReply: `${view}/output/revision-reply.md`,
@@ -445,17 +450,13 @@ function contractOf(item: ContractCodeItem, target: CodeTarget, diff: string): N
   throw new Error(`the Target ${target.id} neither provides nor consumes the Contract ${item.contract}`);
 }
 
-/** The prompt: who the Agent is, where its Work item and Skills are, then its definition's body. */
-export function agentPrompt(work: Work, definitionBody: string): string {
+/**
+ * What this execution is, when it is more than a proposal: an Amendment, Code for a changed
+ * Contract, a Revision (of a red draft). Empty for a proposal. Both adapters give it to the Agent:
+ * in the prompt on Claude Code, as `input/execution.md` on gh-aw, whose prompt is compiled once.
+ */
+export function executionSections(work: Work): string[] {
   return [
-    `You are the \`${work.agent}\` Agent of Northwind AI-SDLC. You run once, in GitHub Actions, and nobody can answer a question while you work.`,
-    "",
-    `Your Work item is described in \`${viewPaths(work.folders.view).workFile}\`. Read it first: it names your working tree, the paths you may change, your Skills, the product's scripts and where to write the pull request body.`,
-    "",
-    "Read each of your Skills, and the files it links, before you change anything:",
-    "",
-    ...work.folders.skills.map((skill) => `- \`${skill}\``),
-    "",
     ...(work.amendment
       ? [
           `# This execution is an Amendment of the ${work.amendment.kind} \`${work.amendment.artifact}\``,
@@ -484,9 +485,32 @@ export function agentPrompt(work: Work, definitionBody: string): string {
                 "",
               ]
             : []),
-          "Your job, as first given:",
-          "",
         ]
+      : []),
+  ];
+}
+
+/** `input/execution.md` on gh-aw: what this execution is, a proposal when nothing more. */
+export function executionNote(work: Work): string {
+  const sections = executionSections(work);
+  if (sections.length > 0) return sections.join("\n");
+  return ["# This execution is a proposal", "", `Nothing of yours is open for \`${work.work_item}\` yet: do your job as given, from \`${work.base_ref}\`.`, ""].join("\n");
+}
+
+/** The prompt: who the Agent is, where its Work item and Skills are, then its definition's body. */
+export function agentPrompt(work: Work, definitionBody: string): string {
+  return [
+    `You are the \`${work.agent}\` Agent of Northwind AI-SDLC. You run once, in GitHub Actions, and nobody can answer a question while you work.`,
+    "",
+    `Your Work item is described in \`${viewPaths(work.folders.view).workFile}\`. Read it first: it names your working tree, the paths you may change, your Skills, the product's scripts and where to write the pull request body.`,
+    "",
+    "Read each of your Skills, and the files it links, before you change anything:",
+    "",
+    ...work.folders.skills.map((skill) => `- \`${skill}\``),
+    "",
+    ...executionSections(work),
+    ...(work.revision
+      ? ["Your job, as first given:", ""]
       : work.amendment
         ? ["# Your Stage's job, as first given", "", "It made the Artifact you now correct. Its rules on what you write still hold.", ""]
         : ["# Your job", ""]),
