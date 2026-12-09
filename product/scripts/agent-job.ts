@@ -81,12 +81,11 @@
 // Every command that fails writes its message as the step's `cause` output too.
 
 import { execFileSync } from "node:child_process";
-import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { parse } from "yaml";
 import { readEnvironments, readProduct } from "./configuration.ts";
-import { agentPrompt, artifactNames, executionNote, branchOf, canaryProblems, codeInputsProblem, codeOf, failureCause, identityOf, isCode, recordInputs, stageOf, subjectNameOf, subjectOf, viewPaths, workItemOf, workOf, type AmendmentItem, type FullAgentDefinition, type RevisionNumber, type Work, type WorkInput } from "./core/agent-work.ts";
+import { agentPrompt, artifactNames, branchOf, canaryProblems, codeInputsProblem, codeOf, failureCause, identityOf, isCode, recordInputs, stageOf, subjectNameOf, subjectOf, viewPaths, workItemOf, workOf, type AmendmentItem, type FullAgentDefinition, type RevisionNumber, type Work, type WorkInput } from "./core/agent-work.ts";
 import { frontMatterOf, readArtifact, readArtifacts, readYaml } from "./artifacts.ts";
 import { citingArtifacts, citingPullRequests, isOwnFile, type CitableArtifact, type OpenPullRequest } from "./core/citing.ts";
 import { artifactLabel, gapSections, parseRef, readAnswers, readGaps, refName, type PullRequestRef } from "./core/gaps.ts";
@@ -99,16 +98,14 @@ import { agentRecord, type AgentRecord } from "./core/agent-record.ts";
 import { claudeCodeInvocation } from "./core/claude-code-flags.ts";
 import { OPERATOR, ownersOfPaths, type Ownership } from "./core/ownership.ts";
 import { agentConfigurationInCheckout, changedFilesOfRawDiff, checkChangedPaths, notRegularFiles, type PathViolation } from "./core/path-check.ts";
-import { agentRecordSection, preRunRecordSection, proxyReviewersOf, pullRequestBody, readAgentBody, resolveLinks, type AmendmentReach, type LinkTarget } from "./core/pull-request-body.ts";
+import { agentRecordSection, proxyReviewersOf, pullRequestBody, readAgentBody, resolveLinks, type AmendmentReach, type LinkTarget } from "./core/pull-request-body.ts";
 import { REFERENCE_INDEXES, referenceIndexes, resolveReads } from "./core/reference-reads.ts";
 import { admittedActors, agentPartOfBody, answeredMeanwhile, pathsOfFiles, workItemOfBranch, readAgentReply, reviewInput, revisionPlan, revisionRecordInputs, revisionReply, type AnsweredAmendment, type AnsweredReview, type MergedAmendment, type ReviewState, type RevisionSnapshot } from "./core/revision.ts";
 import { environmentForOrganization } from "./core/stub-dispatches.ts";
 import { renderDesign } from "./design-render.ts";
-import { ADAPTER_JOBS, oneLine, stopOf, withGhAwJob, workItemStopped, type JobState } from "./core/work-item-stopped.ts";
+import { ADAPTER_JOBS, oneLine, stopOf, workItemStopped, type JobState } from "./core/work-item-stopped.ts";
 import { DESIGNS } from "./core/design.ts";
 import { call, github, paged } from "./github.ts";
-import type { GhAwFrame } from "./core/gh-aw-publication.ts";
-import { GH_AW_AGENT_OUTPUT, bundleChange, ghAwRequestsProblem, ghAwTransport } from "./core/gh-aw-workflow.ts";
 
 const TRANSCRIPT_RETENTION_DAYS = 30;
 const RUN_FILES = { prompt: "prompt.md", invocation: "invocation.json", transcript: "transcript.jsonl", record: "record.json", canary: "canary.json" };
@@ -210,8 +207,7 @@ function git(cwd: string, args: readonly string[], options: { input?: string; en
 
 type Environment = {
   runtime: string;
-  engine: string | null;
-  versions: { claude_code_cli: string | null; gh_aw: string | null };
+  versions: { claude_code_cli: string | null };
   github: { organization: string; operator: string; reference_repository: string; reference_tag: string };
   roles: Record<string, { team: string; jira_account_ids: string[]; proxy_reviewer: string | null }>;
 };
@@ -220,16 +216,13 @@ type Environment = {
 function context(home: string) {
   const owner = required("GITHUB_REPOSITORY_OWNER");
   const environment = environmentForOrganization(readEnvironments(home), owner).value as Environment;
-  // Both adapters share every job but the Agent's (ADR-0013): `runtime` alone picks it.
-  if (environment.runtime !== "claude-code" && environment.runtime !== "gh-aw") fail(`the environment's runtime is ${environment.runtime}: the adapters run claude-code and gh-aw`);
+  if (environment.runtime !== "claude-code") fail(`the environment's runtime is ${environment.runtime}: this adapter runs claude-code only`);
   const github = environment.github;
   for (const key of ["organization", "operator", "reference_repository", "reference_tag"] as const) {
     if (typeof github[key] !== "string") fail(`the environment file has no value for github.${key} yet`);
   }
-  if (environment.runtime === "gh-aw" && (environment.engine === null || typeof environment.versions.gh_aw !== "string")) fail("the environment file says runtime: gh-aw and names no engine or no gh-aw version");
   const cli = environment.versions.claude_code_cli;
-  const runsClaudeCode = environment.runtime === "claude-code" || environment.engine === "claude";
-  if (runsClaudeCode && typeof cli !== "string") fail("the environment file pins no Claude Code CLI version");
+  if (typeof cli !== "string") fail("the environment file pins no Claude Code CLI version");
 
   const item = workItemOf(required("STAGE"), required("SUBJECT"));
   const repository = required("REPOSITORY");
@@ -255,8 +248,7 @@ function context(home: string) {
     definition,
     body: text.slice(match[0].length),
     environment,
-    runtime: environment.runtime as "claude-code" | "gh-aw",
-    cliVersion: cli ?? "",
+    cliVersion: cli,
     product,
     reference: { repository: `${github.organization}/${github.reference_repository}`, tag: github.reference_tag },
   };
@@ -338,14 +330,11 @@ function plan(): void {
   output({
     actors: JSON.stringify(admittedActors(c.environment.github.operator, proxyReviewersOf(c.environment.roles), process.env["GITHUB_EVENT_NAME"] ?? "")),
     agent: c.definition.name,
-    runtime: c.runtime,
     timeout: String(invocation.timeoutMinutes),
     max_turns: String(c.definition.max_turns),
     // Room for the setup before the Agent and the upload of its transcript after it.
     job_timeout: String(invocation.timeoutMinutes + 15),
     branch: branchOf(c.item),
-    // The agent App's token names a repository without its owner.
-    repository_name: c.repository.split("/")[1]!,
     cli_version: c.cliVersion,
     reads: String(c.definition.reads.length > 0),
     reference_repository: c.reference.repository,
@@ -431,12 +420,6 @@ function prepare(home: string, tree: string, view: string, run: string, referenc
     if (work.contract && existsSync(join(current.folder, REVISION_FILES.contract))) cpSync(join(current.folder, REVISION_FILES.contract), paths.contractDiff);
   }
 
-  if (c.runtime === "gh-aw") {
-    // The prompt is compiled once: what this execution is, and the frame of what it publishes, are files.
-    writeFileSync(paths.executionFile, executionNote(work));
-    writeFileSync(paths.publishFile, `${JSON.stringify(ghAwFrame(c, work, tree, referencePaths, revision ?? null), null, 2)}\n`);
-  }
-
   mkdirSync(run, { recursive: true });
   writeFileSync(join(run, RUN_FILES.prompt), agentPrompt(work, c.body));
   writeFileSync(join(run, RUN_FILES.invocation), `${JSON.stringify(claudeCodeInvocation(c.definition, { instructionFile: paths.instructionFile, productView: view }), null, 2)}\n`);
@@ -459,56 +442,6 @@ function prepare(home: string, tree: string, view: string, run: string, referenc
       `- may write: ${work.writes.map((w) => `\`${w}\``).join(", ")}`,
     ].join("\n"),
   );
-}
-
-/** `publish.json` on gh-aw: everything the body and the reply hold that is known before the Agent runs. */
-function ghAwFrame(c: ReturnType<typeof context>, work: Work, tree: string, referencePaths: string[], revision: RevisionFacts | null): GhAwFrame {
-  const server = process.env["GITHUB_SERVER_URL"] ?? "https://github.com";
-  const productRepository = required("PRODUCT_REPOSITORY");
-  const productSha = required("PRODUCT_SHA");
-  const engine = c.environment.engine!;
-  let amendment: GhAwFrame["amendment"] = null;
-  if (c.item.kind === "amendment") {
-    const facts = currentAmendment();
-    if (!facts) fail("the Amendment's inputs from `read` are missing");
-    amendment = { reach: amendmentReachOf(c.item, tree, facts), files: work.amendment?.files ?? [] };
-  }
-  const record = preRunRecordSection({
-    agent: c.definition.name,
-    definitionUrl: `${server}/${productRepository}/blob/${productSha}/product/agents/${c.definition.name}.md`,
-    productRepository,
-    productSha,
-    runtime: `gh-aw ${c.environment.versions.gh_aw}, engine \`${engine}\`${engine === "claude" ? ` (Claude Code CLI ${c.cliVersion})` : ""}`,
-    model: c.definition.model,
-    effort: c.definition.effort ?? "medium",
-    maxTurns: c.definition.max_turns,
-    startedAt: new Date().toISOString(),
-    inputs: recordInputs({
-      work,
-      referencePaths,
-      reference: c.reference,
-      trigger: { event: required("TRIGGER"), actor: required("ACTOR") },
-      reviews: revision ? revisionRecordInputs(revision.reviews, revision.comments) : [],
-      amendments: revision?.amendments ?? [],
-    }),
-    runUrl: runOf().url,
-    ...(revision ? { label: "Agent record of this Revision" } : {}),
-  });
-  return {
-    server,
-    repository: c.repository,
-    branch: branchOf(c.item),
-    productSha,
-    code: codeOf(c.item),
-    title: `${subjectNameOf(c.item)} ${c.stage.name}`,
-    head: { stage: c.stage.name, subject: subjectOf(c.item), agent: c.definition.name, proxyReviewers: proxyReviewersOf(c.environment.roles) },
-    ownership: c.product.approval_matrix[c.stage.repository]!,
-    record,
-    amendment,
-    revision: revision
-      ? { number: revision.number, limit: revision.limit, pullRequest: revision.pullRequest, paths: revision.paths, reviews: revision.reviews, amendments: revision.amendments }
-      : null,
-  };
 }
 
 /** Every file under `folder` of `root`, paths relative to `root`, with its text. */
@@ -701,83 +634,6 @@ function check(home: string, tree: string, changes: string): void {
     fail(`the Agent changed ${paths.length} path${paths.length === 1 ? "" : "s"} it may not change: ${paths.join(", ")}`);
   }
   summary(`- path check: ${changed.length} changed files, all inside \`writes\` and outside the protected paths`);
-}
-
-/**
- * gh-aw: in its `safe_outputs` job, before anything is published, the same path check on the
- * Agent's change, rebuilt from gh-aw's bundle on a fresh checkout of the working repository. The
- * bundle's prerequisite is the commit the Agent started from; for Code the change is taken
- * against that commit with the Contract copies in line, as `check` does. It fails closed: a
- * change carried as a patch with no bundle, a bundle that starts anywhere but where the Agent
- * was put, and a proposal that changes nothing are refused.
- */
-function ghAwCheck(home: string, tree: string, ghAw: string): void {
-  const transported = existsSync(ghAw) ? filesOf(ghAw).map((path) => ({ path: join(ghAw, path), size: statSync(join(ghAw, path)).size })) : [];
-  const c = context(home);
-  const revision = currentRevision()?.facts ?? null;
-  const requests = join(ghAw, GH_AW_AGENT_OUTPUT);
-  if (existsSync(requests)) {
-    let output: unknown;
-    try {
-      output = JSON.parse(readFileSync(requests, "utf8"));
-    } catch {
-      fail(`${requests} is not JSON: the Agent's requests cannot be checked, so nothing is published`);
-    }
-    const problem = ghAwRequestsProblem(output, branchOf(c.item), revision !== null);
-    if (problem) fail(problem);
-  }
-  // As `check`: only a Revision, an Amendment and Code for a changed Contract may change nothing.
-  const transport = ghAwTransport(transported, revision !== null || c.item.kind === "amendment" || c.item.kind === "contract-code");
-  if (transport.kind === "refused") fail(transport.reason);
-  if (transport.kind === "nothing") {
-    summary("- path check: the Agent publishes no change");
-    return;
-  }
-  const bundle = transport.path;
-  const change = bundleChange(git(tree, ["bundle", "verify", bundle]), git(tree, ["bundle", "list-heads", bundle]));
-  if ("problem" in change) fail(change.problem);
-  const { base, tip } = change;
-  // The change starts where the Agent was put: the pull request's head as its reviews were read,
-  // or a commit of the branch checked out here, `main`. A bundle built on anything else is refused.
-  if (revision) {
-    if (base !== revision.headSha) fail(`the Agent's change starts from ${base}, not from ${revision.headSha} where the reviews were read`);
-  } else {
-    // gh-aw replaces the branch a proposal names: it is the Work item's own, or nothing is published.
-    const own = `refs/heads/${branchOf(c.item)}`;
-    if (change.ref !== own) fail(`the Agent's change is for ${change.ref}, and this Work item publishes on ${own} only`);
-    try {
-      git(tree, ["merge-base", "--is-ancestor", base, "HEAD"]);
-    } catch {
-      fail(`the Agent's change starts from ${base}, which is not a commit of the branch the Agent was given`);
-    }
-  }
-  git(tree, ["fetch", "--quiet", bundle, `+${change.ref}:refs/aidlc/agent`]);
-  git(tree, ["checkout", "--quiet", "--detach", base]);
-  process.env["BASE"] = base;
-  const changes = mkdtempSync(join(tmpdir(), "aidlc-check-"));
-  if (c.code) {
-    const alignment = alignContracts(tree, c.code);
-    const paths = alignedPaths(alignment);
-    if (paths.length > 0) git(tree, ["add", "--all", "--", ...paths]);
-    writeFileSync(join(changes, ALIGNED_TREE), `${git(tree, ["write-tree"]).trim()}\n`);
-    summary(alignmentSummary(alignment, c.code.delivery));
-  }
-  // The index becomes the Agent's tree: `staged` compares it with the tree it started from.
-  git(tree, ["read-tree", tip]);
-  const { work, violations, changed } = staged(home, tree, changes);
-  if (violations.length > 0) {
-    const reasons: Record<PathViolation["reason"], string> = {
-      "not-canonical": "not a plain relative path",
-      protected: "a protected path",
-      "agent-configuration": "agent configuration",
-      "outside-writes": `outside \`writes\` (${work.writes.join(", ")})`,
-      "not-a-regular-file": "not a regular file",
-    };
-    summary(["### Path check failed: nothing is published", "", ...violations.map((v) => `- \`${v.path}\`: ${reasons[v.reason]}`)].join("\n"));
-    const paths = [...new Set(violations.map((v) => v.path))];
-    fail(`the Agent changed ${paths.length} path${paths.length === 1 ? "" : "s"} it may not change: ${paths.join(", ")}`);
-  }
-  summary(`- path check: ${changed.length} changed files from \`${base.slice(0, 7)}\`, all inside \`writes\` and outside the protected paths`);
 }
 
 function render(home: string, tree: string, reference: string): void {
@@ -1187,7 +1043,7 @@ async function read(home: string, out: string): Promise<void> {
 
 /** After a failed or cancelled job: whether the Work item is stopped, and the text that says so. */
 function stopped(out: string): void {
-  const needs = withGhAwJob(JSON.parse(required("NEEDS")) as Record<string, JobState>);
+  const needs = JSON.parse(required("NEEDS")) as Record<string, JobState>;
   const jobTimeout = Number(needs["guard"]?.outputs?.["job_timeout"] ?? "0");
   const stop = stopOf(needs, jobTimeout > 0 ? { agent: jobTimeout } : {});
   const results = ADAPTER_JOBS.map((job) => `\`${job}\` ${needs[job]?.result ?? "absent"}`).join(", ");
@@ -1225,7 +1081,7 @@ async function notify(out: string): Promise<void> {
 }
 
 const [command, ...args] = process.argv.slice(2);
-const usage = "usage: agent-job.ts plan | read <home> <out> | prepare <home> <tree> <view> <run> [<reference>] | align <home> <tree> | plant-canary <tree> <run> | remove-canary <tree> | lock <view> | record <run> | canary <run> | patch <tree> <view> <run> <out> | check <home> <tree> <changes> | gh-aw-check <home> <tree> <gh-aw> | render <home> <tree> <reference> | publish <home> <tree> <changes> | stopped <out> | notify <out>";
+const usage = "usage: agent-job.ts plan | read <home> <out> | prepare <home> <tree> <view> <run> [<reference>] | align <home> <tree> | plant-canary <tree> <run> | remove-canary <tree> | lock <view> | record <run> | canary <run> | patch <tree> <view> <run> <out> | check <home> <tree> <changes> | render <home> <tree> <reference> | publish <home> <tree> <changes> | stopped <out> | notify <out>";
 try {
   if (command === "plan" && args.length === 0) plan();
   else if (command === "read" && args.length === 2) await read(args[0]!, args[1]!);
@@ -1238,7 +1094,6 @@ try {
   else if (command === "canary" && args.length === 1) canary(args[0]!);
   else if (command === "patch" && args.length === 4) patch(args[0]!, args[1]!, args[2]!, args[3]!);
   else if (command === "check" && args.length === 3) check(args[0]!, args[1]!, args[2]!);
-  else if (command === "gh-aw-check" && args.length === 3) ghAwCheck(args[0]!, args[1]!, args[2]!);
   else if (command === "render" && args.length === 3) render(args[0]!, args[1]!, args[2]!);
   else if (command === "publish" && args.length === 3) await publish(args[0]!, args[1]!, args[2]!);
   else if (command === "stopped" && args.length === 1) stopped(args[0]!);

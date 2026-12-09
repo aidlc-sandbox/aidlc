@@ -20,4 +20,4 @@ A pull request that changes `product/` or `.github/` updates, in the same pull r
 
 ## Building the Product
 
-TypeScript on Node.js 24 with type stripping, erasable syntax only (no `enum`, `namespace` or parameter properties; imports end in `.ts`). Every script is a pure core over a snapshot plus a thin executor; tests call the core only (ADR-0017). Before a pull request: `npm run typecheck`, `npm test`, `npm run check`. After a change to `product/agents/`, `product/skills/`, `product/AGENTS.md` or the generator, `npm run generate:gh-aw -- sandbox` (with the `gh-aw` the sandbox environment file pins) and commit what it writes (ADR-0013).
+TypeScript on Node.js 24 with type stripping, erasable syntax only (no `enum`, `namespace` or parameter properties; imports end in `.ts`). Every script is a pure core over a snapshot plus a thin executor; tests call the core only (ADR-0017). Before a pull request: `npm run typecheck`, `npm test`, `npm run check`.

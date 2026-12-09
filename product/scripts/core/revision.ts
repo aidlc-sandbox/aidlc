@@ -369,8 +369,7 @@ export function revisionReply(input: {
   reply: ReturnType<typeof readAgentReply>;
   /** The owning Roles, who decide again. */
   owners: readonly string[];
-  /** The Revision's commit; null on gh-aw, whose safe output pushes it after the reply is written. */
-  commit: string | null;
+  commit: string;
   productSha: string;
   /** The Revision's Agent record, collapsed. */
   record: string;
@@ -400,11 +399,11 @@ export function revisionReply(input: {
     "",
     labelled("Open questions left", input.links(input.reply.openQuestionsLeft ?? "not reported by the Agent.")),
     "",
-    `**Approvals:** this commit dismissed earlier approvals. ${listOf(input.owners.map(roleName))} decide again on ${input.commit === null ? "its commit" : `\`${input.commit.slice(0, 7)}\``}, and the pull request body now shows the current state. A request for changes stays until its reviewer approves.`,
+    `**Approvals:** this commit dismissed earlier approvals. ${listOf(input.owners.map(roleName))} decide again on \`${input.commit.slice(0, 7)}\`, and the pull request body now shows the current state. A request for changes stays until its reviewer approves.`,
     "",
     input.record,
     "",
-    `<sub>Northwind AI-SDLC · Revision ${input.number}${input.commit === null ? "" : ` at <code>${input.commit.slice(0, 7)}</code>`} · product <code>${input.productSha.slice(0, 7)}</code></sub>`,
+    `<sub>Northwind AI-SDLC · Revision ${input.number} at <code>${input.commit.slice(0, 7)}</code> · product <code>${input.productSha.slice(0, 7)}</code></sub>`,
     revisionMarker(input.number),
   );
   return `${lines.join("\n")}\n`;

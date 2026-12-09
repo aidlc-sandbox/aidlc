@@ -20,16 +20,6 @@
 // repository's reusable workflow: the home repository at `@main` by design, so its ref is
 // not pinned. A home workflow pins every other repository's reusable workflow by SHA.
 // Local composite actions (.github/actions/**/action.yml) are checked for pinning.
-//
-// The gh-aw adapter (ADR-0013): a lock file `gh aw compile` writes
-// (.github/workflows/aidlc-agent-*.lock.yml) is checked for pinning and its jobs for the agent
-// environment; the login guard and the permissions are its caller's. The job that calls it is
-// an Agent job: it carries the login guard and grants no more than the generated jobs ask for
-// (`actions: read`; write on `contents`, `issues` and `pull-requests`). A called workflow may not
-// ask for more than its caller grants, even in a job it skips, so every job that calls a
-// workflow reaching a lock file grants the same; no other calling job grants any write. No job
-// with steps, and no workflow as a whole, grants write to the run's token outside a lock file:
-// the Product writes with an App's token, minted in the job that needs it.
 
 import { parse as parseYaml } from "yaml";
 import { isRecord, type FileEntry, type Finding } from "./snapshot.ts";
@@ -45,9 +35,6 @@ type Job = {
 };
 
 const HOME_WORKFLOW = /^\.github\/workflows\/[^/]+\.ya?ml$/;
-const GH_AW_LOCK = /^\.github\/workflows\/aidlc-agent-[a-z0-9-]+\.lock\.yml$/;
-/** What the generated jobs ask for: their callers grant it, and nothing more. */
-const GH_AW_GRANTS: Readonly<Record<string, string>> = { actions: "read", contents: "write", issues: "write", "pull-requests": "write" };
 const SKELETON_WORKFLOW = /^product\/skeletons\/.+\/\.github\/workflows\/[^/]+\.ya?ml$/;
 const COMPOSITE_ACTION = /^\.github\/actions\/.+\/action\.ya?ml$/;
 const FULL_SHA = /@[0-9a-f]{40}$/;
@@ -60,10 +47,9 @@ const GATE_JOB = { path: ".github/workflows/review.yml", id: "record" };
 const PROXY_SECRET = /\bsecrets\.PROXY_REVIEWER\w*/;
 
 export function checkWorkflowInvariants(files: readonly FileEntry[]): Finding[] {
-  const reaching = reachingGhAw(files);
   return files.flatMap((file) => {
-    if (HOME_WORKFLOW.test(file.path)) return checkWorkflow(file, false, reaching);
-    if (SKELETON_WORKFLOW.test(file.path)) return checkWorkflow(file, true, reaching);
+    if (HOME_WORKFLOW.test(file.path)) return checkWorkflow(file, false);
+    if (SKELETON_WORKFLOW.test(file.path)) return checkWorkflow(file, true);
     if (COMPOSITE_ACTION.test(file.path)) return checkCompositeAction(file);
     return [];
   });
@@ -94,41 +80,7 @@ function checkCompositeAction(file: FileEntry): Finding[] {
   return findings;
 }
 
-/** The home workflow a job calls, as a path: `./.github/...`, or a stub's `<home>/.github/...@main`. */
-function calledWorkflow(uses: unknown): string | null {
-  if (typeof uses !== "string") return null;
-  const match = uses.match(/^(?:\.\/|[^@]*?\/)(\.github\/workflows\/[^/@]+\.ya?ml)(?:@.+)?$/);
-  return match ? match[1]! : null;
-}
-
-/** The home workflows from which a lock file is called, however deep, the lock files included. */
-function reachingGhAw(files: readonly FileEntry[]): Set<string> {
-  const calls = new Map<string, string[]>();
-  for (const file of files) {
-    if (!HOME_WORKFLOW.test(file.path)) continue;
-    let workflow: unknown;
-    try {
-      workflow = parseYaml(file.text);
-    } catch {
-      continue;
-    }
-    const jobs = isRecord(workflow) && isRecord(workflow["jobs"]) ? Object.values(workflow["jobs"]) : [];
-    calls.set(file.path, jobs.flatMap((job) => (isRecord(job) ? (calledWorkflow(job["uses"]) ?? []) : [])));
-  }
-  const reaching = new Set([...calls.keys()].filter((path) => GH_AW_LOCK.test(path)));
-  for (let grew = true; grew; ) {
-    grew = false;
-    for (const [path, called] of calls) {
-      if (!reaching.has(path) && called.some((c) => reaching.has(c))) {
-        reaching.add(path);
-        grew = true;
-      }
-    }
-  }
-  return reaching;
-}
-
-function checkWorkflow(file: FileEntry, isSkeleton: boolean, reaching: ReadonlySet<string>): Finding[] {
+function checkWorkflow(file: FileEntry, isSkeleton: boolean): Finding[] {
   const findings: Finding[] = [];
   const finding = (rule: string, message: string) => findings.push({ path: file.path, rule, message });
   const workflow = parse(file, findings);
@@ -139,22 +91,8 @@ function checkWorkflow(file: FileEntry, isSkeleton: boolean, reaching: ReadonlyS
   }
 
   const jobs: Record<string, Job> = isRecord(workflow["jobs"]) ? (workflow["jobs"] as Record<string, Job>) : {};
-  const isLock = GH_AW_LOCK.test(file.path);
-  if (!isLock && writes(workflow["permissions"]).length > 0) {
-    finding("token-read-only", `grants the run's token write for every job (${writes(workflow["permissions"]).join(", ")})`);
-  }
   for (const [id, job] of Object.entries(jobs)) {
     if (!isRecord(job)) continue;
-
-    const called = calledWorkflow(job.uses);
-    if (called !== null) {
-      const callsLock = GH_AW_LOCK.test(called);
-      if (callsLock && !isGuarded(id, jobs, new Set())) {
-        finding("agent-login-guard", `job "${id}" calls the gh-aw workflow ${called} without a login guard on github.actor and github.triggering_actor`);
-      }
-      const problem = callGrantsProblem(job.permissions, reaching.has(called));
-      if (problem) finding("gh-aw-grants", `job "${id}" calls ${called} and ${problem}`);
-    }
 
     for (const action of stepActions(job)) {
       if (!isPinned(action)) finding("pinned-by-sha", `job "${id}": ${action} is not pinned by a full commit SHA`);
@@ -167,10 +105,6 @@ function checkWorkflow(file: FileEntry, isSkeleton: boolean, reaching: ReadonlyS
       if (!isSkeleton && !FULL_SHA.test(job.uses)) {
         finding("pinned-by-sha", `job "${id}": ${job.uses} is not pinned by a full commit SHA`);
       }
-    }
-
-    if (!isLock && called === null && writes(job.permissions).length > 0) {
-      finding("token-read-only", `job "${id}" grants the run's token write (${writes(job.permissions).join(", ")}): only the gh-aw adapter's generated jobs may`);
     }
 
     const gate = environmentName(job) === "gate";
@@ -188,8 +122,6 @@ function checkWorkflow(file: FileEntry, isSkeleton: boolean, reaching: ReadonlyS
     if (environmentName(job) !== "agent") {
       finding("agent-environment", `Agent job "${id}" does not use the agent environment`);
     }
-    // A lock file's jobs are guarded, and granted, by the job that calls it.
-    if (isLock) continue;
     if (!isGuarded(id, jobs, new Set())) {
       finding("agent-login-guard", `Agent job "${id}" carries no login guard on github.actor and github.triggering_actor`);
     }
@@ -247,26 +179,6 @@ function isGuarded(id: string, jobs: Record<string, Job>, seen: Set<string>): bo
   if (STATUS_FUNCTION.test(condition)) return false;
   const needs = typeof job.needs === "string" ? [job.needs] : Array.isArray(job.needs) ? job.needs : [];
   return needs.some((need) => typeof need === "string" && isGuarded(need, jobs, seen));
-}
-
-/** The scopes a `permissions` value grants write on; `write-all` counts as all of them. */
-function writes(permissions: unknown): string[] {
-  if (permissions === "write-all") return ["write-all"];
-  return isRecord(permissions) ? Object.entries(permissions).flatMap(([scope, level]) => (level === "write" ? [scope] : [])) : [];
-}
-
-/** A calling job grants exactly what the gh-aw jobs ask for when its workflow reaches them, and no write otherwise. */
-function callGrantsProblem(permissions: unknown, reachesGhAw: boolean): string | null {
-  const granted = isRecord(permissions) ? permissions : {};
-  const written = Object.entries(granted).filter(([, level]) => level === "write");
-  if (!reachesGhAw) return written.length > 0 ? `grants write (${written.map(([scope]) => scope).join(", ")}) to a workflow that reaches no gh-aw workflow` : null;
-  const missing = Object.entries(GH_AW_GRANTS).filter(([scope, level]) => granted[scope] !== level && !(level === "read" && granted[scope] === "write"));
-  const extra = written.filter(([scope]) => GH_AW_GRANTS[scope] !== "write");
-  const problems = [
-    ...(missing.length > 0 ? [`does not grant ${missing.map(([scope, level]) => `${scope}: ${level}`).join(", ")}, which the gh-aw jobs ask for`] : []),
-    ...(extra.length > 0 ? [`grants write beyond the gh-aw jobs' (${extra.map(([scope]) => scope).join(", ")})`] : []),
-  ];
-  return problems.length > 0 ? problems.join("; ") : null;
 }
 
 function permissionsProblem(permissions: unknown): string | null {
