@@ -82,7 +82,7 @@ test("environment files: every Role is mapped, and no other", () => {
 });
 
 test("environment files: the runtime is claude-code or gh-aw", () => {
-  const files = edited(real, "product/config/environments/sandbox.yaml", (t) => t.replace("runtime: claude-code", "runtime: copilot"));
+  const files = edited(real, "product/config/environments/sandbox.yaml", (t) => t.replace(/^runtime: .*$/m, "runtime: copilot"));
   const findings = checkConfiguration(files);
   assert.equal(findings.length, 1);
   assert.match(findings[0]!.message, /`runtime` must be one of `claude-code`, `gh-aw`/);
