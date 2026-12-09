@@ -3,7 +3,7 @@
 # Validated by product/schemas/environment.schema.json. The organization-level settings that
 # no product script applies are in setup-checklist.md, next to this file.
 
-runtime: claude-code
+runtime: gh-aw
 engine: claude
 versions:
   claude_code_cli: 2.1.337
