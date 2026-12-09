@@ -298,7 +298,12 @@ async function changelogOf(client: Jira, key: string): Promise<ChangelogEntry[]>
   const entries: ChangelogEntry[] = [];
   for (let startAt = 0; ; ) {
     const page = (await client.call("GET", `/issue/${key}/changelog?startAt=${startAt}&maxResults=100`)) as {
-      values: Array<{ id: string; created: string; author?: { accountId: string; displayName?: string }; items: Array<{ field: string; fieldId?: string; from: string | null; to: string | null }> }>;
+      values: Array<{
+        id: string;
+        created: string;
+        author?: { accountId: string; displayName?: string };
+        items: Array<{ field: string; fieldId?: string; from: string | null; to: string | null; fromString: string | null; toString: string | null }>;
+      }>;
       isLast: boolean;
     };
     for (const entry of page.values) {
@@ -307,7 +312,7 @@ async function changelogOf(client: Jira, key: string): Promise<ChangelogEntry[]>
         created: entry.created,
         authorAccountId: entry.author?.accountId ?? "",
         authorName: entry.author?.displayName ?? "an unknown Jira account",
-        items: entry.items.map((i) => ({ field: i.fieldId ?? i.field, from: i.from, to: i.to })),
+        items: entry.items.map((i) => ({ field: i.fieldId ?? i.field, from: i.from, to: i.to, fromName: i.fromString, toName: i.toString })),
       });
     }
     if (page.isLast || page.values.length === 0) break;
@@ -320,10 +325,12 @@ async function commentsOf(client: Jira, key: string): Promise<JiraComment[]> {
   const comments: JiraComment[] = [];
   for (let startAt = 0; ; ) {
     const page = (await client.call("GET", `/issue/${key}/comment?orderBy=created&startAt=${startAt}&maxResults=100`)) as {
-      comments: Array<{ id: string; created: string; author?: { accountId: string }; body: unknown }>;
+      comments: Array<{ id: string; created: string; author?: { accountId: string }; updateAuthor?: { accountId: string }; body: unknown }>;
       total: number;
     };
-    for (const c of page.comments) comments.push({ id: c.id, created: c.created, authorAccountId: c.author?.accountId ?? "", body: c.body });
+    for (const c of page.comments) {
+      comments.push({ id: c.id, created: c.created, authorAccountId: c.author?.accountId ?? "", updateAuthorAccountId: c.updateAuthor?.accountId ?? "", body: c.body });
+    }
     startAt += page.comments.length;
     if (page.comments.length === 0 || startAt >= page.total) break;
   }
@@ -339,8 +346,10 @@ async function record(snapshotDir: string): Promise<void> {
   const client = jira(env);
   const label = pullRequestLabel(repository, number);
   const jql = `project = "${env.jira.project_key}" AND issuetype = ${env.jira.issue_types.review} AND labels = "${label}" ORDER BY created ASC`;
+  // The search only finds the key: it can lag behind a write, so the fields are read from the issue.
+  const hit = ((await client.call("POST", "/search/jql", { jql, fields: ["labels"], maxResults: 1 })) as { issues: Array<{ key: string }> }).issues[0];
   const fields = ["status", "labels", "issuetype", "project", "created", "creator", "description", "attachment"];
-  const found = ((await client.call("POST", "/search/jql", { jql, fields, maxResults: 1 })) as { issues: RecordIssue[] }).issues[0];
+  const found = hit ? ((await client.call("GET", `/issue/${hit.key}?fields=${fields.join(",")}`)) as RecordIssue) : undefined;
   if (!found) {
     await summary(`No Review issue carries \`${label}\`: no Jira decision to record.\n`);
     return;
@@ -389,6 +398,7 @@ async function record(snapshotDir: string): Promise<void> {
     owners: snapshot.context.owners,
     roles: env.roles,
     appLogin: `${env.github.agent_app}[bot]`,
+    readHead: snapshot.pullRequest.headSha,
     jira: {
       projectKey: env.jira.project_key,
       reviewIssueTypeId: env.jira.issue_types.review,
@@ -403,9 +413,10 @@ async function record(snapshotDir: string): Promise<void> {
     return;
   }
   if (plan.kind === "refuse") {
+    // The move first: if it fails, the next wake finds the decision again and no comment is repeated.
     if (!dry) {
-      await client.call("POST", `/issue/${found.key}/comment`, { body: plan.comment }, [201]);
       await client.call("POST", `/issue/${found.key}/transitions`, { transition: { id: plan.transition } }, [204]);
+      await client.call("POST", `/issue/${found.key}/comment`, { body: plan.comment }, [201]);
     }
     await summary(`${dry ? "Dry run, nothing written. " : ""}[${found.key}](${site}): check ${plan.check} failed, so the decision is not recorded. ${plan.reason} ${dry ? "It would comment that and move the issue" : "Commented that and moved the issue"} Back to review.\n`);
     return;
@@ -414,6 +425,7 @@ async function record(snapshotDir: string): Promise<void> {
   // for every team its author is in (ADR-0014).
   const login = ((await call(token, "GET", "/user")) as { login: string }).login;
   if (login !== plan.proxyReviewer) throw new Error(`the token of the gate environment is ${login}'s, not the Proxy reviewer ${plan.proxyReviewer} of ${plan.role}`);
+  // A confirmation that fails after the review is not tried again: check 7 then finds the review.
   if (!dry) {
     await call(token, "POST", `/repos/${repository}/pulls/${number}/reviews`, { commit_id: plan.commitId, event: plan.event, body: plan.body }, [200]);
     await client.call("POST", `/issue/${found.key}/comment`, { body: plan.confirmation }, [201]);
@@ -484,9 +496,11 @@ type JiraIssue = {
 
 async function issueSnapshot(client: Jira, env: Environment, label: string): Promise<IssueSnapshot | null> {
   const jql = `project = "${env.jira.project_key}" AND issuetype = ${env.jira.issue_types.review} AND labels = "${label}" ORDER BY created ASC`;
-  const found = (await client.call("POST", "/search/jql", { jql, fields: ["status", "summary", "labels", "created", "creator", "attachment"], maxResults: 5 })) as { issues: JiraIssue[] };
-  const issue = found.issues[0];
-  if (!issue) return null;
+  // The search only finds the key: it can lag behind a write (`record`'s Back to review, just
+  // before), so the fields are read from the issue.
+  const hit = ((await client.call("POST", "/search/jql", { jql, fields: ["labels"], maxResults: 1 })) as { issues: Array<{ key: string }> }).issues[0];
+  if (!hit) return null;
+  const issue = (await client.call("GET", `/issue/${hit.key}?fields=status,summary,labels,created,creator,attachment`)) as JiraIssue;
   const property = await client.request("GET", `${client.base}/issue/${issue.key}/properties/${PROPERTY_KEY}`);
   if (property.status !== 200 && property.status !== 404) throw new Error(`GET the property of ${issue.key} answered ${property.status}`);
   const changelog: Array<{ created: string; authorAccountId: string; fields: string[] }> = [];

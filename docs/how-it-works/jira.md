@@ -215,7 +215,9 @@ this order:
 
 1. the issue is of the type `Review`, in the project the environment file names;
 2. its summary, description and labels were last written by the product's account, by the
-   changelog, and every PDF file the description names was attached by it and by nobody else;
+   changelog, every PDF file the description names was attached by it and by nobody else, and
+   since the issue last entered Waiting for review no other account changed any of them, even
+   if the product wrote them again since;
 3. its labels name an open pull request of the agent App, on a Work item's branch of that
    repository, of the Run its other label names;
 4. the author of the last move is listed in `roles.<role>.jira_account_ids` for a Role that
@@ -226,15 +228,21 @@ this order:
 8. a Request changes has text.
 
 Check 7 is read first: a decision already recorded is left alone whatever happened since, a
-Revision's push or a merge, and a second wake for it writes nothing. Check 1 writes nothing
+Revision's push or a merge, and a second wake for it writes nothing. A pull request whose head
+moved since `read` is left to the wake of that push, since its owners were read at the earlier
+commit. Check 1 writes nothing
 either, since an issue of another type has no Back to review. When any other check fails,
-`record` comments the reason on the issue and moves it Back to review: the holder decides again
-on what the issue now shows. A decision on a superseded commit is the common case (check 6):
+`record` moves the issue Back to review, then comments the reason: the holder decides again on
+what the issue now shows, and writes again what still matters, since comments travel only from
+the issue's last entry into Waiting for review. A decision on a superseded commit is the common case (check 6):
 the comment names the commit decided on and the new one.
 
 The commit shown and the PDF files named are read from the description, which check 2 proves
 the product wrote, never from the issue's entity property, which any Jira user can change
-without a changelog entry. Who holds a Role is read from the environment file only: the token
+without a changelog entry; and only from the product's own parts of it, the "Which version."
+paragraph of the info panel and the last column of the table of Artifacts, never from the
+Agent's text. Every field `record` and `issue` decide on is read from the issue itself: Jira's
+search can lag behind a write, so it only finds the issue's key. Who holds a Role is read from the environment file only: the token
 in the `gate` environment cannot read Jira's groups, and the group is the guard Jira applies
 when it offers Approve and Request changes. So a holder must be in both, and changing Jira alone
 grants nothing ([ADR-0015](../adr/0015-what-comes-from-jira-only-wakes-the-workflow.md)).
@@ -246,12 +254,16 @@ When the checks pass, the Proxy reviewer of the holder's Role submits an approvi
 - a bold line: the decision, who took it by their Jira name, as which Role, on which Review
   issue, when, and for which commit;
 - every comment the holder wrote on the issue since it last entered Waiting for review, as a
-  quote, approvals included, so that answers to Open questions reach the Agent;
+  quote, approvals included, so that answers to Open questions reach the Agent. A comment that
+  someone else edited since is not the holder's word: it is left out and counted, and a
+  Request changes left with no text is refused (check 8);
 - how many pictures or files those comments show, which stay in Jira;
 - the changelog entry's id, the mark check 7 reads.
 
-It never shows an email address. Then the issue gets a confirmation comment; a holder who sees
-none knows the path failed, since Jira shows the issue as decided either way.
+It never shows an email address, and an `@` in it mentions nobody on GitHub. Then the issue gets
+a confirmation comment; a holder who sees none knows the path failed, since Jira shows the issue
+as decided either way. A confirmation that fails after the review is not tried again: the next
+wake finds the review and writes nothing.
 
 A recorded approval counts like anyone's: the `functional-expert` team holds only the Proxy
 reviewer, so the merge waits for it, and a later push dismisses it. A recorded Request changes
