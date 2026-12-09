@@ -166,6 +166,10 @@ Both files share [one schema](../../product/schemas/environment.schema.json) ([A
 | `jira.review_workflow.transitions.back_to_review` | _unknown_ | `31` |
 | `jira.review_workflow.transitions.merge` | _unknown_ | `41` |
 | `jira.review_workflow.transitions.close` | _unknown_ | `51` |
+| `planted_cases` | _unknown_ |  |
+| `planted_cases.catalog_reuse` |  | `fiscal-calendar` |
+| `planted_cases.near_miss` |  | `lease-amortisation` |
+| `planted_cases.distant_exception` |  | `DEP-BR-097`, `DEP-EX-14` |
 
 ### Role mappings
 

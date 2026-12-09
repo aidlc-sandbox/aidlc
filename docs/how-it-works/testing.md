@@ -72,8 +72,9 @@ fixtures, and provisioning validates each Delivery repository's manifest against
 
 ## What is not tested here
 
-- **Agents** are checked only by the planted cases read in the run report. When a Skill
-  changes, its Stage is run again by hand on the slice.
+- **Agents** are checked only by the planted cases read in the
+  [run report](measuring.md#the-other-sections). When a Skill changes, its Stage is run again by
+  hand on the slice.
 - **Changes to `product/` and `.github/`** go through a pull request. The admin bypass of the
   ruleset stays for `.scratch/` and `docs/`; for the developer, green before merge on the
   Product is a discipline, since the bypass also passes the check.

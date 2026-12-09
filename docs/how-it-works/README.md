@@ -31,11 +31,11 @@ value.
     upstream, and the Revision after it.
 11. [Guardrails and audit](guardrails-and-audit.md): what an Agent can reach, the path check
     and the Agent record.
-12. [Testing](testing.md): how the Product itself is tested.
-13. [Reference](reference.md): every configured value (the Approval matrix, the baseline, the
+12. [Measuring a Run](measuring.md): the run report, its five success criteria, the planted
+    cases and Agent usage, computed from git and pull requests.
+13. [Testing](testing.md): how the Product itself is tested.
+14. [Reference](reference.md): every configured value (the Approval matrix, the baseline, the
     Agent definitions and both environments), generated from the Product configuration.
-
-More pages are added as each mechanism is built: measuring.
 
 ## Portability
 

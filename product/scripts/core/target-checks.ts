@@ -381,22 +381,31 @@ export function reusesOf(target: string, decisions: readonly Artifact[]): string
   return [...reuses].sort();
 }
 
+/**
+ * The Catalog entries the code calls: each REST client and topic of the code (interfacesOfCode)
+ * with the entry it matches. A topic matches the entry that owns it; a client's key or URL
+ * matches an entry it names by service name or id. The run report measures realised reuse with
+ * the same match.
+ */
+export function catalogEntriesCalled(code: readonly SnapshotFile[], catalog: readonly CatalogInterface[]): Array<{ entry: string; item: CodeInterface }> {
+  return interfacesOfCode(code).flatMap((item) =>
+    catalog
+      .filter((entry) => (item.kind === "topic" ? entry.topics.includes(item.name) : [entry.service, entry.id].some((name) => mentions(item.name, name))))
+      .map((entry) => ({ entry: entry.id, item })),
+  );
+}
+
 export function checkCatalogReuse(snapshot: CatalogReuseSnapshot): Problem[] {
   const allowed = new Set(reusesOf(snapshot.target, snapshot.decisions));
-  const problems: Problem[] = [];
-  for (const item of interfacesOfCode(snapshot.code)) {
-    for (const entry of snapshot.catalog) {
-      if (allowed.has(entry.id)) continue;
-      const matches = item.kind === "topic" ? entry.topics.includes(item.name) : [entry.service, entry.id].some((name) => mentions(item.name, name));
-      if (!matches) continue;
+  return catalogEntriesCalled(snapshot.code, snapshot.catalog)
+    .filter(({ entry }) => !allowed.has(entry))
+    .map(({ entry, item }) => {
       const what = item.kind === "topic" ? `the topic ${item.name}` : `the REST client ${JSON.stringify(item.name)}`;
-      problems.push({
+      return {
         path: item.path,
-        message: `${what} matches the Catalog entry ${entry.id}, which no accepted decision for ${snapshot.target} reuses: an entry outside \`reuses\` is a Gap to report, not an integration`,
-      });
-    }
-  }
-  return problems;
+        message: `${what} matches the Catalog entry ${entry}, which no accepted decision for ${snapshot.target} reuses: an entry outside \`reuses\` is a Gap to report, not an integration`,
+      };
+    });
 }
 
 /** Whether a client's key or URL names a service, as a whole word: `fiscalCalendar`, `fiscal-calendar.svc` and `FISCAL_CALENDAR_URL` all name `fiscal-calendar`. */

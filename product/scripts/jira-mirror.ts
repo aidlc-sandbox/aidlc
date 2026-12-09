@@ -43,7 +43,7 @@ import {
 import { isDeliveryStub, STUB } from "./core/provisioning.ts";
 import { call, github, paged, summary } from "./github.ts";
 import { jiraClient, type Jira } from "./jira.ts";
-import { readMain } from "./main-files.ts";
+import { readMain, textOnMain } from "./main-files.ts";
 import { output, required } from "./repository.ts";
 
 type Environment = {
@@ -95,14 +95,6 @@ function facts(p: Pull) {
   return { number: p.number, state: p.state, mergedAt: p.merged_at, baseRef: p.base.ref, headRef: p.head.ref, headRepository: p.head.repo?.full_name ?? null, url: p.html_url, title: p.title };
 }
 
-async function textAt(token: string, repository: string, path: string): Promise<string | null> {
-  const answer = await github(token, "GET", `/repos/${repository}/contents/${path}?ref=main`);
-  if (answer.status === 404) return null;
-  if (answer.status !== 200) throw new Error(`GET ${path} on main of ${repository} answered ${answer.status}`);
-  const file = answer.body as { content?: string; encoding?: string };
-  return file.content ? Buffer.from(file.content, file.encoding === "base64" ? "base64" : "utf8").toString("utf8") : null;
-}
-
 /** The pull request that merged the last change of a file on `main`. */
 async function approvalOfPath(token: string, repository: string, path: string): Promise<PullRequestRef | null> {
   const commits = (await call(token, "GET", `/repos/${repository}/commits?sha=main&path=${encodeURIComponent(path)}&per_page=1`)) as Array<{ sha: string }>;
@@ -118,7 +110,7 @@ async function read(file: string): Promise<void> {
   const home = required("GITHUB_REPOSITORY");
 
   // The dispatch only names a repository: it is mirrored only if it is a Delivery repository of this home repository.
-  if (!isDeliveryStub(await textAt(token, delivery, STUB), home)) {
+  if (!isDeliveryStub(await textOnMain(token, delivery, STUB), home)) {
     throw new Error(`${delivery} is not a Delivery repository of ${home}: its ${STUB} on main does not call the home repository's workflow`);
   }
   const main = await readMain(token, delivery);

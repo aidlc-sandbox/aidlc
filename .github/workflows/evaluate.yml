@@ -11,6 +11,8 @@
 #   write only to the repositories it claims in. The branch is the Work item's identity and its
 #   claim: GitHub creates it once, so of two evaluations racing for it only one starts it.
 #   Evaluations of one Run queue in each repository.
+# - `report` sends the home repository the `report` dispatch when `advance` finds the Run over and
+#   its scope chosen: the run report is computed in the home repository, never here.
 # - `agent` runs the Claude Code adapter once per Work item claimed, and once per Revision after
 #   a merged Amendment, which waits in the queue of its pull request. A re-run of a failed agent
 #   job runs with the same inputs and finds its claim: `advance` is not run again.
@@ -77,6 +79,7 @@ jobs:
     outputs:
       matrix: ${{ steps.claim.outputs.matrix }}
       run_over: ${{ steps.claim.outputs.run_over }}
+      report: ${{ steps.claim.outputs.report }}
     steps:
       - name: Check out the product at the commit this workflow runs from
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -131,6 +134,41 @@ jobs:
           GH_TOKEN: ${{ steps.claim-token.outputs.token }}
           TRIGGER: ${{ inputs.trigger }}
         run: node product/scripts/advance.ts claim "$RUNNER_TEMP/evaluation.json"
+
+  report:
+    needs: advance
+    if: needs.advance.outputs.report == 'true'
+    runs-on: ubuntu-latest
+    environment: agent
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Name the home repository
+        id: home
+        env:
+          HOME_REPOSITORY: ${{ job.workflow_repository }}
+        run: echo "name=${HOME_REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
+
+      - name: Mint the agent App token for the home repository
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.home.outputs.name }}
+          permission-contents: write
+
+      - name: Dispatch the run report
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          HOME_REPOSITORY: ${{ job.workflow_repository }}
+          DELIVERY: ${{ inputs.delivery }}
+        run: |
+          set -euo pipefail
+          jq -n --arg repository "$DELIVERY" '{event_type: "report", client_payload: {repository: $repository}}' |
+            gh api "repos/$HOME_REPOSITORY/dispatches" --method POST --input -
+          echo "- sent \`report\` for \`$DELIVERY\` to \`$HOME_REPOSITORY\`" >> "$GITHUB_STEP_SUMMARY"
 
   agent:
     needs: advance

@@ -1,0 +1,286 @@
+# The run report (spec, "Measuring: the `report` workflow"): the five success criteria of a Run,
+# the planted cases, Agent usage per Stage, and Gaps, Amendments and Clarifications, computed from
+# git and pull requests. Nothing is stored: every run computes it again, and on a Run in progress
+# the report is partial and says so. Its output is the job summary and the artifact `run-report`
+# with `report.md` and `metrics.json`.
+#
+# Woken by the evaluation that finds the Run over (a `report` dispatch of the agent App, naming
+# its Delivery repository) and by the operator by hand. Nothing a wake carries is trusted: it only
+# names the repository to read.
+#
+# - `guard` holds no secret: it names the logins admitted and the Delivery repository.
+# - `read` (`agent`) checks that the repository is a Delivery repository of this home repository
+#   and reads the Run history and `main` of the Run's repositories with the agent App's read-only
+#   token, and the Catalog and the Devkit at the pinned tag.
+# - `coverage` builds each Target's `main` afresh, one job per Target, and reads its JaCoCo or
+#   Jest whole-module line coverage. It runs the Run's code, so it holds no secret: the sandbox's
+#   repositories are public.
+# - `report` computes the report from what `read` and `coverage` left; a build that failed leaves
+#   its Target's coverage "not measured", never the report.
+#
+# One run at a time per Delivery repository; a newer wake replaces one still waiting. No job runs
+# an Agent.
+name: report
+
+on:
+  repository_dispatch:
+    types: [report]
+  workflow_dispatch:
+    inputs:
+      repository:
+        description: "The name of a Delivery repository of the organization"
+        type: string
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: report-${{ github.event_name == 'workflow_dispatch' && format('{0}/{1}', github.repository_owner, inputs.repository) || github.event.client_payload.repository }}
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      actors: ${{ steps.wake.outputs.actors }}
+      delivery: ${{ steps.wake.outputs.delivery }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Read the wake
+        id: wake
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
+        run: node product/scripts/report.ts guard
+
+  read:
+    needs: guard
+    # The admitted logins only: the agent environment holds the App's key.
+    if: contains(fromJSON(needs.guard.outputs.actors), github.actor) && contains(fromJSON(needs.guard.outputs.actors), github.triggering_actor)
+    runs-on: ubuntu-latest
+    environment: agent
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      targets: ${{ steps.read.outputs.targets }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Name the Reference repository and the tag the environment pins
+        id: reference
+        run: node product/scripts/reference-pin.ts >> "$GITHUB_OUTPUT"
+
+      - name: Check out the Catalog and the Devkit index at that tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.reference.outputs.repository }}
+          ref: ${{ steps.reference.outputs.tag }}
+          sparse-checkout: |
+            catalog
+            devkit/index.yaml
+          sparse-checkout-cone-mode: false
+          path: reference
+          persist-credentials: false
+
+      - name: Mint the agent App's read-only token for the organization
+        id: read-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-contents: read
+          permission-pull-requests: read
+          permission-issues: read
+
+      - name: Read the Run
+        id: read
+        env:
+          GH_TOKEN: ${{ steps.read-token.outputs.token }}
+          APP_SLUG: ${{ steps.read-token.outputs.app-slug }}
+          DELIVERY: ${{ needs.guard.outputs.delivery }}
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
+        run: node product/scripts/report.ts read reference "$RUNNER_TEMP/run.json"
+
+      - name: Hand the Run on
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: run-report-snapshot
+          path: ${{ runner.temp }}/run.json
+          retention-days: 1
+          if-no-files-found: error
+
+  coverage:
+    needs: read
+    if: needs.read.outputs.targets != '[]'
+    name: coverage of ${{ matrix.id }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.read.outputs.targets) }}
+    steps:
+      - name: Check out the Target's main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ matrix.repository }}
+          ref: main
+          path: target
+          persist-credentials: false
+
+      - name: Check out the product
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: product
+          path: home
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        working-directory: home
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+      - name: Name the Reference repository and the tag the environment pins
+        id: reference
+        run: node home/product/scripts/reference-pin.ts home >> "$GITHUB_OUTPUT"
+
+      - name: Check out the Devkit at that tag
+        if: matrix.kind == 'service'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.reference.outputs.repository }}
+          ref: ${{ steps.reference.outputs.tag }}
+          sparse-checkout: devkit
+          path: reference
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: matrix.kind == 'service'
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+          cache-dependency-path: target/pom.xml
+
+      - name: Install the Devkit libraries locally
+        if: matrix.kind == 'service'
+        run: |
+          set -euo pipefail
+          node home/product/scripts/devkit.ts libraries reference | while read -r library; do
+            (cd "reference/$library" && ./mvnw -B -ntp install -DskipTests)
+          done
+
+      # The template's own build, as the CI overlay runs it; its coverage gate may fail the build,
+      # and the coverage is read all the same. JaCoCo's report is written from the data file both
+      # kinds of test append to.
+      - name: Build and test the service
+        id: service
+        if: matrix.kind == 'service'
+        continue-on-error: true
+        working-directory: target
+        run: ./mvnw -B -ntp verify
+
+      - name: Write the JaCoCo report
+        if: matrix.kind == 'service'
+        continue-on-error: true
+        working-directory: target
+        run: ./mvnw -B -ntp jacoco:report -Djacoco.dataFile=target/jacoco-quarkus.exec
+
+      - name: Build and test the app
+        id: app
+        if: matrix.kind == 'app'
+        continue-on-error: true
+        working-directory: target
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm test
+
+      - name: Read the coverage
+        env:
+          BUILD: ${{ matrix.kind == 'service' && steps.service.outcome || steps.app.outcome }}
+          KIND: ${{ matrix.kind }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/coverage"
+          node home/product/scripts/report.ts coverage "$KIND" target "$RUNNER_TEMP/coverage/coverage.json"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-${{ matrix.id }}
+          path: ${{ runner.temp }}/coverage/coverage.json
+          retention-days: 1
+          if-no-files-found: error
+
+  report:
+    needs: [guard, read, coverage]
+    # After the builds, whatever they found: a Run with no Target yet skips them.
+    if: ${{ !cancelled() && needs.read.result == 'success' && contains(fromJSON(needs.guard.outputs.actors), github.actor) && contains(fromJSON(needs.guard.outputs.actors), github.triggering_actor) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: run-report-snapshot
+          path: ${{ runner.temp }}/run
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-*
+          path: ${{ runner.temp }}/coverage
+
+      - name: Compute the report
+        run: node product/scripts/report.ts report "$RUNNER_TEMP/run/run.json" "$RUNNER_TEMP/coverage" "$RUNNER_TEMP/report"
+
+      - name: Keep the report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: run-report
+          path: |
+            ${{ runner.temp }}/report/report.md
+            ${{ runner.temp }}/report/metrics.json
+          if-no-files-found: error

@@ -16,13 +16,14 @@
 //   claim <file>
 //     With the agent App's token that may write to those repositories (GH_TOKEN, unset when there
 //     is nothing to claim), creates each claim's branch; one that fails is left to the next
-//     evaluation. Prints the `agent` job's `matrix` and
-//     `run_over`, and writes the summary (TRIGGER names what woke the evaluation).
+//     evaluation. Prints the `agent` job's `matrix`, `run_over` and `report` (whether the
+//     `report` workflow is dispatched), and writes the summary (TRIGGER names what woke the
+//     evaluation).
 
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { readEnvironments, readProduct } from "./configuration.ts";
 import { readAnswers, readGaps } from "./core/gaps.ts";
-import { claimOutcome, claimRepositories, claimsOf, evaluationSummary, isWorkItemPullRequest, matrixOf, type Claim, type ClaimOutcome } from "./core/advance.ts";
+import { claimOutcome, claimRepositories, claimsOf, dispatchesReport, evaluationSummary, isWorkItemPullRequest, matrixOf, type Claim, type ClaimOutcome } from "./core/advance.ts";
 import { nextWork, type NextWork, type NextWorkSnapshot, type PullRequest, type RepositorySnapshot } from "./core/next-work.ts";
 import { admittedActors } from "./core/revision.ts";
 import { deliveryMain, targetMain } from "./core/run-snapshot.ts";
@@ -86,7 +87,7 @@ async function readWork(token: string, repository: string, code: string): Promis
   return { branches: refs.map((r) => r.ref.slice("refs/heads/".length)), pullRequests };
 }
 
-type Evaluation = { delivery: string; work: NextWork; claims: Claim[] };
+type Evaluation = { delivery: string; work: NextWork; claims: Claim[]; report: boolean };
 
 async function evaluate(file: string): Promise<void> {
   const token = required("GH_TOKEN");
@@ -116,14 +117,14 @@ async function evaluate(file: string): Promise<void> {
 
   const work = nextWork(snapshot);
   const claims = claimsOf(work, mainShas);
-  const evaluation: Evaluation = { delivery, work, claims };
+  const evaluation: Evaluation = { delivery, work, claims, report: dispatchesReport(work, main.scope) };
   writeFileSync(file, `${JSON.stringify(evaluation, null, 2)}\n`);
   output({ claim_repositories: claimRepositories(claims).join(",") });
 }
 
 /** Creates each claim's branch; GitHub creates a ref atomically, so a racing evaluation finds it there. */
 async function claim(file: string): Promise<void> {
-  const { delivery, work, claims } = JSON.parse(readFileSync(file, "utf8")) as Evaluation;
+  const { delivery, work, claims, report } = JSON.parse(readFileSync(file, "utf8")) as Evaluation;
   const outcomes: ClaimOutcome[] = [];
   // A claim that fails leaves its Work item unclaimed for the next evaluation; the others still start.
   for (const c of claims) {
@@ -135,8 +136,8 @@ async function claim(file: string): Promise<void> {
     }
   }
   const matrix = matrixOf(work, outcomes);
-  output({ matrix: JSON.stringify(matrix), run_over: String(work.runOver) });
-  await summary(evaluationSummary({ delivery, trigger: required("TRIGGER"), work, outcomes, matrix }));
+  output({ matrix: JSON.stringify(matrix), run_over: String(work.runOver), report: String(report) });
+  await summary(evaluationSummary({ delivery, trigger: required("TRIGGER"), work, outcomes, matrix, report }));
 }
 
 const [command, ...args] = process.argv.slice(2);

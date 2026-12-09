@@ -81,3 +81,6 @@ jira:
       back_to_review: null
       merge: null
       close: null
+
+# The inputs are real: nothing is planted.
+planted_cases: null
