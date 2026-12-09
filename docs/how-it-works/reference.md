@@ -130,7 +130,7 @@ Both files share [one schema](../../product/schemas/environment.schema.json) ([A
 
 | Setting | [`corporate`](../../product/config/environments/corporate.yaml) | [`sandbox`](../../product/config/environments/sandbox.yaml) |
 | --- | --- | --- |
-| `runtime` | `gh-aw` | `claude-code` |
+| `runtime` | `gh-aw` | `gh-aw` |
 | `engine` | `copilot` | `claude` |
 | `versions.claude_code_cli` | _unknown_ | `2.1.337` |
 | `versions.gh_aw` | _unknown_ | `v1.2.2` |
