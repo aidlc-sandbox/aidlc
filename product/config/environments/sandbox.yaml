@@ -66,4 +66,30 @@ jira:
     review: "10005"
   required_field_defaults:
     # Delivery Team: Asset Accounting.
-    customfield_10042: { id: "10020" }
+    customfield_10042:
+      id: "10020"
+  # The account of the scripts' token (FabioV, the developer, in the sandbox).
+  product_account_id: "557058:1ada7a4d-f524-4092-8473-09eb31f55d14"
+  # Names are set here; ids are recorded by product/scripts/jira-site.ts.
+  groups:
+    functional-expert:
+      name: aidlc-functional-expert
+      id: "5e1d9bed-8560-43c0-bfd4-9c785f5e94d5"
+    product:
+      name: aidlc-product
+      id: "8561298e-43b7-4a28-8811-4e44bf235fcf"
+  # Recorded by product/scripts/jira-site.ts: do not edit by hand.
+  review_workflow:
+    screen: "10003"
+    statuses:
+      waiting_for_review: "10002"
+      approved: "10003"
+      changes_requested: "10004"
+      merged: "10005"
+      closed: "6"
+    transitions:
+      approve: "11"
+      request_changes: "21"
+      back_to_review: "31"
+      merge: "41"
+      close: "51"

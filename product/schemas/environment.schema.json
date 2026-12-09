@@ -145,7 +145,10 @@
         "project_key",
         "authentication",
         "issue_types",
-        "required_field_defaults"
+        "required_field_defaults",
+        "product_account_id",
+        "groups",
+        "review_workflow"
       ],
       "properties": {
         "site": {
@@ -208,6 +211,118 @@
           ],
           "propertyNames": {
             "pattern": "^customfield_[0-9]+$"
+          }
+        },
+        "product_account_id": {
+          "description": "The product's Jira account: the reporter of Review issues and the only member of the product's group.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "groups": {
+          "description": "The Jira groups that guard the transitions of Review issues: one per Role with holders in Jira, holding its jira_account_ids, and `product`, holding product_account_id. The Jira site script records each id.",
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[a-z][a-z-]*$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "id"
+            ],
+            "properties": {
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1
+              },
+              "id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "review_workflow": {
+          "description": "Recorded by the Jira site script: the ids of the Review workflow on the site.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "screen",
+            "statuses",
+            "transitions"
+          ],
+          "properties": {
+            "screen": {
+              "$ref": "#/$defs/jira_id"
+            },
+            "statuses": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "waiting_for_review",
+                "approved",
+                "changes_requested",
+                "merged",
+                "closed"
+              ],
+              "description": "Status ids.",
+              "properties": {
+                "waiting_for_review": {
+                  "$ref": "#/$defs/jira_id"
+                },
+                "approved": {
+                  "$ref": "#/$defs/jira_id"
+                },
+                "changes_requested": {
+                  "$ref": "#/$defs/jira_id"
+                },
+                "merged": {
+                  "$ref": "#/$defs/jira_id"
+                },
+                "closed": {
+                  "$ref": "#/$defs/jira_id"
+                }
+              }
+            },
+            "transitions": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "approve",
+                "request_changes",
+                "back_to_review",
+                "merge",
+                "close"
+              ],
+              "description": "Transition ids of the workflow.",
+              "properties": {
+                "approve": {
+                  "$ref": "#/$defs/jira_id"
+                },
+                "request_changes": {
+                  "$ref": "#/$defs/jira_id"
+                },
+                "back_to_review": {
+                  "$ref": "#/$defs/jira_id"
+                },
+                "merge": {
+                  "$ref": "#/$defs/jira_id"
+                },
+                "close": {
+                  "$ref": "#/$defs/jira_id"
+                }
+              }
+            }
           }
         }
       }

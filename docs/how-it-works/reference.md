@@ -150,6 +150,22 @@ Both files share [one schema](../../product/schemas/environment.schema.json) ([A
 | `jira.issue_types.task` | _unknown_ | `10001` |
 | `jira.issue_types.review` | _unknown_ | `10005` |
 | `jira.required_field_defaults` | _unknown_ | `{"customfield_10042":{"id":"10020"}}` |
+| `jira.product_account_id` | _unknown_ | `557058:1ada7a4d-f524-4092-8473-09eb31f55d14` |
+| `jira.groups.functional-expert.name` | _unknown_ | `aidlc-functional-expert` |
+| `jira.groups.functional-expert.id` | _unknown_ | `5e1d9bed-8560-43c0-bfd4-9c785f5e94d5` |
+| `jira.groups.product.name` | _unknown_ | `aidlc-product` |
+| `jira.groups.product.id` | _unknown_ | `8561298e-43b7-4a28-8811-4e44bf235fcf` |
+| `jira.review_workflow.screen` | _unknown_ | `10003` |
+| `jira.review_workflow.statuses.waiting_for_review` | _unknown_ | `10002` |
+| `jira.review_workflow.statuses.approved` | _unknown_ | `10003` |
+| `jira.review_workflow.statuses.changes_requested` | _unknown_ | `10004` |
+| `jira.review_workflow.statuses.merged` | _unknown_ | `10005` |
+| `jira.review_workflow.statuses.closed` | _unknown_ | `6` |
+| `jira.review_workflow.transitions.approve` | _unknown_ | `11` |
+| `jira.review_workflow.transitions.request_changes` | _unknown_ | `21` |
+| `jira.review_workflow.transitions.back_to_review` | _unknown_ | `31` |
+| `jira.review_workflow.transitions.merge` | _unknown_ | `41` |
+| `jira.review_workflow.transitions.close` | _unknown_ | `51` |
 
 ### Role mappings
 

@@ -59,3 +59,25 @@ jira:
     task: null
     review: null
   required_field_defaults: null
+  product_account_id: null
+  groups:
+    functional-expert:
+      name: null
+      id: null
+    product:
+      name: null
+      id: null
+  review_workflow:
+    screen: null
+    statuses:
+      waiting_for_review: null
+      approved: null
+      changes_requested: null
+      merged: null
+      closed: null
+    transitions:
+      approve: null
+      request_changes: null
+      back_to_review: null
+      merge: null
+      close: null
