@@ -14,7 +14,9 @@ script reads and records are in `sandbox.yaml`, next to this file. The whole lis
    with the scopes `manage:jira-configuration`, `manage:jira-project`, `read:jira-user` and
    `read:jira-work`. The scripts' own token lacks `manage:jira-configuration`, and no workflow
    ever holds this one. In the sandbox it is the developer's, named `aidlc-jira-site-admin`,
-   kept in `~/.config/aidlc-sandbox/jira.env` as `JIRA_ADMIN_API_TOKEN`.
+   kept in the home repository's `.env` (ignored by git) as `JIRA_ADMIN_API_TOKEN`, next to
+   the scripts' token `JIRA_API_TOKEN` and `JIRA_EMAIL`. Load only those lines:
+   `set -a; . <(grep '^JIRA_' .env); set +a`.
 2. **Run it.** From the root of the home repository, with `AIDLC_ENVIRONMENT=sandbox`,
    `JIRA_EMAIL` and `JIRA_API_TOKEN` set to the administrator's email and token:
    `node product/scripts/jira-site.ts plan` prints what it would change;
