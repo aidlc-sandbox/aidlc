@@ -145,7 +145,7 @@ function applied(issues: readonly MirrorIssue[], plan: MirrorPlan): MirrorIssue[
         break;
       }
       case "edit": {
-        const issue = byId(action.id);
+        const issue = action.key ? result.find((i) => i.key === action.key)! : byId(action.id);
         if (action.fields["summary"] !== undefined) issue.summary = String(action.fields["summary"]);
         if (action.fields["description"] !== undefined) issue.description = action.fields["description"] as MirrorIssue["description"];
         if (action.parent) issue.parentKey = keys[action.parent]!;
@@ -223,7 +223,7 @@ test("the approving pull request is the one merged into main; a commit pushed wi
   assert.equal(approvalOf(DELIVERY, []), null);
 });
 
-test("a story's code pull request is the merged one, else the latest open one; a closed one and a fork's are not", () => {
+test("a story's code pull request is the merged one into main, else the latest open one; a closed one, a fork's and one into another branch are not", () => {
   const facts = (number: number, state: "open" | "closed", mergedAt: string | null, headRef = "aidlc/code/DEP-E01-S01", headRepository: string | null = SERVICE) => ({
     number,
     state,
@@ -237,6 +237,8 @@ test("a story's code pull request is the merged one, else the latest open one; a
   assert.equal(codePullRequestOf(SERVICE, "DEP-E01-S01", [facts(2, "open", null), facts(4, "open", null)])?.number, 4);
   assert.deepEqual(codePullRequestOf(SERVICE, "DEP-E01-S01", [facts(2, "closed", "2026-12-03T00:00:00Z"), facts(4, "open", null)]), { repository: SERVICE, number: 2, url: "u2", title: "t2", merged: true });
   assert.equal(codePullRequestOf(SERVICE, "DEP-E01-S01", [facts(2, "closed", null), facts(3, "open", null, "aidlc/code/DEP-E01-S01", "someone/fork"), facts(5, "open", null, "aidlc/code/DEP-E01-S02")]), null);
+  // Merged into another branch, it passed no Gate.
+  assert.equal(codePullRequestOf(SERVICE, "DEP-E01-S01", [{ ...facts(6, "closed", "2026-12-04T00:00:00Z"), baseRef: "unprotected" }]), null);
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -470,14 +472,27 @@ test("the property is a guard: a label copied by hand, or a Run of the same code
   assert.match(plan.notes[0]!, /^AIDLC-7 carries aidlc-DEP-E01, but its property aidlc does not name DEP-E01 of northwind\/depreciation: left alone\.$/);
 });
 
-test("of two issues for one identifier the older is kept in line and the other left alone", () => {
+test("of two issues for one identifier the older is kept in line and the other labelled aidlc-removed", () => {
   const issues = mirrored();
   const epic = issueOf(issues, "DEP-E01");
   const second: MirrorIssue = { ...structuredClone(epic), key: "AIDLC-500", created: "2026-12-31T00:00:00.000+0000", summary: "stale" };
   const plan = mirrorPlan(run(), [second, ...issues], JIRA, SETTINGS);
   assert.equal(plan.keys["DEP-E01"], epic.key);
-  assert.deepEqual(plan.actions, []);
-  assert.match(plan.notes[0]!, /^AIDLC-500 is a second issue for DEP-E01; AIDLC-\d+ is the one kept in line/);
+  assert.deepEqual(plan.actions, [{ kind: "edit", id: "DEP-E01", key: "AIDLC-500", fields: {}, addLabels: ["aidlc-removed"], removeLabels: [] }]);
+  assert.equal(describeAction(plan.actions[0]!, plan.keys), "AIDLC-500 (a second issue for DEP-E01): add the label aidlc-removed");
+  assert.match(plan.notes[0]!, /^AIDLC-500 is a second issue for DEP-E01; AIDLC-\d+ is the one kept in line, and AIDLC-500 is labelled aidlc-removed\.$/);
+  const after = applied([second, ...issues], plan);
+  assert.equal(after.find((i) => i.key === epic.key)!.labels.includes("aidlc-removed"), false);
+  assert.deepEqual(mirrorPlan(run(), after, JIRA, SETTINGS).actions, []);
+});
+
+test("which issue is older is read from the time, whatever the offset Jira writes it in", () => {
+  const issues = mirrored();
+  const epic = { ...structuredClone(issueOf(issues, "DEP-E01")), key: "AIDLC-900", created: "2026-12-09T10:00:00.000+0100" };
+  // Later as a string, earlier in time.
+  const later = { ...structuredClone(epic), key: "AIDLC-901", created: "2026-12-09T09:30:00.000+0000" };
+  const others = issues.filter((i) => i.key !== issueOf(issues, "DEP-E01").key);
+  assert.equal(mirrorPlan(run(), [later, epic, ...others], JIRA, SETTINGS).keys["DEP-E01"], "AIDLC-900");
 });
 
 test("only the kinds of product.yaml are mirrored, and Tasks only with their stories", () => {
@@ -506,7 +521,9 @@ test("the dry run's lines name each write and its issue", () => {
 test("the wake names a Delivery repository: owner/name from a stub, the name alone by hand, with a dry run", () => {
   assert.deepEqual(wakeOfMirror({ name: "repository_dispatch", payload: { repository: DELIVERY }, inputs: {} }, "northwind"), { delivery: DELIVERY, dryRun: false });
   assert.deepEqual(wakeOfMirror({ name: "workflow_dispatch", payload: {}, inputs: { repository: "depreciation", dry_run: "true" } }, "northwind"), { delivery: DELIVERY, dryRun: true });
-  assert.deepEqual(wakeOfMirror({ name: "workflow_dispatch", payload: {}, inputs: { repository: " depreciation ", dry_run: false } }, "northwind"), { delivery: DELIVERY, dryRun: false });
+  assert.deepEqual(wakeOfMirror({ name: "workflow_dispatch", payload: {}, inputs: { repository: "depreciation", dry_run: false } }, "northwind"), { delivery: DELIVERY, dryRun: false });
+  // The queue is keyed on the name as typed: a name with spaces would run beside another run.
+  assert.ok("problem" in wakeOfMirror({ name: "workflow_dispatch", payload: {}, inputs: { repository: " depreciation " } }, "northwind"));
   for (const repository of ["other/depreciation", "depreciation", "", "northwind/a/b", 7]) {
     assert.ok("problem" in wakeOfMirror({ name: "repository_dispatch", payload: { repository }, inputs: {} }, "northwind"), String(repository));
   }

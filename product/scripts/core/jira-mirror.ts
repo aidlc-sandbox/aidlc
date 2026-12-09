@@ -20,6 +20,7 @@
 //   when all its Tasks are, an Epic when all its stories are. Transitions are chosen by status
 //   category, and an issue never moves back;
 // - an issue whose identifier left `main` gets the label `aidlc-removed` and is never deleted;
+//   so does a second issue for one identifier, which the mirror does not keep in line;
 // - Review issues are left out of the run's query and of what it reads.
 //
 // The executor (jira-mirror.ts) reads `main`, the pull requests and the issues; this core turns
@@ -71,7 +72,8 @@ export function wakeOfMirror(
   } else return { problem: `the event ${event.name} does not wake the Jira mirror` };
   // A stub sends `owner/name`; by hand the name alone is typed. The workflow's queue is keyed
   // on the same two forms.
-  const name = typeof named === "string" ? named.trim() : "";
+  // Taken as typed: the workflow's queue is keyed on the same text, so a name with spaces is refused.
+  const name = typeof named === "string" ? named : "";
   const full = event.name === "workflow_dispatch" ? `${organization}/${name}` : name;
   const [owner, repo, ...rest] = full.split("/");
   if (owner !== organization || !repo || rest.length > 0 || !/^[A-Za-z0-9._-]+$/.test(repo)) {
@@ -202,11 +204,11 @@ export function approvalOf(repository: string, pulls: readonly PullRequestFacts[
 
 /**
  * A story's code pull request on a Target: on its `aidlc/code/<story>` branch, in the Target
- * itself; the merged one when one is, else the latest open one. A pull request closed without a
- * merge is not linked.
+ * itself, into `main`; the merged one when one is, else the latest open one. A pull request
+ * closed without a merge is not linked, nor one into another branch, which passed no Gate.
  */
 export function codePullRequestOf(repository: string, story: string, pulls: readonly PullRequestFacts[]): PullRequestRef | null {
-  const own = pulls.filter((p) => p.headRef === `aidlc/code/${story}` && p.headRepository === repository);
+  const own = pulls.filter((p) => p.headRef === `aidlc/code/${story}` && p.headRepository === repository && p.baseRef === "main");
   const merged = own.filter((p) => p.mergedAt !== null).sort((a, b) => b.mergedAt!.localeCompare(a.mergedAt!))[0];
   const open = own.filter((p) => p.state === "open").sort((a, b) => b.number - a.number)[0];
   const pull = merged ?? open;
@@ -309,6 +311,8 @@ export type MirrorAction =
   | {
       kind: "edit";
       id: string;
+      /** The issue, when it is not the one kept for `id`: a second issue for it. */
+      key?: string;
       fields: Record<string, unknown>;
       /** The identifier of the parent to set, when it differs. */
       parent?: string;
@@ -477,7 +481,8 @@ export function mirrorPlan(run: MirroredRun, issues: readonly MirrorIssue[], jir
   // Which issues are the mirror's own: the label names one identifier of the Run, the type
   // is that identifier's, and the property names the same identifier and Delivery repository.
   const ours = new Map<string, MirrorIssue>();
-  const ordered = [...issues].sort((a, b) => a.created.localeCompare(b.created) || keyNumber(a.key) - keyNumber(b.key));
+  const ordered = [...issues].sort((a, b) => Date.parse(a.created) - Date.parse(b.created) || keyNumber(a.key) - keyNumber(b.key));
+  const seconds: MirrorIssue[] = [];
   for (const issue of ordered) {
     if (issue.issueTypeId === jira.issueTypes.review || !Object.values(typeOf).includes(issue.issueTypeId)) continue;
     const id = identifierOfLabels(issue.labels, settings, run.code);
@@ -496,7 +501,10 @@ export function mirrorPlan(run: MirroredRun, issues: readonly MirrorIssue[], jir
     }
     const first = ours.get(id);
     if (first) {
-      notes.push(`${issue.key} is a second issue for ${id}; ${first.key} is the one kept in line, and ${issue.key} is left alone.`);
+      // A run that started before Jira's search showed what another had just created. The
+      // second issue is labelled like a removed one, so nobody plans on an issue never kept in line.
+      notes.push(`${issue.key} is a second issue for ${id}; ${first.key} is the one kept in line, and ${issue.key} is labelled ${labels.removed}.`);
+      seconds.push(issue);
       continue;
     }
     ours.set(id, issue);
@@ -582,6 +590,10 @@ export function mirrorPlan(run: MirroredRun, issues: readonly MirrorIssue[], jir
     if (wantedIds.has(id)) continue;
     if (!issue.labels.includes(labels.removed)) fieldActions.push({ kind: "edit", id, fields: {}, addLabels: [labels.removed], removeLabels: [] });
   }
+  for (const issue of seconds) {
+    const id = identifierOfLabels(issue.labels, settings, run.code)!;
+    if (!issue.labels.includes(labels.removed)) fieldActions.push({ kind: "edit", id, key: issue.key, fields: {}, addLabels: [labels.removed], removeLabels: [] });
+  }
 
   // Sub-tasks before their story, stories before their epic: Jira may refuse to close a parent first.
   const order: Record<MirroredKind, number> = { task: 0, story: 1, epic: 2 };
@@ -609,7 +621,7 @@ export function describeAction(action: MirrorAction, keys: Readonly<Record<strin
   const who = (id: string) => (keys[id] ? `${keys[id]} (${id})` : id);
   switch (action.kind) {
     case "create":
-      return `create the ${action.type === "task" ? "Sub-task" : action.type === "epic" ? "Epic" : "Story"} ${action.id}${action.parent ? ` under ${who(action.parent)}` : ""}: "${String(action.fields["summary"])}"`;
+      return `create the ${action.type === "task" ? "Sub-task" : action.type === "epic" ? "Epic" : "Story"} ${who(action.id)}${action.parent ? ` under ${who(action.parent)}` : ""}: "${String(action.fields["summary"])}"`;
     case "edit": {
       const parts = [
         ...Object.keys(action.fields).map((field) => `set ${field}`),
@@ -617,7 +629,7 @@ export function describeAction(action: MirrorAction, keys: Readonly<Record<strin
         ...action.addLabels.map((label) => `add the label ${label}`),
         ...action.removeLabels.map((label) => `remove the label ${label}`),
       ];
-      return `${who(action.id)}: ${parts.join(", ")}`;
+      return `${action.key ? `${action.key} (a second issue for ${action.id})` : who(action.id)}: ${parts.join(", ")}`;
     }
     case "property":
       return `${who(action.id)}: set the property ${PROPERTY_KEY} to the source ${action.value.source.slice(0, 7)}`;

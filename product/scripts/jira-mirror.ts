@@ -187,9 +187,13 @@ async function runKeys(client: Jira, jql: string): Promise<string[]> {
   return keys;
 }
 
-async function issueByKey(client: Jira, key: string): Promise<MirrorIssue> {
+/** An issue as it is now; null when it was deleted after the search last saw it. */
+async function issueByKey(client: Jira, key: string): Promise<MirrorIssue | null> {
   const fields = ["summary", "description", "labels", "parent", "status", "issuetype", "created"];
-  const issue = (await client.call("GET", `/issue/${encodeURIComponent(key)}?fields=${fields.join(",")}&properties=${PROPERTY_KEY}`)) as JiraIssue;
+  const answer = await client.request("GET", `${client.base}/issue/${encodeURIComponent(key)}?fields=${fields.join(",")}&properties=${PROPERTY_KEY}`);
+  if (answer.status === 404) return null;
+  if (answer.status !== 200) throw new Error(`GET /issue/${key} answered ${answer.status}`);
+  const issue = answer.body as JiraIssue;
   const links = (await client.call("GET", `/issue/${encodeURIComponent(key)}/remotelink`)) as JiraRemoteLink[];
   return {
     key: issue.key,
@@ -221,7 +225,7 @@ async function apply(client: Jira, action: MirrorAction, keys: Record<string, st
     case "edit": {
       const fields = { ...action.fields, ...(action.parent ? { parent: { key: key(action.parent) } } : {}) };
       const labels = [...action.addLabels.map((label) => ({ add: label })), ...action.removeLabels.map((label) => ({ remove: label }))];
-      await client.call("PUT", `/issue/${key(action.id)}`, { fields, ...(labels.length > 0 ? { update: { labels } } : {}) }, [204]);
+      await client.call("PUT", `/issue/${action.key ?? key(action.id)}`, { fields, ...(labels.length > 0 ? { update: { labels } } : {}) }, [204]);
       return null;
     }
     case "property":
@@ -269,7 +273,10 @@ async function mirror(file: string): Promise<void> {
 
   const keys = await runKeys(client, runQuery(jira, settings, run.code));
   const issues: MirrorIssue[] = [];
-  for (const key of keys) issues.push(await issueByKey(client, key));
+  for (const key of keys) {
+    const issue = await issueByKey(client, key);
+    if (issue) issues.push(issue);
+  }
   const plan = mirrorPlan(run, issues, jira, settings);
   const dry = process.env["DRY_RUN"] === "true";
   const header = `Run \`${run.code}\` of \`${run.delivery}\`: ${issues.length} issues found in ${jira.projectKey}.`;
@@ -277,24 +284,41 @@ async function mirror(file: string): Promise<void> {
 
   if (dry) {
     await summary(
-      [`### Dry run of the Jira mirror, nothing written`, "", header, "", ...(plan.actions.length === 0 ? ["Nothing to write."] : plan.actions.map((a) => `- ${describeAction(a, plan.keys)}`)), "", ...(notes.length ? ["Left alone:", "", ...notes, ""] : [])].join("\n"),
+      [`### Dry run of the Jira mirror, nothing written`, "", header, "", ...(plan.actions.length === 0 ? ["Nothing to write."] : plan.actions.map((a) => `- ${describeAction(a, plan.keys)}`)), "", ...(notes.length ? ["Notes:", "", ...notes, ""] : [])].join("\n"),
     );
     return;
   }
   const keysNow = { ...plan.keys };
   const done: string[] = [];
-  for (const action of plan.actions) {
-    const line = describeAction(action, keysNow);
-    const note = await apply(client, action, keysNow);
-    if (note) notes.push(`- ${note}`);
-    else {
-      done.push(`- ${describeAction(action, keysNow)}`);
-      console.log(line);
+  let failed: string | null = null;
+  try {
+    for (const action of plan.actions) {
+      failed = describeAction(action, keysNow);
+      const note = await apply(client, action, keysNow);
+      if (note) notes.push(`- ${note}`);
+      else {
+        // After a creation the line names the key Jira gave.
+        const line = describeAction(action, keysNow);
+        done.push(`- ${line}`);
+        console.log(line);
+      }
+      failed = null;
     }
+  } finally {
+    // Also when a write fails, the summary says what was written before it.
+    await summary(
+      [
+        `### Jira mirror`,
+        "",
+        header,
+        "",
+        ...(done.length === 0 && failed === null ? ["In line with main: nothing written."] : done),
+        ...(failed === null ? [] : ["", `Stopped at: ${failed}. The next event, or a run by hand, writes the rest.`]),
+        "",
+        ...(notes.length ? ["Notes:", "", ...notes, ""] : []),
+      ].join("\n"),
+    );
   }
-  await summary(
-    [`### Jira mirror`, "", header, "", ...(done.length === 0 ? ["In line with main: nothing written."] : done), "", ...(notes.length ? ["Left alone:", "", ...notes, ""] : [])].join("\n"),
-  );
 }
 
 // ---------------------------------------------------------------------------------------------

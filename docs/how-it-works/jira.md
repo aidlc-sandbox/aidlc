@@ -318,7 +318,8 @@ and then the run prints every write it would make and makes none.
   computes. It holds no GitHub credential.
 
 One run at a time per Delivery repository; a newer wake replaces one still waiting, since it
-reads everything again. No job runs an Agent.
+reads everything again. A dry run waits in a queue of its own, so that it never replaces a run
+that writes. No job runs an Agent.
 
 ### What becomes what
 
@@ -339,7 +340,9 @@ the blob SHA of the Artifact's file at the last run: it is a guard, not a key. A
 label names an identifier but whose property names another identifier or Delivery repository is
 left alone, and named in the run's summary: a label copied by hand, or a Run of the same code in
 another Delivery repository. When two issues pass the guard for one identifier, the older is
-kept in line and the other is left alone, named in the summary.
+kept in line and the other gets the label `<prefix>removed`, named in the summary, so that
+nobody plans on an issue the mirror no longer keeps in line (see
+[When things go wrong](#when-things-go-wrong)).
 
 ### What it writes
 
@@ -365,7 +368,7 @@ same `globalId` in place.
 | --- | --- | --- |
 | `artifact` | every issue | the Artifact on `main` (a Sub-task's story) |
 | `approval` | every issue | the pull request merged into `main` that last changed the Artifact's file, so a merged Amendment replaces the Plan's or the stories' pull request; none for a commit pushed without one |
-| `code` | a Story | each Task's code pull request on its Target, on `aidlc/code/<story>`: the merged one, else the latest open one; resolved once merged |
+| `code` | a Story | each Task's code pull request on its Target, from `aidlc/code/<story>` into `main`: the merged one, else the latest open one; resolved once merged |
 | `decision` | a Story | each decision its front matter names, on `main` |
 | `design` | an Epic | its design proposal on `main`, once approved |
 
@@ -375,8 +378,9 @@ by anyone else are never touched.
 
 ### Done
 
-- A Sub-task moves to Done when its story's code pull request is merged on the Sub-task's
-  Target.
+- A Sub-task moves to Done when its story's code pull request is merged into `main` of the
+  Sub-task's Target. A pull request merged into another branch passed no Gate, and counts for
+  nothing.
 - A Story moves when all its Tasks' pull requests are merged, and an Epic when all its stories
   have; an epic without stories yet, or a story without Tasks, stays where it is.
 - Facts come from GitHub only: an issue moved by hand in Jira changes nothing for its parent.
@@ -394,14 +398,18 @@ by anyone else are never touched.
   core skips any other. A Review issue never links the mirror's issues either.
 - **Jira's search lags behind a write**, as the `review` workflow found. The query only gives
   the keys; each issue's fields, property and links are read from the issue itself, and the
-  issues a run creates are known by the keys Jira answers.
+  issues a run creates are known by the keys Jira answers. An issue the search still lists but
+  that was deleted is skipped. A run that starts a few seconds after another created issues,
+  such as a re-run of the `mirror` job alone, may not find them and create them again: the next
+  run finds both, keeps the older and labels the other `<prefix>removed`.
 - **Rate limits and failures on Jira's side.** A call answered 429 is tried again, and one
   answered 502, 503 or 504 when it can be repeated (a read, an edit, a removal, never a
   creation). It waits as long as `Retry-After` says, else 1, 2, 4, 8 and 16 seconds, at most six
   calls in all; a wait over five minutes is not waited for.
 - **A run that fails** stops where it is: what it wrote stays, and the next event, or a run by
   hand, writes the rest. Nobody is notified: the stubs' dispatches run as the agent App, which
-  gets no email, and the run's summary says what it wrote.
+  gets no email. The run's summary says what it wrote, with the key of each issue it created,
+  and the write it stopped at.
 
 The core (`product/scripts/core/jira-mirror.ts`, with `retry.ts` for the waits) is tested
 without GitHub or Jira ([Testing](testing.md)).

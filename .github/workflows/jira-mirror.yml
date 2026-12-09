@@ -18,7 +18,8 @@
 #   differs. It holds no GitHub credential.
 #
 # One run at a time per Delivery repository; a newer wake replaces one still waiting, since it
-# reads everything again. Nobody is notified when a run fails. No job runs an Agent.
+# reads everything again. A dry run has a queue of its own, so that it never replaces a run that
+# writes. Nobody is notified when a run fails. No job runs an Agent.
 name: jira-mirror
 
 on:
@@ -38,7 +39,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: jira-mirror-${{ github.event_name == 'workflow_dispatch' && format('{0}/{1}', github.repository_owner, inputs.repository) || github.event.client_payload.repository }}
+  group: jira-mirror-${{ github.event_name == 'workflow_dispatch' && format('{0}/{1}', github.repository_owner, inputs.repository) || github.event.client_payload.repository }}${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && format('-dry-run-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
