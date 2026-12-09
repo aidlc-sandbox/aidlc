@@ -77,10 +77,10 @@ const ACTIONS = {
   downloadArtifact: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
 };
 
-const APP = { "client-id": "${{ secrets.AGENT_CLIENT_ID }}", "private-key": "${{ secrets.AGENT_PRIVATE_KEY }}" };
-
-/** The Agent's branch is always a Work item's: `aidlc/<stage>/<subject>` (ADR-0011). */
-const WORK_ITEM_BRANCHES = ["aidlc/**"];
+// The token is for the repository the Agent works in. Without `repositories`, gh-aw mints it for
+// the repository of the event, which is the Delivery repository when Code runs on a Target and the
+// home repository on start-run.
+const APP = { "client-id": "${{ secrets.AGENT_CLIENT_ID }}", "private-key": "${{ secrets.AGENT_PRIVATE_KEY }}", repositories: ["${{ inputs.repository_name }}"] };
 
 /** The source and lock file of an Agent's workflow, in the home repository. */
 export function ghAwSourcePath(agent: string): string {
@@ -142,6 +142,8 @@ const INPUTS: Record<string, { type: "string" | "number"; description: string }>
   stage: { type: "string", description: "The Stage, the first part of the Work item's branch aidlc/<stage>/<subject>" },
   subject: { type: "string", description: "The Work item's subject, the rest of its branch" },
   repository: { type: "string", description: "owner/name of the repository the Agent works in and the pull request goes to" },
+  repository_name: { type: "string", description: "Its name alone, for the agent App's token" },
+  branch: { type: "string", description: "The Work item's branch, the only one a pull request may open from" },
   delivery: { type: "string", description: "owner/name of the Run's Delivery repository" },
   trigger: { type: "string", description: "What started the Agent, for its Agent record" },
   pull_request: { type: "number", description: "For a Revision: the pull request to revise; 0 for a proposal" },
@@ -381,6 +383,8 @@ export function ghAwFrontMatter(source: Pick<GhAwSource, "definition" | "environ
   const { model, env } = ghAwModel(definition, environment.engine);
   const has = (tool: AbstractTool) => definition.tools.includes(tool);
   const safeOutput = { "github-app": APP, "target-repo": "${{ inputs.repository }}" };
+  // The body and the reply end with the adapter's own footer.
+  const text = { footer: false };
   const files = { "allowed-files": ghAwAllowedFiles(definition, code), "protected-files": { policy: "blocked", exclude: ghAwProtectedExclusions(definition) } };
   return {
     description: `Northwind AI-SDLC: the ${definition.name} Agent on gh-aw, generated from product/agents/${definition.name}.md for the ${environment.name} environment (ADR-0013)`,
@@ -415,7 +419,12 @@ export function ghAwFrontMatter(source: Pick<GhAwSource, "definition" | "environ
     },
     steps: agentSteps(),
     "safe-outputs": {
+      // gh-aw opens no issue of its own: a run that stops is the Work item's status and the Operator's notice.
       "report-failure-as-issue": false,
+      "report-missing-tool": { "create-issue": false },
+      "report-missing-data": { "create-issue": false },
+      "report-incomplete": { "create-issue": false },
+      noop: { "report-as-issue": false },
       "activation-comments": false,
       ...(environment.threatDetection ? {} : { "threat-detection": false }),
       steps: safeOutputsSteps(),
@@ -426,17 +435,20 @@ export function ghAwFrontMatter(source: Pick<GhAwSource, "definition" | "environ
         "preserve-branch-name": true,
         // "Next work" claimed the branch at main before the Agent started (ADR-0011).
         "recreate-ref": true,
-        "allowed-branches": WORK_ITEM_BRANCHES,
+        // `recreate-ref` replaces a branch that exists: the Agent names the branch, so only the Work item's own is allowed.
+        "allowed-branches": "${{ inputs.branch }}",
         // An Amendment that finds its Artifact right proposes it unchanged; the path check refuses an empty proposal otherwise.
         "allow-empty": true,
         "fallback-as-issue": false,
         "github-token-for-extra-empty-commit": "none",
         ...files,
+        ...text,
         max: 1,
       },
-      "push-to-pull-request-branch": { ...safeOutput, target: "${{ inputs.pull_request }}", ...files },
-      "update-pull-request": { ...safeOutput, target: "${{ inputs.pull_request }}", title: false, body: true },
-      "add-comment": { ...safeOutput, target: "${{ inputs.pull_request }}", issues: false, discussions: false, max: 1 },
+      // gh-aw's own look at the branch's protection needs Administration, which the agent App lacks: GitHub enforces it at the push.
+      "push-to-pull-request-branch": { ...safeOutput, target: "${{ inputs.pull_request }}", "check-branch-protection": false, ...files },
+      "update-pull-request": { ...safeOutput, target: "${{ inputs.pull_request }}", title: false, body: true, ...text },
+      "add-comment": { ...safeOutput, target: "${{ inputs.pull_request }}", issues: false, discussions: false, ...text, max: 1 },
     },
   };
 }
@@ -525,4 +537,53 @@ export function bundlePrerequisites(verified: string): string[] {
     shas.push(sha);
   }
   return shas;
+}
+
+/** How gh-aw carried the Agent's change to its `safe_outputs` job, as the path check takes it. */
+export type GhAwTransport = { kind: "nothing" } | { kind: "bundle"; path: string } | { kind: "refused"; reason: string };
+
+/**
+ * The files gh-aw left for its safe outputs: one bundle is the change. gh-aw applies a patch when
+ * no bundle came with it, and the check reads bundles only, so that is refused; so is a proposal
+ * that changes nothing, unless it may (a Revision, an Amendment, Code for a changed Contract).
+ */
+export function ghAwTransport(files: ReadonlyArray<{ path: string; size: number }>, mayChangeNothing: boolean): GhAwTransport {
+  const bundles = files.filter((file) => file.path.endsWith(".bundle"));
+  const patches = files.filter((file) => file.path.endsWith(".patch") && file.size > 0);
+  if (bundles.length > 1) return { kind: "refused", reason: `gh-aw wrote ${bundles.length} bundles, and one Work item publishes one change: ${bundles.map((b) => b.path).join(", ")}` };
+  if (bundles.length === 1) return { kind: "bundle", path: bundles[0]!.path };
+  if (patches.length > 0) return { kind: "refused", reason: `gh-aw carried the Agent's change as a patch with no bundle (${patches.map((p) => p.path).join(", ")}): the path check cannot read it, so nothing is published` };
+  if (!mayChangeNothing) return { kind: "refused", reason: "the Agent changed nothing, so there is nothing to publish" };
+  return { kind: "nothing" };
+}
+
+/** A bundle's one change: the commit it starts from, its tip and the ref that names it; or why it is not one change. */
+export function bundleChange(verified: string, listHeads: string): { base: string; tip: string; ref: string } | { problem: string } {
+  const requires = bundlePrerequisites(verified);
+  const heads = listHeads.split("\n").filter((line) => line.trim() !== "");
+  if (requires.length !== 1 || heads.length !== 1) return { problem: `the bundle needs ${requires.length} commits and carries ${heads.length} heads: one of each is a change from where the Agent started` };
+  const [tip, ref] = heads[0]!.split(" ");
+  if (!tip || !ref) return { problem: `the bundle's head is not a commit and a ref: ${heads[0]}` };
+  return { base: requires[0]!, tip, ref };
+}
+
+/** The file gh-aw's `safe_outputs` job reads the Agent's requests from, beside the bundle. */
+export const GH_AW_AGENT_OUTPUT = "agent_output.json";
+
+/**
+ * Why the Agent's requests, as gh-aw's handlers will read them, are not this Work item's; or null.
+ * gh-aw checks `allowed-branches` in the Agent's own job only, and `recreate-ref` replaces the
+ * branch a request names: so a proposal names the Work item's branch, and a Revision opens no
+ * pull request.
+ */
+export function ghAwRequestsProblem(output: unknown, branch: string, revising: boolean): string | null {
+  const items = typeof output === "object" && output !== null && Array.isArray((output as { items?: unknown }).items) ? (output as { items: unknown[] }).items : [];
+  for (const item of items) {
+    if (typeof item !== "object" || item === null) continue;
+    const { type, branch: named } = item as { type?: unknown; branch?: unknown };
+    if (typeof type !== "string" || type.replaceAll("-", "_") !== "create_pull_request") continue;
+    if (revising) return "the Agent asked to open a pull request, and a Revision only pushes to the one it revises";
+    if (typeof named !== "string" || named.trim() !== branch) return `the Agent asked for a pull request from ${typeof named === "string" ? named.trim() : "a branch gh-aw names"}, and this Work item publishes on ${branch} only`;
+  }
+  return null;
 }

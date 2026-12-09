@@ -27,7 +27,9 @@
 // an Agent job: it carries the login guard and grants no more than the generated jobs ask for
 // (`actions: read`; write on `contents`, `issues` and `pull-requests`). A called workflow may not
 // ask for more than its caller grants, even in a job it skips, so every job that calls a
-// workflow reaching a lock file grants the same; no other calling job grants any write.
+// workflow reaching a lock file grants the same; no other calling job grants any write. No job
+// with steps, and no workflow as a whole, grants write to the run's token outside a lock file:
+// the Product writes with an App's token, minted in the job that needs it.
 
 import { parse as parseYaml } from "yaml";
 import { isRecord, type FileEntry, type Finding } from "./snapshot.ts";
@@ -138,6 +140,9 @@ function checkWorkflow(file: FileEntry, isSkeleton: boolean, reaching: ReadonlyS
 
   const jobs: Record<string, Job> = isRecord(workflow["jobs"]) ? (workflow["jobs"] as Record<string, Job>) : {};
   const isLock = GH_AW_LOCK.test(file.path);
+  if (!isLock && writes(workflow["permissions"]).length > 0) {
+    finding("token-read-only", `grants the run's token write for every job (${writes(workflow["permissions"]).join(", ")})`);
+  }
   for (const [id, job] of Object.entries(jobs)) {
     if (!isRecord(job)) continue;
 
@@ -162,6 +167,10 @@ function checkWorkflow(file: FileEntry, isSkeleton: boolean, reaching: ReadonlyS
       if (!isSkeleton && !FULL_SHA.test(job.uses)) {
         finding("pinned-by-sha", `job "${id}": ${job.uses} is not pinned by a full commit SHA`);
       }
+    }
+
+    if (!isLock && called === null && writes(job.permissions).length > 0) {
+      finding("token-read-only", `job "${id}" grants the run's token write (${writes(job.permissions).join(", ")}): only the gh-aw adapter's generated jobs may`);
     }
 
     const gate = environmentName(job) === "gate";
@@ -238,6 +247,12 @@ function isGuarded(id: string, jobs: Record<string, Job>, seen: Set<string>): bo
   if (STATUS_FUNCTION.test(condition)) return false;
   const needs = typeof job.needs === "string" ? [job.needs] : Array.isArray(job.needs) ? job.needs : [];
   return needs.some((need) => typeof need === "string" && isGuarded(need, jobs, seen));
+}
+
+/** The scopes a `permissions` value grants write on; `write-all` counts as all of them. */
+function writes(permissions: unknown): string[] {
+  if (permissions === "write-all") return ["write-all"];
+  return isRecord(permissions) ? Object.entries(permissions).flatMap(([scope, level]) => (level === "write" ? [scope] : [])) : [];
 }
 
 /** A calling job grants exactly what the gh-aw jobs ask for when its workflow reaches them, and no write otherwise. */

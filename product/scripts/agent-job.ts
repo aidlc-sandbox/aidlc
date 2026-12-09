@@ -108,7 +108,7 @@ import { ADAPTER_JOBS, oneLine, stopOf, withGhAwJob, workItemStopped, type JobSt
 import { DESIGNS } from "./core/design.ts";
 import { call, github, paged } from "./github.ts";
 import type { GhAwFrame } from "./core/gh-aw-publication.ts";
-import { bundlePrerequisites } from "./core/gh-aw-workflow.ts";
+import { GH_AW_AGENT_OUTPUT, bundleChange, ghAwRequestsProblem, ghAwTransport } from "./core/gh-aw-workflow.ts";
 
 const TRANSCRIPT_RETENTION_DAYS = 30;
 const RUN_FILES = { prompt: "prompt.md", invocation: "invocation.json", transcript: "transcript.jsonl", record: "record.json", canary: "canary.json" };
@@ -226,6 +226,7 @@ function context(home: string) {
   for (const key of ["organization", "operator", "reference_repository", "reference_tag"] as const) {
     if (typeof github[key] !== "string") fail(`the environment file has no value for github.${key} yet`);
   }
+  if (environment.runtime === "gh-aw" && (environment.engine === null || typeof environment.versions.gh_aw !== "string")) fail("the environment file says runtime: gh-aw and names no engine or no gh-aw version");
   const cli = environment.versions.claude_code_cli;
   const runsClaudeCode = environment.runtime === "claude-code" || environment.engine === "claude";
   if (runsClaudeCode && typeof cli !== "string") fail("the environment file pins no Claude Code CLI version");
@@ -343,6 +344,8 @@ function plan(): void {
     // Room for the setup before the Agent and the upload of its transcript after it.
     job_timeout: String(invocation.timeoutMinutes + 15),
     branch: branchOf(c.item),
+    // The agent App's token names a repository without its owner.
+    repository_name: c.repository.split("/")[1]!,
     cli_version: c.cliVersion,
     reads: String(c.definition.reads.length > 0),
     reference_repository: c.reference.repository,
@@ -463,7 +466,7 @@ function ghAwFrame(c: ReturnType<typeof context>, work: Work, tree: string, refe
   const server = process.env["GITHUB_SERVER_URL"] ?? "https://github.com";
   const productRepository = required("PRODUCT_REPOSITORY");
   const productSha = required("PRODUCT_SHA");
-  const engine = c.environment.engine ?? "copilot";
+  const engine = c.environment.engine!;
   let amendment: GhAwFrame["amendment"] = null;
   if (c.item.kind === "amendment") {
     const facts = currentAmendment();
@@ -475,7 +478,7 @@ function ghAwFrame(c: ReturnType<typeof context>, work: Work, tree: string, refe
     definitionUrl: `${server}/${productRepository}/blob/${productSha}/product/agents/${c.definition.name}.md`,
     productRepository,
     productSha,
-    runtime: `gh-aw ${c.environment.versions.gh_aw ?? "unpinned"}, engine \`${engine}\`${engine === "claude" ? ` (Claude Code CLI ${c.cliVersion})` : ""}`,
+    runtime: `gh-aw ${c.environment.versions.gh_aw}, engine \`${engine}\`${engine === "claude" ? ` (Claude Code CLI ${c.cliVersion})` : ""}`,
     model: c.definition.model,
     effort: c.definition.effort ?? "medium",
     maxTurns: c.definition.max_turns,
@@ -704,28 +707,54 @@ function check(home: string, tree: string, changes: string): void {
  * gh-aw: in its `safe_outputs` job, before anything is published, the same path check on the
  * Agent's change, rebuilt from gh-aw's bundle on a fresh checkout of the working repository. The
  * bundle's prerequisite is the commit the Agent started from; for Code the change is taken
- * against that commit with the Contract copies in line, as `check` does. No bundle means the
- * Agent asked to publish no change.
+ * against that commit with the Contract copies in line, as `check` does. It fails closed: a
+ * change carried as a patch with no bundle, a bundle that starts anywhere but where the Agent
+ * was put, and a proposal that changes nothing are refused.
  */
 function ghAwCheck(home: string, tree: string, ghAw: string): void {
-  const bundles = existsSync(ghAw) ? filesOf(ghAw).filter((path) => path.endsWith(".bundle")).map((path) => join(ghAw, path)) : [];
-  if (bundles.length === 0) {
+  const transported = existsSync(ghAw) ? filesOf(ghAw).map((path) => ({ path: join(ghAw, path), size: statSync(join(ghAw, path)).size })) : [];
+  const c = context(home);
+  const revision = currentRevision()?.facts ?? null;
+  const requests = join(ghAw, GH_AW_AGENT_OUTPUT);
+  if (existsSync(requests)) {
+    let output: unknown;
+    try {
+      output = JSON.parse(readFileSync(requests, "utf8"));
+    } catch {
+      fail(`${requests} is not JSON: the Agent's requests cannot be checked, so nothing is published`);
+    }
+    const problem = ghAwRequestsProblem(output, branchOf(c.item), revision !== null);
+    if (problem) fail(problem);
+  }
+  // As `check`: only a Revision, an Amendment and Code for a changed Contract may change nothing.
+  const transport = ghAwTransport(transported, revision !== null || c.item.kind === "amendment" || c.item.kind === "contract-code");
+  if (transport.kind === "refused") fail(transport.reason);
+  if (transport.kind === "nothing") {
     summary("- path check: the Agent publishes no change");
     return;
   }
-  if (bundles.length > 1) fail(`gh-aw wrote ${bundles.length} bundles, and one Work item publishes one change: ${bundles.join(", ")}`);
-  const bundle = bundles[0]!;
-  const verified = git(tree, ["bundle", "verify", bundle]);
-  const requires = bundlePrerequisites(verified);
-  const heads = git(tree, ["bundle", "list-heads", bundle]).split("\n").filter((line) => line !== "");
-  if (requires.length !== 1 || heads.length !== 1) fail(`the bundle needs ${requires.length} commits and carries ${heads.length} heads: one of each is a change from where the Agent started`);
-  const base = requires[0]!;
-  const tip = heads[0]!.split(" ")[0]!;
-  git(tree, ["fetch", "--quiet", bundle, `${heads[0]!.split(" ")[1]!}:refs/aidlc/agent`]);
+  const bundle = transport.path;
+  const change = bundleChange(git(tree, ["bundle", "verify", bundle]), git(tree, ["bundle", "list-heads", bundle]));
+  if ("problem" in change) fail(change.problem);
+  const { base, tip } = change;
+  // The change starts where the Agent was put: the pull request's head as its reviews were read,
+  // or a commit of the branch checked out here, `main`. A bundle built on anything else is refused.
+  if (revision) {
+    if (base !== revision.headSha) fail(`the Agent's change starts from ${base}, not from ${revision.headSha} where the reviews were read`);
+  } else {
+    // gh-aw replaces the branch a proposal names: it is the Work item's own, or nothing is published.
+    const own = `refs/heads/${branchOf(c.item)}`;
+    if (change.ref !== own) fail(`the Agent's change is for ${change.ref}, and this Work item publishes on ${own} only`);
+    try {
+      git(tree, ["merge-base", "--is-ancestor", base, "HEAD"]);
+    } catch {
+      fail(`the Agent's change starts from ${base}, which is not a commit of the branch the Agent was given`);
+    }
+  }
+  git(tree, ["fetch", "--quiet", bundle, `+${change.ref}:refs/aidlc/agent`]);
   git(tree, ["checkout", "--quiet", "--detach", base]);
   process.env["BASE"] = base;
   const changes = mkdtempSync(join(tmpdir(), "aidlc-check-"));
-  const c = context(home);
   if (c.code) {
     const alignment = alignContracts(tree, c.code);
     const paths = alignedPaths(alignment);

@@ -48,6 +48,8 @@ test("an Agent job with inherited, write or read-all permissions is refused", ()
     findings.map((f) => [f.rule, f.message.match(/"(\w+)"/)?.[1]]),
     [
       ["agent-permissions", "inherits"],
+      // Write on the run's token is refused on any job with steps, an Agent job or not.
+      ["token-read-only", "writes"],
       ["agent-permissions", "writes"],
       ["agent-permissions", "all"],
     ],
@@ -128,6 +130,17 @@ test("a job calling a workflow that reaches gh-aw grants what its jobs ask for, 
     [
       'job "short" calls .github/workflows/agent.yml and does not grant actions: read, contents: write, issues: write, pull-requests: write, which the gh-aw jobs ask for',
       'job "elsewhere" calls .github/workflows/other.yml and grants write (contents) to a workflow that reaches no gh-aw workflow',
+    ],
+  );
+});
+
+test("no job with steps, and no workflow as a whole, grants the run's token write", () => {
+  const findings = checkWorkflowInvariants([fixture("token-write.yml")]);
+  assert.deepEqual(
+    findings.map((f) => `${f.rule} ${f.message}`),
+    [
+      "token-read-only grants the run's token write for every job (contents)",
+      'token-read-only job "commits" grants the run\'s token write (contents, pull-requests): only the gh-aw adapter\'s generated jobs may',
     ],
   );
 });

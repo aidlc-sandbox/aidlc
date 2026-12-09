@@ -43,13 +43,17 @@ jobs:
           node --version
           npm test
 
-      # The gh-aw adapter (ADR-0013): its workflows are generated and compiled for the sandbox
-      # environment and committed. A fresh generation with the gh-aw the environment file pins,
-      # with no secret, must compile and give the same files.
-      - name: Install the gh-aw the sandbox environment pins
+      # The gh-aw adapter (ADR-0013): its workflows are generated and compiled for the environment
+      # the home repository runs (its variable AIDLC_ENVIRONMENT; the sandbox when it is unset, as
+      # on a fork) and committed. A fresh generation with the gh-aw that environment file pins,
+      # with no secret, must compile and give the same files. The binary is checked against its
+      # release's own checksums: that it arrived whole, not where it came from.
+      - name: Install the gh-aw the environment pins
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT || 'sandbox' }}
         run: |
           set -euo pipefail
-          version="$(node product/scripts/gh-aw.ts version sandbox)"
+          version="$(node product/scripts/gh-aw.ts version "$AIDLC_ENVIRONMENT")"
           base="https://github.com/github/gh-aw/releases/download/$version"
           curl -fsSL -o "$RUNNER_TEMP/linux-amd64" "$base/linux-amd64"
           curl -fsSL -o "$RUNNER_TEMP/checksums.txt" "$base/checksums.txt"
@@ -58,12 +62,14 @@ jobs:
           echo "GH_AW=$RUNNER_TEMP/gh-aw" >> "$GITHUB_ENV"
 
       - name: Generate and compile the gh-aw workflows, and fail on any difference
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT || 'sandbox' }}
         run: |
           set -euo pipefail
-          npm run generate:gh-aw -- sandbox
+          npm run generate:gh-aw -- "$AIDLC_ENVIRONMENT"
           changed="$(git status --porcelain --untracked-files=all -- .github .gitattributes)"
           if [ -n "$changed" ]; then
-            echo "::error::the committed gh-aw workflows differ from a fresh generation: run \`npm run generate:gh-aw -- sandbox\` and commit"
+            echo "::error::the committed gh-aw workflows differ from a fresh generation: run \`npm run generate:gh-aw -- $AIDLC_ENVIRONMENT\` and commit"
             echo "$changed"
             git diff --stat
             exit 1

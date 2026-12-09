@@ -107,6 +107,7 @@ jobs:
       max_turns: ${{ steps.plan.outputs.max_turns }}
       job_timeout: ${{ steps.plan.outputs.job_timeout }}
       branch: ${{ steps.plan.outputs.branch }}
+      repository_name: ${{ steps.plan.outputs.repository_name }}
       cli_version: ${{ steps.plan.outputs.cli_version }}
       reads: ${{ steps.plan.outputs.reads }}
       reference_repository: ${{ steps.plan.outputs.reference_repository }}
@@ -633,6 +634,8 @@ jobs:
       stage: ${{ inputs.stage }}
       subject: ${{ inputs.subject }}
       repository: ${{ inputs.repository }}
+      repository_name: ${{ needs.guard.outputs.repository_name }}
+      branch: ${{ needs.guard.outputs.branch }}
       delivery: ${{ inputs.delivery }}
       trigger: ${{ inputs.trigger }}
       pull_request: ${{ inputs.pull_request }}
@@ -663,6 +666,8 @@ jobs:
       stage: ${{ inputs.stage }}
       subject: ${{ inputs.subject }}
       repository: ${{ inputs.repository }}
+      repository_name: ${{ needs.guard.outputs.repository_name }}
+      branch: ${{ needs.guard.outputs.branch }}
       delivery: ${{ inputs.delivery }}
       trigger: ${{ inputs.trigger }}
       pull_request: ${{ inputs.pull_request }}
@@ -693,6 +698,8 @@ jobs:
       stage: ${{ inputs.stage }}
       subject: ${{ inputs.subject }}
       repository: ${{ inputs.repository }}
+      repository_name: ${{ needs.guard.outputs.repository_name }}
+      branch: ${{ needs.guard.outputs.branch }}
       delivery: ${{ inputs.delivery }}
       trigger: ${{ inputs.trigger }}
       pull_request: ${{ inputs.pull_request }}
@@ -723,6 +730,8 @@ jobs:
       stage: ${{ inputs.stage }}
       subject: ${{ inputs.subject }}
       repository: ${{ inputs.repository }}
+      repository_name: ${{ needs.guard.outputs.repository_name }}
+      branch: ${{ needs.guard.outputs.branch }}
       delivery: ${{ inputs.delivery }}
       trigger: ${{ inputs.trigger }}
       pull_request: ${{ inputs.pull_request }}
@@ -753,6 +762,8 @@ jobs:
       stage: ${{ inputs.stage }}
       subject: ${{ inputs.subject }}
       repository: ${{ inputs.repository }}
+      repository_name: ${{ needs.guard.outputs.repository_name }}
+      branch: ${{ needs.guard.outputs.branch }}
       delivery: ${{ inputs.delivery }}
       trigger: ${{ inputs.trigger }}
       pull_request: ${{ inputs.pull_request }}
@@ -783,6 +794,8 @@ jobs:
       stage: ${{ inputs.stage }}
       subject: ${{ inputs.subject }}
       repository: ${{ inputs.repository }}
+      repository_name: ${{ needs.guard.outputs.repository_name }}
+      branch: ${{ needs.guard.outputs.branch }}
       delivery: ${{ inputs.delivery }}
       trigger: ${{ inputs.trigger }}
       pull_request: ${{ inputs.pull_request }}

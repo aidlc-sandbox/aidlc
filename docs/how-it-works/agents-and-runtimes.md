@@ -360,7 +360,10 @@ per branch. In the generated workflow:
    reply, and hands them unchanged to the safe-output tools;
 3. threat detection runs at `gh-aw`'s default, unless the environment file turns it off;
 4. the `safe_outputs` job, where no code of the Agent ran, first runs the
-   [path check](guardrails-and-audit.md#after-the-agent-the-path-check) on the change rebuilt from `gh-aw`'s bundle, then
+   [path check](guardrails-and-audit.md#after-the-agent-the-path-check) on the change rebuilt
+   from `gh-aw`'s bundle, and refuses a change that came as a patch alone, one that starts
+   anywhere but where the Agent was put, a proposal that changes nothing, and a request to
+   open a pull request from any branch but the Work item's; then it
    publishes with the agent App's credentials: a pull request on the Work item's branch, a
    draft for Code, or for a Revision the push, the body and the reply.
 
@@ -369,12 +372,14 @@ point at the Work item's branch, since no commit exists when it is written; the 
 count Revisions and name an Amendment's answers are inline code, since `gh-aw` removes HTML
 comments; the Agent record holds what is known before the run and a link to the run, where
 `gh aw audit` reads turns, tokens and denials; and Design publishes its mocks without the
-rendered images. Each is a row of the mapping table.
+rendered images. The Agent passes that text on itself, so nothing but the Gate checks that it
+is unchanged, where `publish` writes it out of the Agent's reach. Each is a row of the mapping
+table.
 
 **Grants.** A called workflow may not ask for more than its caller grants, even in a job it
 skips. The generated jobs that publish ask for write on contents, issues and pull requests, so
-every caller up to the [stub](repositories.md) grants that; the workflow invariants refuse any
-other job that asks for it ([Guardrails and audit](guardrails-and-audit.md)).
+every caller up to the [stub](repositories.md#stubs) grants that; the workflow invariants refuse
+write on the run's token in any other job ([Guardrails and audit](guardrails-and-audit.md)).
 
 ## The code quality bar
 

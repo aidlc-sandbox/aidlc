@@ -20,6 +20,16 @@ on:
         type: string
         required: false
         default: ""
+      repository_name:
+        description: Its name alone, for the agent App's token
+        type: string
+        required: false
+        default: ""
+      branch:
+        description: The Work item's branch, the only one a pull request may open from
+        type: string
+        required: false
+        default: ""
       delivery:
         description: owner/name of the Run's Delivery repository
         type: string
@@ -219,6 +229,14 @@ steps:
       rm -rf "$RUNNER_TEMP/aidlc-home" "$RUNNER_TEMP/aidlc-reference" "$RUNNER_TEMP/aidlc-delivery"
 safe-outputs:
   report-failure-as-issue: false
+  report-missing-tool:
+    create-issue: false
+  report-missing-data:
+    create-issue: false
+  report-incomplete:
+    create-issue: false
+  noop:
+    report-as-issue: false
   activation-comments: false
   steps:
     - name: Check out the product for the path check
@@ -280,13 +298,14 @@ safe-outputs:
     github-app: &a1
       client-id: ${{ secrets.AGENT_CLIENT_ID }}
       private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+      repositories:
+        - ${{ inputs.repository_name }}
     target-repo: ${{ inputs.repository }}
     base-branch: main
     draft: false
     preserve-branch-name: true
     recreate-ref: true
-    allowed-branches:
-      - aidlc/**
+    allowed-branches: ${{ inputs.branch }}
     allow-empty: true
     fallback-as-issue: false
     github-token-for-extra-empty-commit: none
@@ -295,11 +314,13 @@ safe-outputs:
     protected-files: &a3
       policy: blocked
       exclude: []
+    footer: false
     max: 1
   push-to-pull-request-branch:
     github-app: *a1
     target-repo: ${{ inputs.repository }}
     target: ${{ inputs.pull_request }}
+    check-branch-protection: false
     allowed-files: *a2
     protected-files: *a3
   update-pull-request:
@@ -308,12 +329,14 @@ safe-outputs:
     target: ${{ inputs.pull_request }}
     title: false
     body: true
+    footer: false
   add-comment:
     github-app: *a1
     target-repo: ${{ inputs.repository }}
     target: ${{ inputs.pull_request }}
     issues: false
     discussions: false
+    footer: false
     max: 1
 ---
 

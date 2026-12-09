@@ -67,11 +67,16 @@ corporate ones only in `engine:`, across repositories included. Since `guard`, `
     invariants refuse a write grant on any other job, and the generated jobs still publish only
     with the App's credentials.
   - The path check of the Claude Code adapter runs in steps of the `safe_outputs` job, before
-    any safe output, on the change rebuilt from `gh-aw`'s bundle. `allowed-files` and
-    `protected-files` stay as `gh-aw`'s own layer.
+    any safe output, on the change rebuilt from `gh-aw`'s bundle. It fails closed: a change
+    carried as a patch alone, or one that starts anywhere but where the Agent was put, is
+    refused, and so is a request to open a pull request from any branch but the Work item's,
+    which `gh-aw` checks in the Agent's own job only. `allowed-files` and `protected-files`
+    stay as `gh-aw`'s own layer.
   - The prompt is compiled once, so what one execution is, and the frame of its body and reply,
     are files the agent job writes into the same view before the Agent. The Agent prints the
     title, the body and the reply with a product script and passes them to the safe outputs.
+    Nothing checks that the text arrives unchanged, an accepted difference: the path check and
+    the Gate do not depend on it.
   - `gh-aw` removes HTML comments from what it publishes, so the adapter's markers are written
     as inline code there. Its failure issue is off: `notify` posts "Work item stopped" on both
     adapters.

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { parse } from "yaml";
 import type { FullAgentDefinition } from "./agent-work.ts";
 import {
+  bundleChange,
   bundlePrerequisites,
   ghAwAllowedFiles,
   ghAwBash,
@@ -11,6 +12,8 @@ import {
   ghAwModel,
   ghAwPrompt,
   ghAwProtectedExclusions,
+  ghAwRequestsProblem,
+  ghAwTransport,
   ghAwWorkflow,
   withChunkStartsUnindented,
   withCommentsKept,
@@ -80,10 +83,11 @@ test("the front matter maps engine, limits, drafts, checkout, branches and the A
   const outputs = document["safe-outputs"];
   assert.equal(outputs["create-pull-request"].draft, true);
   assert.equal(outputs["create-pull-request"]["preserve-branch-name"], true);
-  assert.deepEqual(outputs["create-pull-request"]["allowed-branches"], ["aidlc/**"]);
+  assert.equal(outputs["create-pull-request"]["allowed-branches"], "${{ inputs.branch }}", "the Work item's own branch only");
   assert.equal(outputs["threat-detection"], undefined, "threat detection stays at gh-aw's default");
   for (const handler of ["create-pull-request", "push-to-pull-request-branch", "update-pull-request", "add-comment"]) {
-    assert.deepEqual(outputs[handler]["github-app"], { "client-id": "${{ secrets.AGENT_CLIENT_ID }}", "private-key": "${{ secrets.AGENT_PRIVATE_KEY }}" }, handler);
+    assert.deepEqual(outputs[handler]["github-app"], { "client-id": "${{ secrets.AGENT_CLIENT_ID }}", "private-key": "${{ secrets.AGENT_PRIVATE_KEY }}", repositories: ["${{ inputs.repository_name }}"] }, handler);
+    assert.equal(outputs[handler]["target-repo"], "${{ inputs.repository }}", handler);
   }
   assert.ok((document["network"].allowed as string[]).includes("java"));
 });
@@ -144,4 +148,32 @@ test("a bundle's prerequisites are the lines after 'requires'", () => {
   ].join("\n");
   assert.deepEqual(bundlePrerequisites(verified), ["b".repeat(40)]);
   assert.deepEqual(bundlePrerequisites("b.bundle is okay\nThe bundle records a complete history."), []);
+});
+
+test("the path check takes one bundle, and refuses a patch alone and a proposal that changes nothing", () => {
+  const bundle = { path: "/tmp/gh-aw/aw-aidlc-planning-dep.bundle", size: 900 };
+  const patch = { path: "/tmp/gh-aw/aw-aidlc-planning-dep.patch", size: 400 };
+  assert.deepEqual(ghAwTransport([bundle, patch, { path: "/tmp/gh-aw/agent_output.json", size: 10 }], false), { kind: "bundle", path: bundle.path });
+  assert.match((ghAwTransport([patch], true) as { reason: string }).reason, /as a patch with no bundle/);
+  assert.match((ghAwTransport([bundle, { ...bundle, path: "/tmp/gh-aw/other.bundle" }], false) as { reason: string }).reason, /2 bundles/);
+  assert.match((ghAwTransport([], false) as { reason: string }).reason, /changed nothing/);
+  assert.deepEqual(ghAwTransport([{ ...patch, size: 0 }], true), { kind: "nothing" }, "a Revision or an Amendment may change nothing");
+});
+
+test("a bundle is one change: one commit it starts from, one head", () => {
+  const verified = `The bundle contains this ref:\n${"a".repeat(40)} refs/heads/aidlc/x\nThe bundle requires this ref:\n${"b".repeat(40)} \n`;
+  assert.deepEqual(bundleChange(verified, `${"a".repeat(40)} refs/heads/aidlc/x\n`), { base: "b".repeat(40), tip: "a".repeat(40), ref: "refs/heads/aidlc/x" });
+  assert.ok("problem" in bundleChange("The bundle records a complete history.", `${"a".repeat(40)} refs/heads/aidlc/x\n`));
+  assert.ok("problem" in bundleChange(verified, `${"a".repeat(40)} refs/heads/x\n${"c".repeat(40)} refs/heads/y\n`));
+});
+
+test("the Agent's requests are this Work item's: its own branch, and no new pull request on a Revision", () => {
+  const branch = "aidlc/planning/DEP";
+  const open = (named: unknown) => ({ items: [{ type: "noop" }, { type: "create_pull_request", branch: named }] });
+  assert.equal(ghAwRequestsProblem(open(branch), branch, false), null);
+  assert.equal(ghAwRequestsProblem({ items: [{ type: "push_to_pull_request_branch" }, { type: "add_comment" }] }, branch, true), null);
+  assert.equal(ghAwRequestsProblem({}, branch, false), null, "no request publishes nothing");
+  assert.match(ghAwRequestsProblem(open("aidlc/stories/DEP-1"), branch, false)!, /from aidlc\/stories\/DEP-1, and this Work item publishes on aidlc\/planning\/DEP only/);
+  assert.match(ghAwRequestsProblem(open(undefined), branch, false)!, /a branch gh-aw names/);
+  assert.match(ghAwRequestsProblem({ items: [{ type: "create-pull-request", branch }] }, branch, true)!, /a Revision only pushes/);
 });
