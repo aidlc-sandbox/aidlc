@@ -12,3 +12,13 @@
 - [ ] The run report's counts from the shared snapshot do not change
 - [ ] Live on the slice's Delivery repository: the dispatch produces a pack, and its events are checked by hand against the pull requests of the slice
 - [ ] Product documentation: the evidence pack on the "measuring" page
+
+## Comments
+
+**2026-12-09, from release 1's ticket 71.** The Run history snapshot is `RunHistory` in
+`product/scripts/core/run-history.ts`, read by `product/scripts/report.ts read`. Its check runs
+are null in the sandbox: the agent App has no Checks permission, so `GET .../check-runs`
+answers 403. Grant it Checks read, or read the red drafts from the agent App's failed-checks
+comment (`CHECKS_MARKER`), which already names every failed check. The Agent records of a pull
+request, the proposal's included, come from `recordsOf`.
+
