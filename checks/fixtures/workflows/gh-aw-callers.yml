@@ -1,0 +1,22 @@
+# Callers of `agent`: the grant reaches the gh-aw jobs, so it is the same; elsewhere no write.
+on:
+  push:
+jobs:
+  revise:
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+      pull-requests: write
+    uses: ./.github/workflows/agent.yml
+    secrets: inherit
+  short:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/agent.yml
+    secrets: inherit
+  elsewhere:
+    permissions:
+      contents: write
+    uses: ./.github/workflows/other.yml
+    secrets: inherit

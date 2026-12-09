@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { oneLine, stopOf, withoutMentions, workItemStopped, WORK_ITEM_STOPPED_MARKER, type JobState } from "./work-item-stopped.ts";
+import { oneLine, stopOf, withGhAwJob, withoutMentions, workItemStopped, WORK_ITEM_STOPPED_MARKER, type JobState } from "./work-item-stopped.ts";
 
 const timeouts = { agent: 45 };
 const ok: JobState = { result: "success", outputs: {} };
@@ -80,4 +80,15 @@ test("on an Amendment, closing refuses it: no restart from nothing is offered", 
   const text = workItemStopped({ ...notice, branch: "aidlc/amend/stories/DEP-E01-S06-1" });
   assert.match(text, /\*\*close this pull request\*\*, which refuses the Amendment/);
   assert.doesNotMatch(text, /delete `aidlc\/amend/);
+});
+
+test("on gh-aw, the Agent's called workflow counts as one job, and names where to look", () => {
+  const needs = withGhAwJob({ guard: ok, read: ok, agent: skipped, publish: skipped, "gh-aw-planning": skipped, "gh-aw-stories": { result: "failure", outputs: {} } });
+  assert.deepEqual(Object.keys(needs).sort(), ["agent", "gh-aw", "guard", "publish", "read"]);
+  const stop = stopOf(needs, timeouts);
+  assert.equal(stop.stopped && stop.job, "gh-aw");
+  assert.match(stop.stopped ? stop.cause : "", /the gh-aw workflow failed: .*`gh aw audit`/);
+  const cancelled = stopOf(withGhAwJob({ read: ok, "gh-aw-planning": { result: "cancelled" } }), timeouts);
+  assert.match(cancelled.stopped ? cancelled.cause : "", /the gh-aw workflow was cancelled/);
+  assert.deepEqual(stopOf(withGhAwJob({ read: ok, "gh-aw-planning": ok, "gh-aw-design": skipped }), timeouts).stopped, false);
 });

@@ -185,8 +185,13 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.advance.outputs.matrix) }}
     uses: ./.github/workflows/agent.yml
+    # What the gh-aw adapter's generated jobs ask for: a called workflow may not ask for more than
+    # its caller grants, even in a job it skips (ADR-0013). Only those jobs ask for it.
     permissions:
-      contents: read
+      actions: read
+      contents: write
+      issues: write
+      pull-requests: write
     secrets: inherit
     with:
       stage: ${{ matrix.stage }}

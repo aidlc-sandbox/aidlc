@@ -187,8 +187,13 @@ jobs:
     needs: [validate, create]
     if: needs.validate.outputs.operator == github.actor && needs.validate.outputs.operator == github.triggering_actor
     uses: ./.github/workflows/agent.yml
+    # What the gh-aw adapter's generated jobs ask for: a called workflow may not ask for more than
+    # its caller grants, even in a job it skips (ADR-0013). Only those jobs ask for it.
     permissions:
-      contents: read
+      actions: read
+      contents: write
+      issues: write
+      pull-requests: write
     secrets: inherit
     with:
       stage: planning
@@ -201,8 +206,13 @@ jobs:
     needs: [validate, create, planning]
     if: needs.validate.outputs.operator == github.actor && needs.validate.outputs.operator == github.triggering_actor
     uses: ./.github/workflows/evaluate.yml
+    # What the gh-aw adapter's generated jobs ask for: a called workflow may not ask for more than
+    # its caller grants, even in a job it skips (ADR-0013). Only those jobs ask for it.
     permissions:
-      contents: read
+      actions: read
+      contents: write
+      issues: write
+      pull-requests: write
     secrets: inherit
     with:
       delivery: ${{ needs.create.outputs.repository }}
