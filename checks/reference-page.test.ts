@@ -59,7 +59,8 @@ test("the Role mappings of both environments are shown, unknown values marked", 
   const page = renderReferencePage(product);
   assert.match(page, /#### `sandbox`[\s\S]*\| `functional-expert` \| `functional-expert` \| `712020:[^`]+` \| `aidlc-proxy-reviewer` \|/);
   assert.match(page, /#### `corporate`[\s\S]*\| `architect` \| _unknown_ \| _unknown_ \| _unknown_ \|/);
-  assert.match(page, /\| `runtime` \| `gh-aw` \| `claude-code` \|/);
+  // Whichever Runtime the sandbox runs today: switching it is a change of the environment file alone.
+  assert.match(page, /\| `runtime` \| `gh-aw` \| `(?:claude-code|gh-aw)` \|/);
 });
 
 test("the page ends with a Portability section", () => {
