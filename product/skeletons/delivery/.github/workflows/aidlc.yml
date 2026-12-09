@@ -28,10 +28,12 @@ jobs:
     uses: __HOME_REPOSITORY__/.github/workflows/aidlc.yml@main
     # Without it the callee resolves this repository's `agent` environment with empty secrets.
     secrets: inherit
-    # A caller caps its callee's token: the callee writes only with the agent App's token.
+    # A caller caps its callee's token. The callee writes with the agent App's token; only the
+    # gh-aw adapter's generated jobs ask for write, since a called workflow may not ask for more
+    # than its caller grants, even in a job it skips (ADR-0013).
     permissions:
       actions: read
       checks: read
-      contents: read
-      issues: read
-      pull-requests: read
+      contents: write
+      issues: write
+      pull-requests: write

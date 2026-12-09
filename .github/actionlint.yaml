@@ -6,3 +6,9 @@ paths:
       # and commit. GitHub provides them (verified live by "Cross-repository gate loop"), but
       # actionlint does not know them yet.
       - 'property "workflow_(repository|sha)" is not defined in object type'
+  # The gh-aw adapter's lock files, written by `gh aw compile` (ADR-0013): `test` compiles them
+  # again and fails on any difference, and they use keys GitHub has and actionlint does not know
+  # yet (`cache-mode`, `concurrency.queue`, `job.workflow_ref`).
+  .github/workflows/aidlc-agent-*.lock.yml:
+    ignore:
+      - ".*"

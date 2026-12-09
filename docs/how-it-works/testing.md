@@ -31,8 +31,9 @@ secret and no environment. The ruleset of `main` requires it.
 | --- | --- |
 | `tsc --noEmit` | A wrong field in a snapshot or an action, in scripts, tests and fixtures |
 | Unit tests | A core that decides wrongly for a rule |
-| `actionlint` | A malformed home workflow |
-| Workflow invariants | An Agent job outside the `agent` environment, without the login guard (on `github.actor` and `github.triggering_actor`, with no `||`, and with a status function only next to the job's own guard) or with more than read permissions; `pull_request_target`; an action or another repository's reusable workflow not pinned by SHA, also inside local composite actions; a skeleton stub that does not pass `secrets: inherit`; the `gate` environment or the Proxy reviewer's token in any job but the guarded `record` of `review` |
+| `gh-aw` generation | A committed `gh-aw` source or lock file that differs from a fresh generation, for the environment the home repository's variable names, with the pinned `gh-aw`, or that does not compile ([Agents and Runtimes](agents-and-runtimes.md#how-the-gh-aw-adapter-runs-an-agent)) |
+| `actionlint` | A malformed home workflow; the generated lock files are left to `gh aw compile` |
+| Workflow invariants | An Agent job outside the `agent` environment, without the login guard (on `github.actor` and `github.triggering_actor`, with no `||`, and with a status function only next to the job's own guard) or with more than read permissions; `pull_request_target`; a workflow, or a job with steps, that grants the run's token write outside a generated `gh-aw` lock file; a job that calls a generated `gh-aw` workflow without the login guard, or that calls a workflow reaching one and grants other than what its jobs ask for, and any other calling job that grants write; a workflow that, with all it calls, each as often as it is called, passes the size GitHub starts a run within; an action or another repository's reusable workflow not pinned by SHA, also inside local composite actions; a skeleton stub that does not pass `secrets: inherit`; the `gate` environment or the Proxy reviewer's token in any job but the guarded `record` of `review` |
 | Skill structure | A Skill without numbered steps, a linked template or a self-check |
 | Documents for people | A file under `product/` that links to or names the Product documentation, the Adoption guide or the Roadmap |
 | Configuration schemas | A `product.yaml`, environment file or Agent definition that breaks its JSON Schema under `product/schemas/`; a missing environment file; an Agent definition whose `name` is not its file name, that names a missing Skill, has a command prefix that cannot become an allow rule, a `writes` glob the [path check](guardrails-and-audit.md#after-the-agent-the-path-check) cannot read, a kind of Reference material no index file defines, or a Planning or Stories definition that reads the Catalog |
@@ -45,6 +46,7 @@ flowchart LR
   pr[Pull request or push to main] --> test[Workflow test]
   test --> tsc[tsc --noEmit]
   test --> unit[node:test on the cores]
+  test --> ghaw[gh-aw generation, no drift]
   test --> lint[actionlint]
   test --> checks[checks/run.ts]
   checks --> inv[Workflow invariants]
@@ -62,7 +64,10 @@ Run the same locally with `npm ci`, then `npm run typecheck`, `npm test` and `np
 
 The reference page, the golden files of the [ownership](ownership.md) generators and the golden
 [Specification index](specification.md) are generated, never written by hand. After a change to `product/`, `npm run generate` writes them
-again, and the pull request carries both. The golden files use the real `product.yaml` and the
+again, and the pull request carries both. A change to an Agent definition, a Skill or the
+Product instruction file also changes the `gh-aw` workflows: `npm run generate:gh-aw -- sandbox`
+writes and compiles them again, with the `gh-aw` the sandbox environment file pins; `gh aw version`
+must be that version. The golden files use the real `product.yaml` and the
 sandbox environment file, one CODEOWNERS and one ruleset per kind of repository. The golden index
 is built from `checks/fixtures/specification/depreciation.md`, a copy of the synthetic
 specification at the Reference repository's first tag; the copy changes only when that tag

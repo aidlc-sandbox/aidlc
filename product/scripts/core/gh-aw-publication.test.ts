@@ -1,0 +1,80 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { ghAwBody, ghAwOwners, ghAwReply, ghAwTitle, visibleMarkers, type GhAwFrame } from "./gh-aw-publication.ts";
+import { revisionsMade } from "./revision.ts";
+import { readAnswers } from "./gaps.ts";
+
+const frame: GhAwFrame = {
+  server: "https://github.com",
+  repository: "aidlc-sandbox/depreciation",
+  branch: "aidlc/planning/DEP",
+  productSha: "0123456789abcdef0123456789abcdef01234567",
+  code: "DEP",
+  title: "DEP Planning",
+  head: { stage: "Planning", subject: "Run `DEP`", agent: "planning", proxyReviewers: {} },
+  ownership: {
+    default_owner: "product-manager",
+    rules: [{ artifact: "plan", paths: ["docs/plan.md", "docs/epics/**"], owners: ["product-manager"] }, { artifact: "decisions", paths: ["docs/adr/**"], owners: ["architect"] }],
+  },
+  record: "<details><summary><b>Agent record</b></summary>\n\nbefore the run\n\n</details>",
+  amendment: null,
+  revision: null,
+};
+
+const body = "# DEP Plan: 3 epics\n\n## Open questions\n\nNone.\n\n## What is proposed\n\nSee [the Plan](blob:docs/plan.md) and [line 4](diff:docs/plan.md#L4).\n\n<!-- aidlc:answers aidlc-sandbox/x#1 -->\n";
+
+test("the title is the body file's, or the Work item's", () => {
+  assert.equal(ghAwTitle(frame, body), "DEP Plan: 3 epics");
+  assert.equal(ghAwTitle(frame, "## Open questions\n\nNone.\n"), "DEP Planning");
+});
+
+test("the body links the branch, names the owners of what changed and no commit", () => {
+  const text = ghAwBody(frame, body, ["docs/plan.md"]);
+  assert.match(text, /^\*\*Planning\*\* · Run `DEP` · by the `planning` Agent · owner \*\*Product Manager\*\*/);
+  assert.match(text, /\(https:\/\/github\.com\/aidlc-sandbox\/depreciation\/blob\/aidlc\/planning\/DEP\/docs\/plan\.md\)/);
+  assert.match(text, /\(https:\/\/github\.com\/aidlc-sandbox\/depreciation\/blob\/aidlc\/planning\/DEP\/docs\/plan\.md#L4\)/);
+  assert.match(text, /How your review reaches the Agent/);
+  assert.match(text, /before the run/);
+  assert.match(text, /Work item <code>aidlc\/planning\/DEP<\/code> · product <code>0123456<\/code>/);
+  assert.doesNotMatch(text, /aidlc:answers/, "the Agent's own markers are dropped");
+});
+
+test("an Amendment's reach keeps its answers marker as inline code, which readers still find", () => {
+  const amendment: GhAwFrame = {
+    ...frame,
+    amendment: {
+      reach: { artifact: "Plan `DEP-PLAN`", answers: [{ repository: "aidlc-sandbox/depreciation", number: 7, title: "Stories", url: "https://github.com/aidlc-sandbox/depreciation/pull/7" }], approved: [], open: [] },
+      files: ["docs/plan.md"],
+    },
+  };
+  const text = ghAwBody(amendment, body, []);
+  assert.match(text, /^`<!-- aidlc:answers aidlc-sandbox\/depreciation#7 -->`$/m);
+  assert.deepEqual(readAnswers(text).map((r) => `${r.repository}#${r.number}`), ["aidlc-sandbox/depreciation#7"]);
+  assert.deepEqual(ghAwOwners(amendment, []), ["product-manager"], "an Amendment that changed nothing is owned by its Artifact's owners");
+});
+
+test("a Revision's reply carries its marker as inline code, and counts as a Revision", () => {
+  const revision: GhAwFrame = {
+    ...frame,
+    revision: {
+      number: 2,
+      limit: 3,
+      pullRequest: 5,
+      paths: ["docs/adr/DEP-AD-001.md"],
+      reviews: [{ ref: "R1", id: 1, login: "fabio-vitali", roles: ["operator"], state: "CHANGES_REQUESTED", body: "Fix", submittedAt: "2026-12-09T10:00:00Z", url: "https://github.com/x", lineComments: [] }],
+      amendments: [],
+    },
+  };
+  const reply = ghAwReply(revision, "## R1\n\n| You asked | Done | Where |\n| --- | --- | --- |\n| a | b | [c](diff:docs/plan.md#L2) |\n\n## Not changed\n\nNothing.\n\n## Open questions left\n\nNone.\n", ["docs/plan.md"]);
+  assert.match(reply, /^### Revision 2 of 3/);
+  assert.match(reply, /pull\/5\/files#diff-/);
+  assert.match(reply, /decide again on its commit/);
+  assert.match(reply, /^`<!-- aidlc:revision 2 -->`$/m);
+  assert.deepEqual(ghAwOwners(revision, ["docs/plan.md"]), ["product-manager", "architect"]);
+  assert.equal(revisionsMade({ comments: [{ login: "aidlc-sandbox-agent[bot]", body: reply }] }, "aidlc-sandbox-agent[bot]"), 1);
+  assert.throws(() => ghAwReply(frame, "", []), /a proposal/);
+});
+
+test("markers in code stay as they are", () => {
+  assert.equal(visibleMarkers("a\n```\n<!-- aidlc:revision 1 -->\n```\n<!-- aidlc:revision 1 -->"), "a\n```\n<!-- aidlc:revision 1 -->\n```\n`<!-- aidlc:revision 1 -->`");
+});

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { checkWorkflowInvariants } from "./workflow-invariants.ts";
+import { WORKFLOW_TREE_BUDGET, checkWorkflowInvariants, workflowTreeSizes } from "./workflow-invariants.ts";
 
 function fixture(name: string, path = `.github/workflows/${name}`, folder = "workflows") {
   return { path, text: readFileSync(new URL(`fixtures/${folder}/${name}`, import.meta.url), "utf8") };
@@ -48,6 +48,8 @@ test("an Agent job with inherited, write or read-all permissions is refused", ()
     findings.map((f) => [f.rule, f.message.match(/"(\w+)"/)?.[1]]),
     [
       ["agent-permissions", "inherits"],
+      // Write on the run's token is refused on any job with steps, an Agent job or not.
+      ["token-read-only", "writes"],
       ["agent-permissions", "writes"],
       ["agent-permissions", "all"],
     ],
@@ -104,4 +106,63 @@ test("the gate environment and the Proxy reviewer's token belong to the guarded 
   );
   // The same record job in any other workflow is refused too.
   assert.deepEqual(rules("gate.yml").filter((r) => r === "gate-alone").length, 3);
+});
+
+test("a gh-aw lock file's jobs are guarded and granted by the job that calls it, and it is pinned", () => {
+  const files = [fixture("gh-aw-lock.yml", ".github/workflows/aidlc-agent-planning.lock.yml"), fixture("gh-aw-agent.yml", ".github/workflows/agent.yml")];
+  const findings = checkWorkflowInvariants(files).map((f) => `${f.path} ${f.rule} ${f.message.match(/"([\w-]+)"/)?.[1]}`);
+  assert.deepEqual(findings, [
+    ".github/workflows/aidlc-agent-planning.lock.yml pinned-by-sha safe_outputs",
+    ".github/workflows/agent.yml agent-login-guard unguarded",
+    ".github/workflows/agent.yml gh-aw-grants unguarded",
+  ]);
+});
+
+test("a job calling a workflow that reaches gh-aw grants what its jobs ask for, and other callers grant no write", () => {
+  const files = [
+    fixture("gh-aw-lock.yml", ".github/workflows/aidlc-agent-planning.lock.yml"),
+    fixture("gh-aw-agent.yml", ".github/workflows/agent.yml"),
+    fixture("gh-aw-callers.yml", ".github/workflows/aidlc.yml"),
+  ];
+  const findings = checkWorkflowInvariants(files).filter((f) => f.path === ".github/workflows/aidlc.yml");
+  assert.deepEqual(
+    findings.map((f) => f.message),
+    [
+      'job "short" calls .github/workflows/agent.yml and does not grant actions: read, contents: write, issues: write, pull-requests: write, which the gh-aw jobs ask for',
+      'job "elsewhere" calls .github/workflows/other.yml and grants write (contents) to a workflow that reaches no gh-aw workflow',
+    ],
+  );
+});
+
+test("no job with steps, and no workflow as a whole, grants the run's token write", () => {
+  const findings = checkWorkflowInvariants([fixture("token-write.yml")]);
+  assert.deepEqual(
+    findings.map((f) => `${f.rule} ${f.message}`),
+    [
+      "token-read-only grants the run's token write for every job (contents)",
+      'token-read-only job "commits" grants the run\'s token write (contents, pull-requests): only the gh-aw adapter\'s generated jobs may',
+    ],
+  );
+});
+
+test("a workflow and all it calls, each as often as it is called, stay under the size GitHub reads", () => {
+  const workflow = (name: string, calls: string[]) => ({
+    path: `.github/workflows/${name}.yml`,
+    text: ["on: workflow_call", "permissions: {}", "jobs:", ...calls.flatMap((call, i) => [`  j${i}:`, `    uses: ./.github/workflows/${call}.yml`, "    permissions: {}"])].join("\n") + "\n" + "#".repeat(1000),
+  });
+  const leaf = { path: ".github/workflows/leaf.yml", text: `on: workflow_call\npermissions: {}\njobs: {}\n${"#".repeat(10_000)}` };
+  const middle = workflow("middle", ["leaf", "leaf"]);
+  const top = workflow("top", ["middle", "middle", "leaf"]);
+  const stub = { path: "product/skeletons/delivery/.github/workflows/stub.yml", text: "on: push\npermissions: {}\njobs:\n  call:\n    uses: __HOME_REPOSITORY__/.github/workflows/top.yml@main\n    secrets: inherit\n    permissions: {}\n" };
+  const files = [leaf, middle, top, stub];
+  const sizes = workflowTreeSizes(files);
+  assert.equal(sizes.get(middle.path), middle.text.length + 2 * leaf.text.length);
+  assert.equal(sizes.get(top.path), top.text.length + 2 * sizes.get(middle.path)! + leaf.text.length, "the leaf counts five times");
+  assert.equal(sizes.get(stub.path), stub.text.length + sizes.get(top.path)!, "a stub's tree is the home workflow's");
+  assert.deepEqual(checkWorkflowInvariants(files, sizes.get(stub.path)!), []);
+  assert.deepEqual(
+    checkWorkflowInvariants(files, sizes.get(top.path)! - 1).map((f) => `${f.path} ${f.rule}`),
+    [".github/workflows/top.yml workflow-tree-size", "product/skeletons/delivery/.github/workflows/stub.yml workflow-tree-size"],
+  );
+  assert.ok(WORKFLOW_TREE_BUDGET < 4_458_814, "under the tree that was seen to start");
 });
