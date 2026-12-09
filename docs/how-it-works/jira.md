@@ -265,6 +265,11 @@ a confirmation comment; a holder who sees none knows the path failed, since Jira
 as decided either way. A confirmation that fails after the review is not tried again: the next
 wake finds the review and writes nothing.
 
+Between check 6 and the review a second or two pass. GitHub itself closes that window: it
+refuses a review whose `commit_id` is no longer the head ("This pull request has been updated
+since you started reviewing"), so `record` fails, the issue stays decided, and the wake of the
+push that moved the head refuses the decision by check 6.
+
 A recorded approval counts like anyone's: the `functional-expert` team holds only the Proxy
 reviewer, so the merge waits for it, and a later push dismisses it. A recorded Request changes
 starts a [Revision](gate.md#a-revision) like any review, since the reusable workflow `aidlc`
