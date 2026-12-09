@@ -11,8 +11,9 @@ own word: a transition only wakes a workflow of the home repository, which reads
 GitHub again ([ADR-0015](../adr/0015-what-comes-from-jira-only-wakes-the-workflow.md)).
 
 This page says what the Jira site holds and how it gets there, what a Review issue shows, how
-the `review` workflow keeps it in line with its pull request, and how it records a holder's
-decision there. The [Jira mirror](../../GLOSSARY.md#language) is added when it is built.
+the `review` workflow keeps it in line with its pull request, how it records a holder's
+decision there, and how the [Jira mirror](../../GLOSSARY.md#language) copies the approved
+epics, stories and Tasks into Jira for planning.
 
 ## What the Jira site holds
 
@@ -282,6 +283,129 @@ there: one approval, given either way, passes the Role's part of the Gate.
 The core (`product/scripts/core/jira-decision.ts`) is tested without GitHub or Jira
 ([Testing](testing.md)).
 
+## The Jira mirror
+
+Approved epics, stories and [Tasks](../../GLOSSARY.md#language) are copied into the project as
+Epic, Story and Sub-task issues, so that sprints can be planned in Jira. The mirror is never a
+source of approval: it writes what `main` of the Run's repositories says, and reads nothing back
+from Jira but what it needs to write only what differs. It keeps no state
+([ADR-0011](../adr/0011-the-workflow-derives-what-to-start-from-repository-state.md)): every
+run reconciles the whole Run of one Delivery repository, so a run that failed is repaired by the
+next one, and a second run writes nothing.
+
+```mermaid
+flowchart LR
+  stub["Run repository stub<br>jira-mirror dispatch"] --> guard["guard<br>no secret"]
+  hand["the operator, by hand<br>dry run by default"] --> guard
+  guard --> read["read<br>agent, read-only token"] --> mirror["mirror<br>jira"]
+```
+
+`.github/workflows/jira-mirror.yml`, in the home repository, is woken by the stubs' `jira-mirror`
+dispatches ([Repositories](repositories.md#repository-dispatches)): every push to `main` of a
+Delivery repository (a Plan, stories, a design proposal or an Amendment merged) and every merged
+code pull request of a Target, which names its Delivery repository. The operator can run it by
+hand from the Actions tab with the Delivery repository's name; "dry run" is ticked by default,
+and then the run prints every write it would make and makes none.
+
+- **`guard`** holds no secret. It admits the agent App for a dispatch and the operator by hand,
+  and reads the repository the wake names. Nothing else a wake carries is used.
+- **`read`** (`agent`) checks that the repository is a Delivery repository of this home
+  repository (its stub calls the home repository's workflow, and names no Delivery repository of
+  its own), then reads with the agent App's read-only token: `main` of it, the pull request that
+  approved each epic and story, and each story's code pull requests on its Targets. It holds no
+  Jira token.
+- **`mirror`** (`jira`) finds the Run's issues, reads each one and applies what the core
+  computes. It holds no GitHub credential.
+
+One run at a time per Delivery repository; a newer wake replaces one still waiting, since it
+reads everything again. No job runs an Agent.
+
+### What becomes what
+
+| On `main` of the Delivery repository | In Jira | Under | Summary |
+| --- | --- | --- | --- |
+| an epic, `docs/epics/` | Epic | nothing | `<id> <title>` |
+| a story, `docs/stories/` | Story | its epic's Epic | `<id> <title>` |
+| a Task, in its story's front matter | Sub-task | its story's Story | `<id> <title>`, the title being the Task's heading in the story |
+
+Which kinds are mirrored is `jira_mirror.mirrored_kinds`; a Sub-task needs its Story, so Tasks are
+mirrored only with stories. The issue types are `jira.issue_types.*` of the environment file
+([reference page](reference.md#other-settings) and [environments](reference.md#environments)).
+
+Each issue is found by two labels, the prefix being `jira_mirror.label_prefix`: `<prefix><id>`
+names the Artifact, and `<prefix>run-<code>` the Run. Jira keys are never written back to
+GitHub. The issue's entity property `aidlc` holds the identifier, the Delivery repository and
+the blob SHA of the Artifact's file at the last run: it is a guard, not a key. An issue whose
+label names an identifier but whose property names another identifier or Delivery repository is
+left alone, and named in the run's summary: a label copied by hand, or a Run of the same code in
+another Delivery repository. When two issues pass the guard for one identifier, the older is
+kept in line and the other is left alone, named in the summary.
+
+### What it writes
+
+- **At creation**: the type, the summary, the description, the parent, its two labels, the
+  property, and the defaults of the project's required fields (`jira.required_field_defaults`).
+- **The description** is one sentence: "Mirrored from" the Artifact on `main`, "Change it by
+  pull request." A Sub-task's Artifact is its story.
+- **Afterwards**, only what differs: the summary and the description, written back when someone
+  changed them in Jira; the parent of a Story moved under another issue (a Sub-task moved by
+  hand is left where it is and named in the summary, since Jira moves a Sub-task only through
+  its Move screen); its own labels; the property when the Artifact's file changed.
+- **Never**: sprints, assignees, story points, comments, the priority, any other field, other
+  labels and other links. Other labels are added and removed one by one, never replaced.
+
+### Remote links
+
+Every link carries a `globalId` built from `jira_mirror.global_id`, where `<repo>` is the
+Delivery repository, `<id>` the issue's identifier, `<kind>` one of the kinds below, and the last
+part names the Target of a code pull request or the decision linked. Jira updates a link with the
+same `globalId` in place.
+
+| Kind | On | Links |
+| --- | --- | --- |
+| `artifact` | every issue | the Artifact on `main` (a Sub-task's story) |
+| `approval` | every issue | the pull request merged into `main` that last changed the Artifact's file, so a merged Amendment replaces the Plan's or the stories' pull request; none for a commit pushed without one |
+| `code` | a Story | each Task's code pull request on its Target, on `aidlc/code/<story>`: the merged one, else the latest open one; resolved once merged |
+| `decision` | a Story | each decision its front matter names, on `main` |
+| `design` | an Epic | its design proposal on `main`, once approved |
+
+Jira strikes a resolved link through, so only a merged code pull request is marked resolved. A
+link whose `globalId` the mirror made for the issue, but no longer makes, is removed. Links made
+by anyone else are never touched.
+
+### Done
+
+- A Sub-task moves to Done when its story's code pull request is merged on the Sub-task's
+  Target.
+- A Story moves when all its Tasks' pull requests are merged, and an Epic when all its stories
+  have; an epic without stories yet, or a story without Tasks, stays where it is.
+- Facts come from GitHub only: an issue moved by hand in Jira changes nothing for its parent.
+- The transition is the first one offered whose target status is in the category Done, so the
+  project's own workflow and status names are kept. Sub-tasks move first, then Stories, then
+  Epics.
+- Issues never move back, and an issue already in Done is never moved: the mirror makes no
+  other transition.
+
+### When things go wrong
+
+- **An identifier that left `main`**: its issue gets the label `<prefix>removed`, and is never
+  deleted, moved or changed otherwise. If the identifier comes back, the label is removed.
+- **Review issues** are left out: the run's query asks only for the three mirrored types, and the
+  core skips any other. A Review issue never links the mirror's issues either.
+- **Jira's search lags behind a write**, as the `review` workflow found. The query only gives
+  the keys; each issue's fields, property and links are read from the issue itself, and the
+  issues a run creates are known by the keys Jira answers.
+- **Rate limits and failures on Jira's side.** A call answered 429 is tried again, and one
+  answered 502, 503 or 504 when it can be repeated (a read, an edit, a removal, never a
+  creation). It waits as long as `Retry-After` says, else 1, 2, 4, 8 and 16 seconds, at most six
+  calls in all; a wait over five minutes is not waited for.
+- **A run that fails** stops where it is: what it wrote stays, and the next event, or a run by
+  hand, writes the rest. Nobody is notified: the stubs' dispatches run as the agent App, which
+  gets no email, and the run's summary says what it wrote.
+
+The core (`product/scripts/core/jira-mirror.ts`, with `retry.ts` for the waits) is tested
+without GitHub or Jira ([Testing](testing.md)).
+
 ## Portability
 
 In the company's Jira the script runs unchanged against the corporate environment file, once
@@ -298,3 +422,10 @@ account is not the Proxy reviewer of the Role decided: a company with holders in
 several Roles needs a token per Proxy reviewer there, and `record` must pick it by Role. The
 issue type, statuses and transitions are the ids the script recorded, and the product's account
 is a service account with bearer authentication if the company prefers one. Chrome must be on the runner; GitHub's hosted runners have it.
+
+The Jira mirror needs the ids of the project's Epic, Story and Sub-task types and the defaults of
+its required fields in the environment file, and the same token, whose `write:jira-work` scope
+covers remote links and entity properties. Its links point at the server the workflow runs on,
+so they follow the organization to GitHub Enterprise Cloud. A company workflow is kept, since
+Done is reached by status category; a Done transition whose screen requires a field the mirror
+does not write, such as a resolution, makes the run fail, and must be given a default there.
