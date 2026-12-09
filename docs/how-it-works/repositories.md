@@ -215,6 +215,9 @@ its `dispatch` job sends it with the agent App's token.
 | the agent App's "Work item stopped" comment, or a Revision's reply, on a pull request | `review` |
 | code pull request of a Target repository merged | `jira-mirror`, naming its Delivery repository |
 
+The evaluation that finds the Run over sends one more, `report`, from its own job
+([Measuring a Run](measuring.md#when-it-runs)).
+
 A dispatch only wakes its receiver. Its payload names a repository and, for `review`, a pull
 request; the receiver reads everything again from protected `main` and trusts nothing else.
 The `dispatch` job holds the agent App's key, so it carries an actor guard like every job in

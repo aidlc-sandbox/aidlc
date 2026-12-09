@@ -57,11 +57,13 @@ export type MirrorWake = { delivery: string; dryRun: boolean };
 /**
  * The Delivery repository a wake names: a stub's `jira-mirror` dispatch, or the operator's
  * dispatch by hand with a repository and, optionally, a dry run. Nothing it carries is trusted:
- * it only says which repository to read.
+ * it only says which repository to read. The `report` workflow is woken the same way (`woken`
+ * names it), with no dry run.
  */
 export function wakeOfMirror(
   event: { name: string; payload: { repository?: unknown }; inputs: { repository?: string; dry_run?: string | boolean } },
   organization: string,
+  woken = "the Jira mirror",
 ): MirrorWake | { problem: string } {
   let named: unknown;
   let dryRun = false;
@@ -69,7 +71,7 @@ export function wakeOfMirror(
   else if (event.name === "workflow_dispatch") {
     named = event.inputs.repository;
     dryRun = event.inputs.dry_run === true || event.inputs.dry_run === "true";
-  } else return { problem: `the event ${event.name} does not wake the Jira mirror` };
+  } else return { problem: `the event ${event.name} does not wake ${woken}` };
   // A stub sends `owner/name`; by hand the name alone is typed. The workflow's queue is keyed
   // on the same two forms.
   // Taken as typed: the workflow's queue is keyed on the same text, so a name with spaces is refused.
@@ -82,7 +84,7 @@ export function wakeOfMirror(
   return { delivery: full, dryRun };
 }
 
-/** The logins the mirror admits: the agent App for the stubs' dispatches, the operator by hand. */
+/** The logins the mirror admits, and the run report too: the agent App for a dispatch, the operator by hand. */
 export function mirrorActors(eventName: string, environment: { operator: string; agentApp: string }): string[] {
   if (eventName === "repository_dispatch") return [`${environment.agentApp}[bot]`];
   if (eventName === "workflow_dispatch") return [environment.operator];

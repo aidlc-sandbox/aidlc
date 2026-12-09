@@ -135,7 +135,9 @@ the Agent started: the Product SHA, every input with its origin and the transcri
 
 The record is rendered in
 [`pull-request-body.ts`](../../product/scripts/core/pull-request-body.ts) as a collapsed
-section of the pull request body. The full transcript, with what the CLI wrote to its error
+section of the pull request body. The [run report](measuring.md#the-run-history) reads it back
+from that rendering, so a change of its rows is a change of the report's reading too; its tests
+render a record with the same function. The full transcript, with what the CLI wrote to its error
 output, is the Actions artifact `transcript-<Stage>-<subject>-<attempt>`, kept for a limited time; the
 pull request keeps the record as long as it exists. Both come from the Agent's own runner, so
 they are as trustworthy as that runner: the record is an account of the execution, and the Gate

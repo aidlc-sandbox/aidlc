@@ -93,3 +93,11 @@ jira:
       back_to_review: "31"
       merge: "41"
       close: "51"
+
+# What the run report checks by script of the planted cases of the synthetic inputs (cases 1, 2
+# and 4); cases 3 and 5 are checked by hand. The key itself is in the developer's notes, never in
+# anything an Agent reads.
+planted_cases:
+  catalog_reuse: fiscal-calendar
+  near_miss: lease-amortisation
+  distant_exception: [DEP-BR-097, DEP-EX-14]

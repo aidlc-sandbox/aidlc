@@ -63,8 +63,9 @@ flowchart TB
   ([Gaps and Amendments](amendments.md#what-starts-an-amendment)).
 - **Removing an epic from the Run scope** closes nothing: it only keeps new work from starting.
 
-The Run is over when nothing can start and nothing is open. Nothing is started by that
-verdict: the evaluation that reaches it says so in its summary.
+The Run is over when nothing can start and nothing is open. The evaluation that reaches it says
+so in its summary and, once the Run scope is chosen, dispatches the run report
+([Measuring a Run](measuring.md)); no Agent starts.
 
 ## Choosing the Run scope
 
@@ -139,6 +140,8 @@ event wakes an evaluation, and calls the reusable workflow `evaluate`
    summary: what started, what another evaluation claimed first, what could not be claimed
    (left to the next evaluation), every stopped Work item, and whether the Run is over. A Target
    repository with no `main` yet counts as not existing.
+   When the Run is over and its scope chosen, a small `report` job sends the home repository the
+   `report` dispatch with the agent App's token for the home repository alone.
 3. **`agent`** runs the Claude Code adapter once per Work item
    ([Agents and Runtimes](agents-and-runtimes.md)). The Agent's commit goes onto the claimed
    branch. A Stage whose Agent the adapter does not have yet fails in the adapter's `guard`,
@@ -211,10 +214,6 @@ The ways on are native gestures:
 - **close the pull request, delete the branch and dispatch the stub with no inputs.** The Work
   item can start again from nothing, with no Revision counted, and the dispatch starts whatever
   is missing. An Amendment or Code for a changed Contract takes its next number instead.
-
-## Not built yet
-
-- The Run-over evaluation does not dispatch `report` yet.
 
 ## Portability
 

@@ -1,0 +1,164 @@
+# Measuring a Run
+
+The run report computes the five success criteria of a [Run](../../GLOSSARY.md#workflow) from git
+and pull requests alone: lead time, [First-pass approval](../../GLOSSARY.md#workflow), test
+coverage, reuse and traceability. Three more sections follow, which are not criteria: the planted
+cases, Agent usage per Stage, and Gaps, Amendments and Clarifications per kind of Artifact.
+
+Nothing is stored. Every run reads everything again, so the report can be computed at any time
+and needs no keeping. Every rate shows its counts, and there are no target values. Jira is not a
+source: a decision taken in Jira reaches the pull request as the Proxy reviewer's review
+([ADR-0014](../adr/0014-a-gate-decided-in-jira-is-recorded-as-a-review-by-a-proxy-reviewer.md)),
+and the report reads it there.
+
+## When it runs
+
+The workflow `report` runs in the home repository, with the Delivery repository as its input.
+
+- **When the Run is over.** The [evaluation](run-and-next-work.md) that finds nothing to start
+  and nothing open sends the home repository a `report` dispatch, once `docs/run.yaml` names the
+  Run scope. Before that, a Run whose Architecture is approved has nothing to start either, and
+  nothing to report yet. The evaluation's summary says which of the two it found.
+- **By hand.** The operator dispatches `report` with the name of the Delivery repository. On a
+  Run in progress the report is **partial**: it says so at the top, and shows every figure as it
+  stands.
+
+```mermaid
+flowchart LR
+  eval["evaluation: the Run is over<br>and its scope is chosen"] -- "report dispatch (agent App)" --> guard
+  op[operator, by hand] -- workflow_dispatch --> guard
+  guard[guard] --> read["read (agent)<br>Run history, main, Catalog, Devkit"]
+  read --> cov["coverage, one job per Target<br>fresh build of main"]
+  read --> report[report]
+  cov --> report
+  report --> out[/"job summary<br>artifact run-report: report.md, metrics.json"/]
+```
+
+- **`guard`** holds no secret. It admits the agent App for a dispatch and the operator by hand,
+  and names the Delivery repository. A dispatch only names a repository: nothing it carries is
+  trusted.
+- **`read`** runs in the `agent` environment with the agent App's read-only token. It refuses a
+  repository whose stub does not call this home repository's workflow, then reads the Run
+  history, `main` of the Delivery repository and of each Target that exists, and the Catalog and
+  the Devkit index at the pinned tag.
+- **`coverage`** builds each Target's `main` afresh, one job per Target, as its CI overlay does,
+  and reads its whole-module line coverage. It runs the Run's code, so it holds no secret.
+- **`report`** computes the report and writes it to the job summary and to the artifact
+  `run-report`, with `report.md` and `metrics.json`. A Target whose build left no coverage is
+  "not measured"; the report itself does not fail.
+
+One run at a time per Delivery repository; a newer wake replaces one still waiting. The core is
+[`run-report.ts`](../../product/scripts/core/run-report.ts); the executor is
+[`report.ts`](../../product/scripts/report.ts).
+
+## The Run history
+
+The report reads one snapshot, the **Run history**
+([`run-history.ts`](../../product/scripts/core/run-history.ts)): every pull request of the Run on
+an `aidlc/` branch, in the Delivery repository and in its Targets, with its body and the earlier
+versions of its body, reviews, line comments, comments, commits with their authors, the check
+runs of its head commit, and its state. The [Retrospective](../../GLOSSARY.md#workflow)'s evidence
+pack will be a second function over the same snapshot.
+
+The [Agent records](guardrails-and-audit.md#the-agent-record) are read back from what the adapter
+rendered: the proposal's in the body, each Revision's in its reply. A Revision rewrites the body
+with its own record, so the proposal's survives only in the body's earlier versions, which GitHub
+keeps as the edits of the body. One execution can appear in several versions and in a reply: its
+transcript artifact names it once.
+
+A **Work item** is a branch that carried a pull request of the agent App, or a claim that "next
+work" finds stopped. A pull request a person opened on a Work item branch, such as a probe, is
+not one. "Next work" also says, on the same snapshot, whether the Run is over.
+
+A pull request counts as **merged** only when it was merged into `main`: a branch retargeted to
+another base and merged there passed no Gate.
+
+## The five criteria
+
+**1. Lead time.** From the Delivery repository's first commit to the merge of the Run scope's last
+code pull request: the code of each story of the scope on each Target its Tasks name. While an
+epic of the scope has no stories on `main`, or a code Work item is not merged, the lead time is
+not complete, and the report shows the time so far with the code Work items merged. Per Work
+item, the time runs from the earlier of its first pull request and its first Agent record's start
+to its merge: **agent time** is the sum of its Agent records, **Gate wait** the rest.
+
+**2. First-pass approval**, per type: Planning, Architecture, Stories, Design, Code on a service,
+Code on an app. A Work item has it when merged with no Revision, every commit on its branch by
+the agent App, and one pull request on its branch. The denominator is merged plus stopped Work
+items: a Work item still open does not count yet. Next to it, the mean Revisions, and the Open
+questions of each first proposal, read from the first version of its body with those decided
+since. Amendments and Code for a changed Contract are counted only in their own section.
+
+**3. Coverage.** The whole-module line coverage of a fresh build of each Target's `main`: JaCoCo
+for a service, Jest for an app. The build is the template's own; when its coverage gate fails
+the build, the coverage is read all the same, and the report says the build failed.
+
+**4. Reuse.**
+- The Catalog rate is `reused / (reused + rejected)` over the rows of the
+  [Catalog consultation](artifact-checks.md#the-catalog-consultation); `not-relevant` rows are
+  left out.
+- Realised reuse is the `reuses` of each service that its code on `main` calls, with the same
+  match as the CI overlay's Catalog reuse check
+  ([`target-checks.ts`](../../product/scripts/core/target-checks.ts), `catalogEntriesCalled`).
+- Devkit reuse is the Devkit libraries among each Target's build dependencies.
+
+**5. Traceability.** For each rule (`<code>-BR-nnn`) an epic of the Run scope covers, the chain is
+complete when a story of that epic covers it, that story has a Task, every decision it names is
+on `main`, an `Implements:` commit of one of its Tasks is on `main` of a Target, and a test name
+carries the rule: a JUnit method name, parameterized name or `@DisplayName`, or the title of a
+Jest `describe`, `it` or `test`. The links are read over every story that covers the rule. The
+report lists every missing link, and next to it:
+- the script-checked floor, the [`covers` coverage checks](artifact-checks.md) of the Plan and of
+  each epic of the scope;
+- the rule and example test check of each service, as its CI overlay runs it on the stories
+  whose code is on its `main`.
+
+## The other sections
+
+**Planted cases.** The sandbox's synthetic inputs carry five planted cases. The environment's
+`planted_cases` ([reference](reference.md#environments)) names what the script checks; the key
+itself is in the developer's notes, never where an Agent reads.
+- **Case 1**, a capability the Catalog offers: right when the consultation reuses the entry and an
+  accepted decision lists it in `reuses`. The report adds whether each service's code calls it.
+- **Case 2**, a near miss: right when the consultation rejects the entry citing its own "When not
+  to use", and no decision reuses it.
+- **Case 4**, a rule changed by an exception in a distant section: right when a story of the epic
+  that covers the rule covers it too and tests carry the rule and its examples; wrong when no
+  epic, or no story of a scoped epic, covers it, or when their code is merged without those
+  tests; pending while the epic is outside the Run scope, its stories are not approved or their
+  code is not merged.
+- **Cases 3 and 5** are marked to check by hand.
+
+**Agent usage per Stage.** Per Agent: executions, duration, turns and tokens, summed from the
+Agent records, and the subscription's five-hour and seven-day **utilization deltas**. A delta is
+what an execution's window showed at its end less what the previous execution showed in the same
+window, or the whole value in a window that reset since. Any other use of the subscription in
+between counts too, so a delta is an upper bound.
+
+**Gaps, Amendments and Clarifications.** Per kind of Artifact: the Gaps the agent App's pull
+requests report, the [Amendments](amendments.md) merged, open and closed, and the Clarifications
+in the epics and stories on `main`. Code for a changed Contract has a line of its own.
+
+## Departures from the spec
+
+- A Work item's time starts at its first Agent record when that is earlier than its first pull
+  request, since the Agent works before it opens one.
+- The proposal's Agent record is read from the body's earlier versions, since a Revision rewrites
+  the body.
+- The evaluation dispatches the report only once the Run scope is chosen.
+- The planted cases the script checks are named in the environment file, so that the report has
+  no identifier of the synthetic inputs in its code.
+- Check runs are read only when the agent App may read them. It has no Checks permission in the
+  sandbox, so they stay empty there; the report does not use them.
+
+## Portability
+
+The definitions do not change. In the corporate environment the repositories are private: the
+`coverage` jobs then need a read token to check out each Target, minted in a step that is over
+before the build runs, since the build runs the Run's code. With Copilot through `gh-aw` the
+Agent record holds only what is known before the Agent starts
+([ADR-0013](../adr/0013-release-1-builds-both-runtime-adapters.md)), so the report reads no
+duration from it: agent time needs the linked run's duration, which the report does not read
+yet, and the utilization deltas do not exist. The corporate environment has
+no planted cases, so that section says so. The artifact is readable by whoever can read the home
+repository.

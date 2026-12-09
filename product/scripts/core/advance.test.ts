@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { claimOutcome, claimRepositories, claimsOf, evaluates, evaluationSummary, isWorkItemPullRequest, matrixOf } from "./advance.ts";
+import { claimOutcome, claimRepositories, claimsOf, dispatchesReport, evaluates, evaluationSummary, isWorkItemPullRequest, matrixOf } from "./advance.ts";
 import type { NextWork } from "./next-work.ts";
 
 const DELIVERY = "aidlc-sandbox/depreciation";
@@ -74,7 +74,7 @@ test("the Stage and subject the adapter receives are the two parts of the branch
       ["code", "asset-web/asset-api-1", ""],
     ],
   );
-  const text = evaluationSummary({ delivery: DELIVERY, trigger: "dispatch", work: amendment, outcomes: created, matrix: matrixOf(amendment, created) });
+  const text = evaluationSummary({ delivery: DELIVERY, trigger: "dispatch", work: amendment, outcomes: created, matrix: matrixOf(amendment, created), report: false });
   assert.match(text, /- `aidlc\/amend\/architecture\/DEP-AD-001-2` in `aidlc-sandbox\/depreciation`: claimed, its Agent starts, taking the Gaps of `aidlc-sandbox\/depreciation-asset-api#4`, `aidlc-sandbox\/depreciation#6`/);
 });
 
@@ -90,7 +90,7 @@ test("the summary names what started, the claims another evaluation made first, 
     { repository: DELIVERY, branch: "aidlc/architecture/DEP", created: true },
     { repository: API, branch: "aidlc/code/DEP-E01-S01", created: false },
   ];
-  const text = evaluationSummary({ delivery: DELIVERY, trigger: "push to `main` by `fabio-vitali`", work: { ...work, stopped }, outcomes, matrix: matrixOf(work, outcomes) });
+  const text = evaluationSummary({ delivery: DELIVERY, trigger: "push to `main` by `fabio-vitali`", work: { ...work, stopped }, outcomes, matrix: matrixOf(work, outcomes), report: false });
   assert.match(text, /Evaluation of the Run of `aidlc-sandbox\/depreciation`, woken by push to `main` by `fabio-vitali`/);
   assert.match(text, /- `aidlc\/architecture\/DEP` in `aidlc-sandbox\/depreciation`: claimed, its Agent starts/);
   assert.match(text, /- Revision of `aidlc-sandbox\/depreciation#7` \(`aidlc\/stories\/DEP-E01`\) after the merged Amendment #9: its Agent starts/);
@@ -103,12 +103,14 @@ test("the summary names what started, the claims another evaluation made first, 
 });
 
 test("an evaluation with nothing to start says so, and says the Run is over only when nothing is open either", () => {
-  const waiting = evaluationSummary({ delivery: DELIVERY, trigger: "dispatch", work: quiet, outcomes: [], matrix: [] });
+  const waiting = evaluationSummary({ delivery: DELIVERY, trigger: "dispatch", work: quiet, outcomes: [], matrix: [], report: false });
   assert.match(waiting, /Nothing can start/);
   assert.doesNotMatch(waiting, /Run is over/);
   assert.doesNotMatch(waiting, /Claimed branches/);
-  const over = evaluationSummary({ delivery: DELIVERY, trigger: "dispatch", work: { ...quiet, runOver: true }, outcomes: [], matrix: [] });
-  assert.match(over, /\*\*The Run is over:\*\* nothing can start and nothing is open/);
+  const over = evaluationSummary({ delivery: DELIVERY, trigger: "dispatch", work: { ...quiet, runOver: true }, outcomes: [], matrix: [], report: true });
+  assert.match(over, /\*\*The Run is over:\*\* nothing can start and nothing is open\.\nThe run report is dispatched\./);
+  const unscoped = evaluationSummary({ delivery: DELIVERY, trigger: "dispatch", work: { ...quiet, runOver: true }, outcomes: [], matrix: [], report: false });
+  assert.match(unscoped, /No run report: the Run scope is not chosen yet/);
 });
 
 test("only a pull request from a Work item branch of the repository itself is read: a fork can name its branch like one", () => {
@@ -139,7 +141,15 @@ test("the claim token is scoped to the repositories the evaluation claims in, by
 test("a claim that could not be made is named in the summary, and starts nothing", () => {
   const outcomes = [{ repository: DELIVERY, branch: "aidlc/architecture/DEP", created: false, failed: "500 {}" }];
   assert.deepEqual(matrixOf(work, outcomes).filter((m) => m.pull_request === 0), []);
-  const text = evaluationSummary({ delivery: DELIVERY, trigger: "dispatch", work: quiet, outcomes, matrix: [] });
+  const text = evaluationSummary({ delivery: DELIVERY, trigger: "dispatch", work: quiet, outcomes, matrix: [], report: false });
   assert.match(text, /- `aidlc\/architecture\/DEP` in `aidlc-sandbox\/depreciation`: could not be claimed \(500 \{\}\); the next evaluation tries again/);
   assert.doesNotMatch(text, /already claimed/);
+});
+
+test("the evaluation that finds the Run over dispatches the report once the Run scope is chosen", () => {
+  assert.equal(dispatchesReport({ runOver: true }, ["DEP-E01"]), true);
+  assert.equal(dispatchesReport({ runOver: true }, "all"), true);
+  // Architecture approved, no `docs/run.yaml`: nothing starts and nothing is open, but there is nothing to report.
+  assert.equal(dispatchesReport({ runOver: true }, []), false);
+  assert.equal(dispatchesReport({ runOver: false }, ["DEP-E01"]), false);
 });

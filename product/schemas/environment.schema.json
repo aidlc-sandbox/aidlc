@@ -12,7 +12,8 @@
     "threat_detection",
     "github",
     "roles",
-    "jira"
+    "jira",
+    "planted_cases"
   ],
   "properties": {
     "runtime": {
@@ -323,6 +324,40 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "planted_cases": {
+      "description": "The planted cases' key that the run report checks by script: the sandbox's synthetic inputs only. Null in an environment whose inputs are real.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "catalog_reuse",
+        "near_miss",
+        "distant_exception"
+      ],
+      "properties": {
+        "catalog_reuse": {
+          "description": "Case 1: the Catalog entry that offers what the specification describes as built locally.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+        },
+        "near_miss": {
+          "description": "Case 2: the Catalog entry that looks right and whose \"When not to use\" rules it out.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+        },
+        "distant_exception": {
+          "description": "Case 4: the rule of the exception in a distant section, then its worked examples, that stories and tests must carry.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9]*-(BR|EX)-\\d+$"
           }
         }
       }

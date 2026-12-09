@@ -67,7 +67,7 @@ checks the architecture decisions under `docs/adr/`:
   identifier in `reuses` that is neither in the Catalog nor in the Devkit is an error; Devkit
   entries are not consulted.
 
-The reuse rate of the run report is counted from the same rows.
+The reuse rate of the [run report](measuring.md#the-five-criteria) is counted from the same rows.
 
 ## Architecture decisions and the manifest
 
