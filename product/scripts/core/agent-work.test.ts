@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { agentPrompt, artifactNames, executionNote, branchOf, canaryProblems, codeInputsProblem, failureCause, identityOf, recordInputs, stageInputOf, stageOf, subjectNameOf, subjectOf, viewPaths, workItemOf, workOf, type ContractCodeItem, type FullAgentDefinition } from "./agent-work.ts";
+import { agentPrompt, artifactNames, branchOf, canaryProblems, codeInputsProblem, failureCause, identityOf, recordInputs, stageInputOf, stageOf, subjectNameOf, subjectOf, viewPaths, workItemOf, workOf, type ContractCodeItem, type FullAgentDefinition } from "./agent-work.ts";
 
 const planning: FullAgentDefinition = {
   name: "planning",
@@ -221,13 +221,6 @@ test("a Revision's prompt says which Revision it is and where the reviews are, b
   assert.match(prompt, /Read `\/home\/runner\/work\/_temp\/aidlc\/input\/review.md`/);
   assert.match(prompt, /write the reply file `\/home\/runner\/work\/_temp\/aidlc\/output\/revision-reply.md`/);
   assert.ok(prompt.endsWith("Your job, as first given:\n\nPropose the Plan.\n"));
-});
-
-test("on gh-aw, execution.md says what this execution is, as the Claude Code prompt does", () => {
-  assert.match(executionNote(workOf(input)), /^# This execution is a proposal\n\nNothing of yours is open for `aidlc\/planning\/DEP` yet/);
-  const note = executionNote(workOf(revision));
-  assert.match(note, /^# This execution is Revision 2 of 5\n\nYour pull request #1 is open/);
-  assert.ok(agentPrompt(workOf(revision), "x").includes(note));
 });
 
 test("a Revision's record names each review with its author, and the branch it read", () => {

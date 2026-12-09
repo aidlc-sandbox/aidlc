@@ -150,18 +150,14 @@ output, keeps the transcript and publishes nothing; `notify` then says so on the
 
 ## Portability
 
+The cores on this page belong to the Claude Code adapter, which runs only in the sandbox; its
+checks of the changed paths and its publishing are what `gh-aw` provides itself, so they are
+not ported ([ADR-0007](../adr/0007-the-claude-code-adapter-runs-the-cli-in-the-shape-of-gh-aw.md)).
 On `gh-aw` ([ADR-0013](../adr/0013-release-1-builds-both-runtime-adapters.md)) the same
-definition is compiled into one workflow per Agent
-([Agents and Runtimes](agents-and-runtimes.md#how-the-gh-aw-adapter-runs-an-agent)), and these
-guardrails come with it: the refusal of agent configuration and the read-only view run in its
-agent job before the Agent, and the path check runs in its `safe_outputs` job, where no code of
-the Agent ran, on the change rebuilt from `gh-aw`'s bundle, before any safe output publishes.
-`gh-aw` adds its own layers: its network firewall, its threat detection and its
-`allowed-files` and `protected-files`. The Agent record holds only what is known before the
-Agent starts, plus a link to the workflow run. The fixed denials differ: the Claude engine of
-`gh-aw` allows `Task` and `Skill`, an accepted difference of the
-[runtime mapping table](../../product/runtime-mapping.md).
+definition is compiled into a workflow instead, and the Agent record holds only what is known
+before the Agent starts, plus a link to the workflow run. The refusal of agent configuration, the protected paths and
+the fixed denials do not depend on the Runtime.
 
 Reading a Revision's reviews, and leaving out the text of people who own no part of the pull
-request, is the `read` job, which both adapters share; the login guard of the job that calls
-the generated workflow decides who starts an Agent, as it does for the Claude Code adapter.
+request, is the adapter's own code and is not ported: on `gh-aw` the workflow's own triggers and
+its role check decide whose review starts an Agent, and the corporate repositories are private.
