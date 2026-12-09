@@ -59,6 +59,27 @@ corporate ones only in `engine:`, across repositories included. Since `guard`, `
   - `gh-aw` opens an issue when a run fails and comments "Commit pushed" on a Revision. Both
     are accepted differences, and `revision_limit` counts only the Agent's reply comments.
 
+- **What building it showed** (amended on 2026-12-09).
+  - A called workflow may not ask for more than its caller grants, even in a job it skips: the
+    run fails at startup (seen on 2026-12-09). The compiled `safe_outputs` and `conclusion`
+    jobs ask for write on contents, issues and pull requests, so every caller of `agent`, up to
+    the stubs, grants that, and the stubs written before were changed once. The workflow
+    invariants refuse a write grant on any other job, and the generated jobs still publish only
+    with the App's credentials.
+  - The path check of the Claude Code adapter runs in steps of the `safe_outputs` job, before
+    any safe output, on the change rebuilt from `gh-aw`'s bundle. `allowed-files` and
+    `protected-files` stay as `gh-aw`'s own layer.
+  - The prompt is compiled once, so what one execution is, and the frame of its body and reply,
+    are files the agent job writes into the same view before the Agent. The Agent prints the
+    title, the body and the reply with a product script and passes them to the safe outputs.
+  - `gh-aw` removes HTML comments from what it publishes, so the adapter's markers are written
+    as inline code there. Its failure issue is off: `notify` posts "Work item stopped" on both
+    adapters.
+  - The Design images are not rendered on `gh-aw` yet, an accepted difference until the render
+    runs before the safe outputs.
+  - `gh aw compile` needs no secret: `test` generates and compiles with none, and fails on any
+    difference.
+
 ## Proof in the sandbox
 
 - **Every change.** On every change to `product/`, CI runs generation and `gh aw compile`.

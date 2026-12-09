@@ -6,8 +6,11 @@ An [Agent](../../GLOSSARY.md#language) is written once, independently of the
 ([ADR-0006](../adr/0006-agents-are-defined-once-only-the-claude-code-adapter-is-built.md)). The
 sandbox runs the Claude Code adapter, which runs the Claude Code CLI itself, in the shape of
 `gh-aw` ([ADR-0007](../adr/0007-the-claude-code-adapter-runs-the-cli-in-the-shape-of-gh-aw.md)).
-This page starts with what an Agent is made of and how the Claude Code adapter runs one; the
-`gh-aw` adapter is added when it is built.
+Release 1 also builds the `gh-aw` adapter, generated from the same definitions, for the
+corporate environment on GitHub Copilot
+([ADR-0013](../adr/0013-release-1-builds-both-runtime-adapters.md)). The environment file's
+`runtime` picks one ([reference](reference.md#environments)). This page starts with what an
+Agent is made of, then how each adapter runs one.
 
 ## What an Agent is made of
 
@@ -304,6 +307,75 @@ a marker. After the run it removes them and fails unless the CLI listed no Skill
 command and no message of the Agent carries a marker. It is run again whenever the pinned CLI
 version changes.
 
+## How the `gh-aw` adapter runs an Agent
+
+With `runtime: gh-aw` in the environment file, the reusable workflow `agent` runs the same
+`guard` and `read`, skips `agent` and `publish`, and calls instead the generated workflow of the
+Agent the guard names. Nothing else changes: start-run, the evaluation, "next work", the
+review gestures and `notify` are the same jobs, so switching `runtime` is the whole switch.
+
+```mermaid
+flowchart TB
+  definition[/Agent definition, Skills, Product instruction file/] --> generate[generation: one source per Agent, gh aw compile]
+  generate --> locks[/committed sources and lock files/]
+  guard[guard: the Agent, the runtime, the logins admitted] --> read[read: for a Revision, the reviews; for an Amendment, the Gaps]
+  read --> runtime{runtime in the environment file}
+  runtime -- claude-code --> agentjob[agent job: view, claude -p, patch]
+  agentjob --> publish[publish: path check, Design images, App token, pull request]
+  runtime -- gh-aw --> call[gh-aw-agent job: calls the Agent's lock file]
+  locks --> call
+  subgraph ghaw [the Agent's gh-aw workflow]
+    steps[agent job's own steps: the same view, execution.md, the publication frame] --> engine[engine claude or copilot, in gh-aw's sandbox]
+    engine --> detection[threat detection]
+    detection --> check[safe_outputs: the same path check]
+    check --> outputs[safe outputs with the App's credentials: pull request, push, body, reply]
+  end
+  call --> steps
+  publish --> notify[notify: Work item stopped, after a failure]
+  outputs --> notify
+```
+
+**Generation.** `npm run generate:gh-aw -- <environment>` writes one source per Agent definition,
+`.github/workflows/aidlc-agent-<agent>.md`, and runs `gh aw compile` with the `gh-aw` the
+environment file pins; the developer commits the sources, the lock files and `gh-aw`'s
+`actions-lock.json`. The source's front matter comes from the definition and the environment
+file: the engine and its version, the model and effort, the limits, the tools and commands, what
+the Agent may write, and the safe outputs. Its prompt inlines the Product instruction file, the
+definition's body and every file of each Skill it names; no `.agent.md` and no `AGENTS.md` is
+written. `test` regenerates them with no secret and fails on any difference or compile error,
+so a change to a definition, a Skill or the Product instruction file comes with its regenerated
+workflows. How each field and behaviour maps, and what is proven of it, is the
+[runtime mapping table](../../product/runtime-mapping.md).
+
+**The run.** The job `gh-aw-<agent>` carries the same login guard as `agent` and the same queue
+per branch. In the generated workflow:
+
+1. the agent job's own steps, before the Agent, refuse agent configuration in the working tree
+   and build the same view as the Claude Code adapter, with two more inputs: `execution.md`,
+   which says whether this execution proposes, revises or amends (the prompt is compiled once),
+   and the frame of what it publishes. For Code they install the Devkit or the application's
+   dependencies and bring the Contract copies in line;
+2. the Agent runs in `gh-aw`'s sandbox, behind its network firewall. When its Skill's
+   self-check passes it runs `gh-aw-publish.ts` for the title, the body and, in a Revision, the
+   reply, and hands them unchanged to the safe-output tools;
+3. threat detection runs at `gh-aw`'s default, unless the environment file turns it off;
+4. the `safe_outputs` job, where no code of the Agent ran, first runs the
+   [path check](guardrails-and-audit.md#after-the-agent-the-path-check) on the change rebuilt from `gh-aw`'s bundle, then
+   publishes with the agent App's credentials: a pull request on the Work item's branch, a
+   draft for Code, or for a Revision the push, the body and the reply.
+
+The body is the one [What happens at a Gate](gate.md) describes, with these differences: links
+point at the Work item's branch, since no commit exists when it is written; the markers that
+count Revisions and name an Amendment's answers are inline code, since `gh-aw` removes HTML
+comments; the Agent record holds what is known before the run and a link to the run, where
+`gh aw audit` reads turns, tokens and denials; and Design publishes its mocks without the
+rendered images. Each is a row of the mapping table.
+
+**Grants.** A called workflow may not ask for more than its caller grants, even in a job it
+skips. The generated jobs that publish ask for write on contents, issues and pull requests, so
+every caller up to the [stub](repositories.md) grants that; the workflow invariants refuse any
+other job that asks for it ([Guardrails and audit](guardrails-and-audit.md)).
+
 ## The code quality bar
 
 A code pull request in a Target repository is checked by the Target's CI overlay, the `checks`
@@ -374,18 +446,23 @@ Design, and to the Tech Lead.
 
 ## Portability
 
-On `gh-aw` ([ADR-0013](../adr/0013-release-1-builds-both-runtime-adapters.md)) the same
-definition, Skills and Product instruction file are compiled into one workflow per Agent, with
-the Skills and the instruction file inlined into the prompt and `safe-outputs` in place of the
-`publish` job. The reusable workflow `agent`, its view and its patch are the sandbox's
-Claude Code adapter and are not ported. Definitions, Skills and the instruction file move
-unchanged, and the real Standards replace the synthetic ones without touching a Skill.
+The corporate environment runs the [`gh-aw` adapter](#how-the-gh-aw-adapter-runs-an-agent)
+([ADR-0013](../adr/0013-release-1-builds-both-runtime-adapters.md)): the move sets `runtime`,
+`engine` and the pinned versions in its environment file, puts the Copilot token in the `agent`
+environment, regenerates the workflows and commits them. Definitions, Skills, the Product
+instruction file, `guard`, the evaluation and the reviewers' gestures do not change, and the
+real Standards replace the synthetic ones without touching a Skill. What `engine: copilot`
+changes is listed as "unverified on Copilot" in the
+[runtime mapping table](../../product/runtime-mapping.md); the move proves each of those rows.
+The Claude Code adapter's `agent` and `publish` jobs stay as the sandbox's test bench and are
+not ported. On a corporate runner, `gh-aw`'s firewall needs the registries the Code Agents
+build with; its defaults and the `java` and `node` ecosystems are what the sources allow.
 
 The Design images need a headless Chrome on the runner that renders them: GitHub's hosted
 Ubuntu runners have one, and a corporate self-hosted runner needs it installed, or `CHROME`
-naming it. The renderer and its checks are product scripts, so `gh-aw` runs the same
-`design.ts render` before its `safe-outputs` push; the static kit comes from the Devkit at the
-pinned tag on both runtimes.
+naming it. The static kit comes from the Devkit at the pinned tag. On `gh-aw` the images are
+not rendered yet: a design proposal there carries its mocks only, an accepted difference of the
+mapping table.
 
 The product's checks of a Target are product scripts and run the same under `gh-aw`, which
 only replaces how the Code Agent runs. `deployment` downloads `kustomize` and `kubeconform` from

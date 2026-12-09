@@ -169,7 +169,13 @@ A stub is a workflow of a Run repository with no logic. It calls a reusable work
 home repository at `@main` and passes `secrets: inherit`; without it the callee resolves the
 caller's `agent` environment with empty secrets. A fixed product therefore reaches every Run at
 its next event, and stubs are never migrated, so the events a stub listens to are the whole
-contract between a Run repository and the Product. The Delivery repository has two:
+contract between a Run repository and the Product. The `aidlc` stub also grants its callee
+write on contents, issues and pull requests: a called workflow may not ask for more than its
+caller grants, even in a job it skips, and the `gh-aw` adapter's generated jobs ask for that
+([Agents and Runtimes](agents-and-runtimes.md#how-the-gh-aw-adapter-runs-an-agent)). Every other
+job of the Product reads with the run's token and writes with an App's. The stubs written before
+that adapter granted read only, and were changed once when it landed. The Delivery repository
+has two:
 
 - **`aidlc`** passes every event that can concern the Run to the reusable workflow `aidlc`: a
   push to `main` and a dispatch with no inputs, which wake an

@@ -107,8 +107,13 @@ jobs:
     needs: guard
     if: needs.guard.outputs.evaluate == 'true'
     uses: ./.github/workflows/evaluate.yml
+    # What the gh-aw adapter's generated jobs ask for: a called workflow may not ask for more than
+    # its caller grants, even in a job it skips (ADR-0013). Only those jobs ask for it.
     permissions:
-      contents: read
+      actions: read
+      contents: write
+      issues: write
+      pull-requests: write
     secrets: inherit
     with:
       delivery: ${{ needs.guard.outputs.delivery }}
@@ -120,8 +125,13 @@ jobs:
     needs: [guard, evaluate]
     if: ${{ !cancelled() && needs.evaluate.outputs.started != '' && needs.evaluate.outputs.started != '[]' }}
     uses: ./.github/workflows/evaluate.yml
+    # What the gh-aw adapter's generated jobs ask for: a called workflow may not ask for more than
+    # its caller grants, even in a job it skips (ADR-0013). Only those jobs ask for it.
     permissions:
-      contents: read
+      actions: read
+      contents: write
+      issues: write
+      pull-requests: write
     secrets: inherit
     with:
       delivery: ${{ needs.guard.outputs.delivery }}
@@ -137,8 +147,13 @@ jobs:
       group: revise-${{ github.repository }}-${{ needs.guard.outputs.revise_pull_request }}
       cancel-in-progress: false
     uses: ./.github/workflows/agent.yml
+    # What the gh-aw adapter's generated jobs ask for: a called workflow may not ask for more than
+    # its caller grants, even in a job it skips (ADR-0013). Only those jobs ask for it.
     permissions:
-      contents: read
+      actions: read
+      contents: write
+      issues: write
+      pull-requests: write
     secrets: inherit
     with:
       stage: ${{ needs.guard.outputs.revise_stage }}
@@ -152,8 +167,13 @@ jobs:
     needs: [guard, revise]
     if: ${{ !cancelled() && needs.revise.outputs.published != '' }}
     uses: ./.github/workflows/evaluate.yml
+    # What the gh-aw adapter's generated jobs ask for: a called workflow may not ask for more than
+    # its caller grants, even in a job it skips (ADR-0013). Only those jobs ask for it.
     permissions:
-      contents: read
+      actions: read
+      contents: write
+      issues: write
+      pull-requests: write
     secrets: inherit
     with:
       delivery: ${{ needs.guard.outputs.delivery }}

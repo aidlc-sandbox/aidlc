@@ -320,10 +320,48 @@ export function agentRecordSection(record: AgentRecord, context: RecordContext):
   ].join("\n");
 }
 
-export type Footer = { branch: string; commit: string; productSha: string };
+/** What the gh-aw adapter knows before the Agent runs: its record holds that and a link to the run (ADR-0013). */
+export type PreRunRecordContext = Omit<RecordContext, "cliVersion" | "transcript"> & {
+  /** `gh-aw v1.2.2, engine claude (Claude Code CLI 2.1.337)`: the Runtime as the environment file pins it. */
+  runtime: string;
+  /** The model alias the definition names; the engine resolves it. */
+  model: string;
+  runUrl: string;
+};
+
+/** The Agent record on gh-aw: no transcript reaches the adapter, so the run's own logs say how it ran. */
+export function preRunRecordSection(context: PreRunRecordContext): string {
+  const rows: Array<[string, string]> = [
+    ["Agent", `\`${context.agent}\`, defined in [\`product/agents/${context.agent}.md\`](${context.definitionUrl})`],
+    ["Product", `\`${context.productRepository}@${short(context.productSha)}\``],
+    ["Runtime", `${context.runtime}, gh-aw adapter`],
+    ["Model", `\`${context.model}\`, effort \`${context.effort}\``],
+    ["Ran", `from ${context.startedAt.slice(0, 16).replace("T", " ")} UTC, at most ${context.maxTurns} turns`],
+    ["How it ran", `turns, tokens, denials and the transcript are in [the run](${context.runUrl}): \`gh aw audit\` with its id`],
+  ];
+  return [
+    `<details><summary><b>${context.label ?? "Agent record"}</b> · <code>${context.agent}</code> · ${shortModel(context.model) ?? context.model} · before the run</summary>`,
+    "",
+    "| | |",
+    "| --- | --- |",
+    ...rows.map(([name, value]) => `| ${name} | ${value} |`),
+    "",
+    "**Inputs**",
+    "",
+    "| Input | Origin |",
+    "| --- | --- |",
+    ...context.inputs.map((input) => `| ${cell(input.input)} | ${cell(input.origin)} |`),
+    "",
+    "</details>",
+  ].join("\n");
+}
+
+/** The footer names the proposal's commit; on gh-aw it is not known when the body is written. */
+export type Footer = { branch: string; commit: string | null; productSha: string };
 
 export function footer(f: Footer): string {
-  return `---\n<sub>Northwind AI-SDLC · Work item <code>${f.branch}</code> · proposal at <code>${short(f.commit)}</code> · product <code>${short(f.productSha)}</code></sub>`;
+  const proposal = f.commit === null ? "" : ` · proposal at <code>${short(f.commit)}</code>`;
+  return `---\n<sub>Northwind AI-SDLC · Work item <code>${f.branch}</code>${proposal} · product <code>${short(f.productSha)}</code></sub>`;
 }
 
 /**

@@ -37,6 +37,14 @@
 #   in the run's summary next to the claim. A job killed by its `timeout-minutes` ends
 #   `cancelled`, and a job after it whose `if` says `failure() || cancelled()` is skipped (seen
 #   on 2026-12-08, ticket 64): `notify` says `always()` and reads the results itself.
+# - The gh-aw adapter (ADR-0013) shares `guard`, `read` and `notify`. When the environment file
+#   says `runtime: gh-aw`, `agent` and `publish` are skipped and the job `gh-aw-<agent>` of the
+#   Agent the guard names calls its generated workflow, `aidlc-agent-<agent>.lock.yml`, with what
+#   `guard` and `read` decided. That workflow builds the same view before the Agent, runs the
+#   path check in its `safe_outputs` job before anything is published, and publishes with the
+#   agent App's credentials. A called workflow's jobs may not ask for more than its caller grants,
+#   even when they are skipped (seen on 2026-12-09): every caller of `agent` grants what the
+#   generated jobs ask, and only these jobs use it.
 name: agent
 
 on:
@@ -44,7 +52,7 @@ on:
     outputs:
       published:
         description: "The number of the pull request opened or revised; empty when nothing was published"
-        value: ${{ jobs.publish.outputs.pull_request }}
+        value: ${{ jobs.publish.outputs.pull_request || jobs.gh-aw-published.outputs.pull_request }}
     inputs:
       stage:
         description: "The Stage, the first part of the Work item's branch aidlc/<stage>/<subject>"
@@ -93,6 +101,8 @@ jobs:
       contents: read
     outputs:
       actors: ${{ steps.plan.outputs.actors }}
+      agent: ${{ steps.plan.outputs.agent }}
+      runtime: ${{ steps.plan.outputs.runtime }}
       timeout: ${{ steps.plan.outputs.timeout }}
       max_turns: ${{ steps.plan.outputs.max_turns }}
       job_timeout: ${{ steps.plan.outputs.job_timeout }}
@@ -247,7 +257,7 @@ jobs:
   agent:
     needs: [guard, read]
     # The admitted logins only: the agent environment holds the subscription token and the App's key.
-    if: needs.read.outputs.run_agent == 'true' && contains(fromJSON(needs.guard.outputs.actors), github.actor) && contains(fromJSON(needs.guard.outputs.actors), github.triggering_actor)
+    if: needs.guard.outputs.runtime == 'claude-code' && needs.read.outputs.run_agent == 'true' && contains(fromJSON(needs.guard.outputs.actors), github.actor) && contains(fromJSON(needs.guard.outputs.actors), github.triggering_actor)
     runs-on: ubuntu-latest
     environment: agent
     timeout-minutes: ${{ fromJSON(needs.guard.outputs.job_timeout) }}
@@ -482,7 +492,7 @@ jobs:
 
   publish:
     needs: [guard, read, agent]
-    if: contains(fromJSON(needs.guard.outputs.actors), github.actor) && contains(fromJSON(needs.guard.outputs.actors), github.triggering_actor)
+    if: needs.guard.outputs.runtime == 'claude-code' && contains(fromJSON(needs.guard.outputs.actors), github.actor) && contains(fromJSON(needs.guard.outputs.actors), github.triggering_actor)
     runs-on: ubuntu-latest
     environment: agent
     timeout-minutes: 10
@@ -605,8 +615,210 @@ jobs:
           TRANSCRIPT: ${{ needs.guard.outputs.transcript }}
         run: node home/product/scripts/agent-job.ts publish home "$GITHUB_WORKSPACE/work" "$RUNNER_TEMP/changes"
 
+  # The gh-aw adapter: the generated workflow of the Agent the guard names (ADR-0013).
+  gh-aw-planning:
+    needs: [guard, read]
+    if: needs.guard.outputs.runtime == 'gh-aw' && needs.guard.outputs.agent == 'planning' && needs.read.outputs.run_agent == 'true' && contains(fromJSON(needs.guard.outputs.actors), github.actor) && contains(fromJSON(needs.guard.outputs.actors), github.triggering_actor)
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+      pull-requests: write
+    concurrency:
+      group: agent-${{ inputs.repository }}-${{ needs.guard.outputs.branch }}
+      cancel-in-progress: false
+    uses: ./.github/workflows/aidlc-agent-planning.lock.yml
+    secrets: inherit
+    with:
+      stage: ${{ inputs.stage }}
+      subject: ${{ inputs.subject }}
+      repository: ${{ inputs.repository }}
+      delivery: ${{ inputs.delivery }}
+      trigger: ${{ inputs.trigger }}
+      pull_request: ${{ inputs.pull_request }}
+      answers: ${{ inputs.answers }}
+      ref: ${{ needs.read.outputs.ref }}
+      read_inputs: ${{ needs.read.outputs.inputs }}
+      revision_input: ${{ needs.guard.outputs.revision_input }}
+      delivery_sha: ${{ needs.guard.outputs.delivery_sha }}
+      reads: ${{ needs.guard.outputs.reads }}
+      reference_repository: ${{ needs.guard.outputs.reference_repository }}
+      reference_tag: ${{ needs.guard.outputs.reference_tag }}
+      target_kind: ${{ needs.guard.outputs.target_kind }}
+
+  gh-aw-architecture:
+    needs: [guard, read]
+    if: needs.guard.outputs.runtime == 'gh-aw' && needs.guard.outputs.agent == 'architecture' && needs.read.outputs.run_agent == 'true' && contains(fromJSON(needs.guard.outputs.actors), github.actor) && contains(fromJSON(needs.guard.outputs.actors), github.triggering_actor)
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+      pull-requests: write
+    concurrency:
+      group: agent-${{ inputs.repository }}-${{ needs.guard.outputs.branch }}
+      cancel-in-progress: false
+    uses: ./.github/workflows/aidlc-agent-architecture.lock.yml
+    secrets: inherit
+    with:
+      stage: ${{ inputs.stage }}
+      subject: ${{ inputs.subject }}
+      repository: ${{ inputs.repository }}
+      delivery: ${{ inputs.delivery }}
+      trigger: ${{ inputs.trigger }}
+      pull_request: ${{ inputs.pull_request }}
+      answers: ${{ inputs.answers }}
+      ref: ${{ needs.read.outputs.ref }}
+      read_inputs: ${{ needs.read.outputs.inputs }}
+      revision_input: ${{ needs.guard.outputs.revision_input }}
+      delivery_sha: ${{ needs.guard.outputs.delivery_sha }}
+      reads: ${{ needs.guard.outputs.reads }}
+      reference_repository: ${{ needs.guard.outputs.reference_repository }}
+      reference_tag: ${{ needs.guard.outputs.reference_tag }}
+      target_kind: ${{ needs.guard.outputs.target_kind }}
+
+  gh-aw-stories:
+    needs: [guard, read]
+    if: needs.guard.outputs.runtime == 'gh-aw' && needs.guard.outputs.agent == 'stories' && needs.read.outputs.run_agent == 'true' && contains(fromJSON(needs.guard.outputs.actors), github.actor) && contains(fromJSON(needs.guard.outputs.actors), github.triggering_actor)
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+      pull-requests: write
+    concurrency:
+      group: agent-${{ inputs.repository }}-${{ needs.guard.outputs.branch }}
+      cancel-in-progress: false
+    uses: ./.github/workflows/aidlc-agent-stories.lock.yml
+    secrets: inherit
+    with:
+      stage: ${{ inputs.stage }}
+      subject: ${{ inputs.subject }}
+      repository: ${{ inputs.repository }}
+      delivery: ${{ inputs.delivery }}
+      trigger: ${{ inputs.trigger }}
+      pull_request: ${{ inputs.pull_request }}
+      answers: ${{ inputs.answers }}
+      ref: ${{ needs.read.outputs.ref }}
+      read_inputs: ${{ needs.read.outputs.inputs }}
+      revision_input: ${{ needs.guard.outputs.revision_input }}
+      delivery_sha: ${{ needs.guard.outputs.delivery_sha }}
+      reads: ${{ needs.guard.outputs.reads }}
+      reference_repository: ${{ needs.guard.outputs.reference_repository }}
+      reference_tag: ${{ needs.guard.outputs.reference_tag }}
+      target_kind: ${{ needs.guard.outputs.target_kind }}
+
+  gh-aw-design:
+    needs: [guard, read]
+    if: needs.guard.outputs.runtime == 'gh-aw' && needs.guard.outputs.agent == 'design' && needs.read.outputs.run_agent == 'true' && contains(fromJSON(needs.guard.outputs.actors), github.actor) && contains(fromJSON(needs.guard.outputs.actors), github.triggering_actor)
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+      pull-requests: write
+    concurrency:
+      group: agent-${{ inputs.repository }}-${{ needs.guard.outputs.branch }}
+      cancel-in-progress: false
+    uses: ./.github/workflows/aidlc-agent-design.lock.yml
+    secrets: inherit
+    with:
+      stage: ${{ inputs.stage }}
+      subject: ${{ inputs.subject }}
+      repository: ${{ inputs.repository }}
+      delivery: ${{ inputs.delivery }}
+      trigger: ${{ inputs.trigger }}
+      pull_request: ${{ inputs.pull_request }}
+      answers: ${{ inputs.answers }}
+      ref: ${{ needs.read.outputs.ref }}
+      read_inputs: ${{ needs.read.outputs.inputs }}
+      revision_input: ${{ needs.guard.outputs.revision_input }}
+      delivery_sha: ${{ needs.guard.outputs.delivery_sha }}
+      reads: ${{ needs.guard.outputs.reads }}
+      reference_repository: ${{ needs.guard.outputs.reference_repository }}
+      reference_tag: ${{ needs.guard.outputs.reference_tag }}
+      target_kind: ${{ needs.guard.outputs.target_kind }}
+
+  gh-aw-code-service:
+    needs: [guard, read]
+    if: needs.guard.outputs.runtime == 'gh-aw' && needs.guard.outputs.agent == 'code-service' && needs.read.outputs.run_agent == 'true' && contains(fromJSON(needs.guard.outputs.actors), github.actor) && contains(fromJSON(needs.guard.outputs.actors), github.triggering_actor)
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+      pull-requests: write
+    concurrency:
+      group: agent-${{ inputs.repository }}-${{ needs.guard.outputs.branch }}
+      cancel-in-progress: false
+    uses: ./.github/workflows/aidlc-agent-code-service.lock.yml
+    secrets: inherit
+    with:
+      stage: ${{ inputs.stage }}
+      subject: ${{ inputs.subject }}
+      repository: ${{ inputs.repository }}
+      delivery: ${{ inputs.delivery }}
+      trigger: ${{ inputs.trigger }}
+      pull_request: ${{ inputs.pull_request }}
+      answers: ${{ inputs.answers }}
+      ref: ${{ needs.read.outputs.ref }}
+      read_inputs: ${{ needs.read.outputs.inputs }}
+      revision_input: ${{ needs.guard.outputs.revision_input }}
+      delivery_sha: ${{ needs.guard.outputs.delivery_sha }}
+      reads: ${{ needs.guard.outputs.reads }}
+      reference_repository: ${{ needs.guard.outputs.reference_repository }}
+      reference_tag: ${{ needs.guard.outputs.reference_tag }}
+      target_kind: ${{ needs.guard.outputs.target_kind }}
+
+  gh-aw-code-app:
+    needs: [guard, read]
+    if: needs.guard.outputs.runtime == 'gh-aw' && needs.guard.outputs.agent == 'code-app' && needs.read.outputs.run_agent == 'true' && contains(fromJSON(needs.guard.outputs.actors), github.actor) && contains(fromJSON(needs.guard.outputs.actors), github.triggering_actor)
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+      pull-requests: write
+    concurrency:
+      group: agent-${{ inputs.repository }}-${{ needs.guard.outputs.branch }}
+      cancel-in-progress: false
+    uses: ./.github/workflows/aidlc-agent-code-app.lock.yml
+    secrets: inherit
+    with:
+      stage: ${{ inputs.stage }}
+      subject: ${{ inputs.subject }}
+      repository: ${{ inputs.repository }}
+      delivery: ${{ inputs.delivery }}
+      trigger: ${{ inputs.trigger }}
+      pull_request: ${{ inputs.pull_request }}
+      answers: ${{ inputs.answers }}
+      ref: ${{ needs.read.outputs.ref }}
+      read_inputs: ${{ needs.read.outputs.inputs }}
+      revision_input: ${{ needs.guard.outputs.revision_input }}
+      delivery_sha: ${{ needs.guard.outputs.delivery_sha }}
+      reads: ${{ needs.guard.outputs.reads }}
+      reference_repository: ${{ needs.guard.outputs.reference_repository }}
+      reference_tag: ${{ needs.guard.outputs.reference_tag }}
+      target_kind: ${{ needs.guard.outputs.target_kind }}
+
+  # What the gh-aw workflow published: the pull request it opened, or the one it replied on.
+  gh-aw-published:
+    needs: [gh-aw-planning, gh-aw-architecture, gh-aw-stories, gh-aw-design, gh-aw-code-service, gh-aw-code-app]
+    if: always() && contains(needs.*.result, 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    outputs:
+      pull_request: ${{ steps.published.outputs.pull_request }}
+    steps:
+      - name: Name the pull request
+        id: published
+        env:
+          CREATED: ${{ join(needs.*.outputs.created_pr_number, '') }}
+          REPLIED: ${{ join(needs.*.outputs.comment_id, '') }}
+          PULL_REQUEST: ${{ inputs.pull_request }}
+        run: |
+          if [ -n "$CREATED" ]; then echo "pull_request=$CREATED" >> "$GITHUB_OUTPUT"
+          elif [ -n "$REPLIED" ] && [ "$PULL_REQUEST" != 0 ]; then echo "pull_request=$PULL_REQUEST" >> "$GITHUB_OUTPUT"
+          fi
+
   notify:
-    needs: [guard, read, agent, publish]
+    needs: [guard, read, agent, publish, gh-aw-planning, gh-aw-architecture, gh-aw-stories, gh-aw-design, gh-aw-code-service, gh-aw-code-app]
     # Only after a job of the adapter failed or was cancelled, and only for the admitted logins:
     # the agent environment holds the App's key. `always()`, because a job killed by its
     # `timeout-minutes` ends cancelled and would skip a job that says `failure() || cancelled()`.

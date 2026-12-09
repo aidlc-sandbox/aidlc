@@ -105,3 +105,29 @@ test("the gate environment and the Proxy reviewer's token belong to the guarded 
   // The same record job in any other workflow is refused too.
   assert.deepEqual(rules("gate.yml").filter((r) => r === "gate-alone").length, 3);
 });
+
+test("a gh-aw lock file's jobs are guarded and granted by the job that calls it, and it is pinned", () => {
+  const files = [fixture("gh-aw-lock.yml", ".github/workflows/aidlc-agent-planning.lock.yml"), fixture("gh-aw-agent.yml", ".github/workflows/agent.yml")];
+  const findings = checkWorkflowInvariants(files).map((f) => `${f.path} ${f.rule} ${f.message.match(/"([\w-]+)"/)?.[1]}`);
+  assert.deepEqual(findings, [
+    ".github/workflows/aidlc-agent-planning.lock.yml pinned-by-sha safe_outputs",
+    ".github/workflows/agent.yml agent-login-guard unguarded",
+    ".github/workflows/agent.yml gh-aw-grants unguarded",
+  ]);
+});
+
+test("a job calling a workflow that reaches gh-aw grants what its jobs ask for, and other callers grant no write", () => {
+  const files = [
+    fixture("gh-aw-lock.yml", ".github/workflows/aidlc-agent-planning.lock.yml"),
+    fixture("gh-aw-agent.yml", ".github/workflows/agent.yml"),
+    fixture("gh-aw-callers.yml", ".github/workflows/aidlc.yml"),
+  ];
+  const findings = checkWorkflowInvariants(files).filter((f) => f.path === ".github/workflows/aidlc.yml");
+  assert.deepEqual(
+    findings.map((f) => f.message),
+    [
+      'job "short" calls .github/workflows/agent.yml and does not grant actions: read, contents: write, issues: write, pull-requests: write, which the gh-aw jobs ask for',
+      'job "elsewhere" calls .github/workflows/other.yml and grants write (contents) to a workflow that reaches no gh-aw workflow',
+    ],
+  );
+});
