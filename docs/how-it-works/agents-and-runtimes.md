@@ -373,7 +373,7 @@ per branch. In the generated workflow:
 
 A proposal that changes nothing opens no pull request on `gh-aw`, which builds no patch at
 all when told to allow an empty one: the script tells the Agent to report the run incomplete,
-and the Work item stops. On the Claude Code adapter an
+and the `safe_outputs` step refuses an empty change. On the Claude Code adapter an
 [Amendment that changes nothing](amendments.md) still opens, on an empty commit.
 
 The body is the one [What happens at a Gate](gate.md) describes, with these differences: links

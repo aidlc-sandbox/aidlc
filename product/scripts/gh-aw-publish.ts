@@ -33,31 +33,33 @@ function git(args: string[], options: { input?: string; env?: NodeJS.ProcessEnv 
   return execFileSync("git", args, { cwd: tree, encoding: "utf8", ...options });
 }
 
-function start(): string {
+/** The commit the Agent started at, once `commit` has recorded it. */
+function start(): string | null {
   try {
     return git(["rev-parse", "--verify", "--quiet", `${START}^{commit}`]).trim();
   } catch {
-    return "HEAD";
+    return null;
   }
 }
 
 /** The paths the Agent changed since it started, committed or not. */
 function changed(): string[] {
   const list = (args: string[]) => git(args).split("\0").filter((p) => p !== "");
-  return [...new Set([...list(["diff", "--name-only", "-z", "--no-renames", start()]), ...list(["ls-files", "--others", "--exclude-standard", "-z"])])].sort();
+  return [...new Set([...list(["diff", "--name-only", "-z", "--no-renames", start() ?? "HEAD"]), ...list(["ls-files", "--others", "--exclude-standard", "-z"])])].sort();
 }
 
 /** The Agent's change as a commit on the Work item's branch, which gh-aw's tools then carry out. */
 function commit(): void {
-  if (start() === "HEAD") git(["update-ref", START, "HEAD"]);
+  if (start() === null) git(["update-ref", START, "HEAD"]);
   // The working tree is at `main`, or detached at the head of the pull request a Revision revises.
   git(["checkout", "--quiet", "-B", frame.branch]);
   git(["add", "--all"]);
   const staged = git(["diff", "--cached", "--name-only", "-z", "--no-renames"]).split("\0").filter((p) => p !== "").length;
   const count = (range: string) => Number(git(["rev-list", "--count", range]).trim());
+  // A Revision's checkout need not hold `main`, and the plan does not ask a Revision how far ahead it started.
   const ahead = frame.revision ? 0 : count(`refs/remotes/origin/main..${START}`);
   const plan = ghAwCommit(frame, staged > 0 ? file(paths.pullRequestBody, "the body file") : "", { staged, ahead, committed: count(`${START}..HEAD`) });
-  if (plan.commit) git(["commit", "--no-verify", "--quiet", "-F", "-"], { input: plan.message, env: { ...process.env, ...plan.env } });
+  if (plan.commit) git(["commit", "--no-verify", "--quiet", ...(plan.amend ? ["--amend"] : []), "-F", "-"], { input: plan.message, env: { ...process.env, ...plan.env } });
   process.stdout.write(`${plan.say}\n`);
   if (!plan.commit && !plan.publishes) process.exit(1);
 }

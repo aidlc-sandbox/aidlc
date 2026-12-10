@@ -144,7 +144,7 @@ Gaps, Amendments and their Revisions are read from pull request bodies and branc
 unchanged to GitHub Enterprise Cloud and to the `gh-aw` adapter, which receives the same Stage,
 subject and pull requests from the evaluation
 ([ADR-0013](../adr/0013-release-1-builds-both-runtime-adapters.md)). One case differs there: an
-Amendment that changes nothing opens no pull request on `gh-aw`, and its Work item stops
+Amendment that changes nothing opens no pull request on `gh-aw`
 ([Agents and Runtimes](agents-and-runtimes.md#how-the-gh-aw-adapter-runs-an-agent)). The `read` job's
 read-only token for the organization reads private repositories as it reads public ones. In the
 corporate environment the owners of an amended Artifact may sit in Jira: their decision on the

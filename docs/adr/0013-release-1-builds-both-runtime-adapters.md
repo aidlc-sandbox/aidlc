@@ -104,8 +104,8 @@ corporate ones only in `engine:`, across repositories included. Since `guard`, `
     output. The Agent still never runs git itself.
   - `allow-empty: true` does not mean "an empty pull request may open": once it is set `gh-aw`
     builds no patch at all, and every proposal is published empty. It is off. So an Amendment
-    that changes nothing opens no pull request on `gh-aw` and its Work item stops, an accepted
-    difference; Code for a changed Contract still opens on the commit of its Contract copies.
+    that changes nothing opens no pull request on `gh-aw`, an accepted difference; Code for a
+    changed Contract still opens on the commit of its Contract copies.
   - Two tests read `runtime: claude-code` in the sandbox environment file, so switching the
     Runtime failed `test`. They hold under either value now: switching `runtime` is again the
     only change.
