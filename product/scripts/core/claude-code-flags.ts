@@ -13,6 +13,18 @@
 // of the definition is also an allow rule, except Bash: it is allowed only per command prefix.
 // Under CLAUDE_CODE_SUBPROCESS_ENV_SCRUB the CLI turns `dontAsk` into `default`; in `-p` that
 // still denies, and records, every call no rule allows (seen on Claude Code 2.1.337).
+//
+// The scrub also runs the Agent's shell in a sandbox of the CLI's own, which hides the runner's
+// container sockets and mounts some files of the working tree's `.git` read-only, planting the
+// ones that are missing. Two things a build needs are therefore the adapter's to give: the
+// container engine of a service's tests, which the workflow starts, and GIT_COMMON_DIR.
+//
+// The CLI plants `.git/commondir` holding `.`. git reads that as the git directory itself, but
+// Spotless takes a path of one character for an empty file and fails before it formats
+// anything. A `commondir` the adapter writes first is no way out: the CLI moves it aside as
+// planted and covers the path, and git then fails in the Agent's shell. GIT_COMMON_DIR names
+// the git directory to git and to Spotless alike, before either reads the file (seen on Claude
+// Code 2.1.337 with Spotless 3.12.0).
 
 export const ABSTRACT_TOOLS = ["read", "search", "edit", "execute"] as const;
 export type AbstractTool = (typeof ABSTRACT_TOOLS)[number];
@@ -28,10 +40,12 @@ export type AgentDefinition = {
   max_turns: number;
 };
 
-/** Where the executor placed the Agent's view, outside the working tree. */
+/** Where the executor placed the working tree and, outside it, the Agent's view. */
 export type ProductPaths = {
   /** The Product instruction file. */
   instructionFile: string;
+  /** The Agent's working tree, as an absolute path. */
+  workingTree: string;
   /** The folder the Agent may read besides its working tree: the product's sparse view, the Skills the definition names, the Reference material and the Work item's inputs. */
   productView: string;
 };
@@ -73,6 +87,7 @@ export function claudeCodeInvocation(definition: AgentDefinition, paths: Product
   for (const tool of definition.tools) {
     if (!(ABSTRACT_TOOLS as readonly string[]).includes(tool)) throw new Error(`${definition.name}: the tool "${tool}" has no Claude Code form`);
   }
+  if (!paths.workingTree.startsWith("/")) throw new Error(`${definition.name}: the working tree ${JSON.stringify(paths.workingTree)} is not an absolute path`);
   const commands = definition.commands ?? [];
   if (commands.length > 0 && !definition.tools.includes("execute")) {
     throw new Error(`${definition.name}: \`commands\` without \`execute\``);
@@ -99,5 +114,5 @@ export function claudeCodeInvocation(definition: AgentDefinition, paths: Product
     "--verbose",
     "--no-session-persistence",
   ];
-  return { args, env: { ...ENVIRONMENT }, timeoutMinutes: definition.timeout };
+  return { args, env: { ...ENVIRONMENT, GIT_COMMON_DIR: `${paths.workingTree.replace(/\/+$/, "")}/.git` }, timeoutMinutes: definition.timeout };
 }

@@ -83,7 +83,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { parse } from "yaml";
 import { readEnvironments, readProduct } from "./configuration.ts";
 import { agentPrompt, artifactNames, executionNote, branchOf, canaryProblems, codeInputsProblem, codeOf, failureCause, identityOf, isCode, recordInputs, stageOf, subjectNameOf, subjectOf, viewPaths, workItemOf, workOf, type AmendmentItem, type FullAgentDefinition, type RevisionNumber, type Work, type WorkInput } from "./core/agent-work.ts";
@@ -334,7 +334,7 @@ function plan(): void {
   const c = context(".");
   const attempt = Number(process.env["GITHUB_RUN_ATTEMPT"] ?? "1");
   const names = artifactNames(c.item, attempt);
-  const invocation = claudeCodeInvocation(c.definition, { instructionFile: "/", productView: "/" });
+  const invocation = claudeCodeInvocation(c.definition, { instructionFile: "/", productView: "/", workingTree: "/" });
   output({
     actors: JSON.stringify(admittedActors(c.environment.github.operator, proxyReviewersOf(c.environment.roles), process.env["GITHUB_EVENT_NAME"] ?? "")),
     agent: c.definition.name,
@@ -439,7 +439,7 @@ function prepare(home: string, tree: string, view: string, run: string, referenc
 
   mkdirSync(run, { recursive: true });
   writeFileSync(join(run, RUN_FILES.prompt), agentPrompt(work, c.body));
-  writeFileSync(join(run, RUN_FILES.invocation), `${JSON.stringify(claudeCodeInvocation(c.definition, { instructionFile: paths.instructionFile, productView: view }), null, 2)}\n`);
+  writeFileSync(join(run, RUN_FILES.invocation), `${JSON.stringify(claudeCodeInvocation(c.definition, { instructionFile: paths.instructionFile, productView: view, workingTree: resolve(tree) }), null, 2)}\n`);
 
   output({ base, reference_paths: JSON.stringify(referencePaths), view, output: paths.output });
   summary(
