@@ -13,7 +13,6 @@
 // of the definition is also an allow rule, except Bash: it is allowed only per command prefix.
 // Under CLAUDE_CODE_SUBPROCESS_ENV_SCRUB the CLI turns `dontAsk` into `default`; in `-p` that
 // still denies, and records, every call no rule allows (seen on Claude Code 2.1.337).
-
 //
 // The scrub also runs the Agent's shell in a sandbox of the CLI's own, which hides the runner's
 // container sockets and mounts some files of the working tree's `.git` read-only, planting the
@@ -41,7 +40,7 @@ export type AgentDefinition = {
   max_turns: number;
 };
 
-/** Where the executor placed the Agent's view, outside the working tree. */
+/** Where the executor placed the working tree and, outside it, the Agent's view. */
 export type ProductPaths = {
   /** The Product instruction file. */
   instructionFile: string;
