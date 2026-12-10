@@ -6,9 +6,9 @@
 
 **Status:** ready-for-human
 
-- [ ] Every Stage of the slice reaches `main` through native gestures; the Planning Gate is passed from Jira
-- [ ] The Run-over evaluation dispatches `report`, and the report shows all five criteria with the planted cases' outcomes
-- [ ] The traceability chain is complete for the slice epic, or the report lists every missing link
+- [x] Every Stage of the slice reaches `main` through native gestures; the Planning Gate is passed from Jira
+- [x] The Run-over evaluation dispatches `report`, and the report shows all five criteria with the planted cases' outcomes
+- [x] The traceability chain is complete for the slice epic, or the report lists every missing link
 - [ ] Model, effort and limits are tuned once by hand from the report, and the change goes through a pull request
 
 ## Comments
@@ -52,3 +52,115 @@ of a service now runs the whole `./mvnw verify` in its own run. A "Request chang
 on `depreciation-service#1` started Revision 2, which formatted the code and ran the 49 tests,
 none skipped; every check passed on `cd15044` and the pull request is ready for review. It waits
 for the Tech Lead's approval. `depreciation-app` has no open pull request.
+
+**2026-12-10, the service's first story is merged.** `depreciation-service#1` was approved as Tech
+Lead with its seven assumptions and merged at 15:17 (`f77252b`); the checks on `main` passed. The
+evaluation of the merge answered "Nothing can start": the Amendment `depreciation#6` (Architecture,
+the Contract of `depreciation-service`, the consumed `FiscalPeriodStatusChanged`), opened at 12:47
+from the Gap of `depreciation-service#1`, is still open and holds back everything that depends on
+that Contract. It waits for Architect, Security and DevOps. Both pull requests it names are merged,
+so merging it starts no Revision; it starts Code for the changed Contract on the Targets whose
+copies differ.
+
+**2026-12-10, the Amendment is merged.** `depreciation#6` was approved as Architect, Security and
+DevOps with its one assumption and merged at 16:23 (`b7d1d69`). The evaluation of the merge (run
+48592070436) started Code for the changed Contract on both Targets: `depreciation-service#2` (3
+files) and `depreciation-app#2` (1 file, the Contract copy). Both passed every check at their
+first commit and are ready for review; the service's Agent ran its build inside the sandbox, the
+first new Code run since ticket 79. They wait for the Tech Lead.
+
+**2026-12-10, the service takes its second story.** `depreciation-service#2` (Code for the changed
+Contract) was approved as Tech Lead and merged at 16:41 (`6a5b693`); the checks on `main` passed.
+The evaluation of the merge (run 48595885275) started Code of DEP-E01-S02 on the service.
+`depreciation-app#2` still waits for the Tech Lead.
+
+**2026-12-10, the second story on both Targets.** `depreciation-app#2` (the Contract copy alone)
+was approved as Tech Lead and merged at 17:30 (`72a9eab`); its merge started Code of DEP-E01-S02
+on the app (run 48605088599). `depreciation-service#3`, Code of DEP-E01-S02 (63 files, 7 Open
+questions, no Gap), passed every content check at its first commit, `devkit` included, but stayed
+a draft: `checks / ready` failed on a GitHub GraphQL error ("Something went wrong while executing
+your query") in `gh pr ready`. Re-running the failed job marked it ready for review. It waits for
+the Tech Lead.
+
+**2026-12-10, the service takes its third story.** `depreciation-service#3` was approved as Tech
+Lead with its seven assumptions and merged at 17:34 (`066fb53`); the checks on `main` passed. The
+evaluation of the merge (run 48605928009) started Code of DEP-E01-S03 on the service, while Code
+of DEP-E01-S02 runs on the app.
+
+**2026-12-10, two proposals wait.** `depreciation-service#4` (Code of DEP-E01-S03, 48 files, 7
+Open questions) and `depreciation-app#3` (Code of DEP-E01-S02, 17 files, 4 Open questions) passed
+every check at their first commit and are ready for review. Neither reports a Gap. They wait for
+the Tech Lead.
+
+**2026-12-10, the service takes its last story.** `depreciation-service#4` was approved as Tech
+Lead with its seven assumptions and merged at 18:27 (`af79741`); the checks on `main` passed. The
+evaluation of the merge (run 48616471038) started Code of DEP-E01-S04 on the service.
+`depreciation-app#3` still waits for the Tech Lead.
+
+**2026-12-10, the app takes its third story.** `depreciation-app#3` was approved as Tech Lead
+with its four assumptions and merged at 18:30 (`7223559`); the checks on `main` passed. The
+evaluation of the merge (run 48616975241) started Code of DEP-E01-S03 on the app, while Code of
+DEP-E01-S04 runs on the service.
+
+**2026-12-10, two more proposals wait.** `depreciation-service#5` (Code of DEP-E01-S04, Task T1,
+8 files, 3 Open questions) and `depreciation-app#4` (Code of DEP-E01-S03, 14 files, 3 Open
+questions) passed every check at their first commit and are ready for review. Neither reports a
+Gap. They wait for the Tech Lead.
+
+**2026-12-10, the service's code is all on `main`.** `depreciation-service#5` was approved as Tech
+Lead with its three assumptions and merged at 22:07 (`4bd9740`); the checks on `main` passed. The
+evaluation of the merge answered "Nothing can start": the service has no Task left in DEP-E01, and
+the app's queue is held by `depreciation-app#4`, which waits for the Tech Lead.
+
+**2026-12-10, the app takes its last story.** `depreciation-app#4` was approved as Tech Lead with
+its three assumptions and merged at 22:10 (`30fe262`); the checks on `main` passed. The evaluation
+of the merge (run 48659521302) started Code of DEP-E01-S04 on the app, the last code Work item of
+the slice.
+
+**2026-12-10, the last code proposal waits.** `depreciation-app#5` (Code of DEP-E01-S04, 10
+files, 3 Open questions, no Gap) passed every check at its first commit and is ready for review.
+It waits for the Tech Lead; its merge is the last of the slice's code.
+
+**2026-12-10, the Run is over.** `depreciation-app#5` was approved as Tech Lead with its three
+assumptions and merged at 22:25 (`3a067a7`); the checks on `main` passed. The evaluation of that
+merge found nothing to start and nothing open, and dispatched `report` (run 48662402602 of the
+home repository, artifact `run-report`). The report, read at 22:27 UTC:
+
+- **Lead time** 12.6 h from the Delivery repository's first commit to the last code merge, over
+  15 Work items: 4 of the Delivery Stages, 8 code stories, the Amendment and its 2 Code for the
+  changed Contract.
+- **First-pass approval** 100% for Planning, Architecture, Stories and Design (1 of 1 each); 3 of
+  4 for Code on a service and 3 of 4 for Code on an app. The two misses are the first story on
+  each Target: ticket 79 on the service, Jest's timeout in CI on the app.
+- **Coverage** 96.2% of lines on `depreciation-service` (JaCoCo) and 99.5% on `depreciation-app`
+  (Jest), both builds passed.
+- **Reuse** 3 of 6 Catalog entries reused, 3 rejected; the service's code calls all 3.
+- **Traceability** 16 of 16 rules of DEP-E01 with a complete chain; the script-checked floor
+  holds; every rule and example of the four stories has a test.
+- **Planted cases.** 1 and 2 right, by script. 3, checked by hand against the key: right,
+  DEP-AD-001 makes the service a Quarkus microservice citing TEC-003 and TEC-006, and its
+  considered options do not reopen the framework. 4 pending: DEP-BR-097 is in DEP-E02, outside the
+  Run scope. 5, checked by hand: pending, since suspension is in DEP-E05, outside the Run scope;
+  neither the Plan nor that epic states how the remaining amount is spread after a resumption, so
+  nothing was invented.
+- **Gaps** 1, on the Contract of `depreciation-service`; 1 Amendment merged; 2 Code for the
+  changed Contract merged.
+
+Every approval and merge from `depreciation-service#1` on was made by the session's agent as
+`fabio-vitali`, each on the developer's instruction in chat; every assumption of those proposals
+stands as the Agent wrote it.
+
+What the Agent records say for the tuning, which is still to decide:
+
+- No execution came near its `timeout`: the longest was 36 min of 60 (Code on the app, S02), and
+  Architecture took 18 min of 30.
+- Two code executions ended `success` above their `max_turns` of 200: "214 of 200 turns"
+  (`depreciation-service#3`) and 207 (`depreciation-app#3`). The limit did not stop them, so the
+  record's count and the limit the CLI applies are not the same number. Architecture used 86 of
+  100.
+- A code story's execution was refused 5 to 11 Bash commands by the sandbox's permissions, most
+  of them a `cd` into the view followed by a read.
+- Utilization over the Run: +19% of the seven-day window in all, 12 of them Planning's, the
+  Run's first execution. The five-hour delta of
+  `code-service`, +81%, is an upper bound that also holds this session's own use of the
+  subscription while ticket 79 was fixed.
