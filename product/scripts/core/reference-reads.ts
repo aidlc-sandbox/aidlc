@@ -10,8 +10,9 @@
 //   standards.<group>.<area>        one Standards file
 //   catalog.capabilities            every Catalog entry's capabilities.md
 //   catalog.integration             every Catalog entry's integration.md
-//   catalog.integration.approved    computed: the integration.md of the entries the approved
-//                                   architecture decisions reuse for the Agent's Target
+//   catalog.integration.approved    computed: the integration.md of the Catalog entries the
+//                                   approved architecture decisions reuse for the Agent's
+//                                   Target; the Devkit entries they also reuse are skipped
 //   devkit                          every Devkit entry: library, scaffolder or static kit
 //   devkit.<id>                     one of them
 //   <family>.index                  only the index file of standards, catalog or devkit: the
@@ -79,15 +80,18 @@ export function unknownKinds(reads: readonly string[], indexes: ReferenceIndexes
 
 /**
  * The paths of the Reference repository an Agent may read, sorted: what its sparse checkout
- * holds. `approvedEntries` are the Catalog entries that resolve `catalog.integration.approved`.
+ * holds. `approvedEntries` are what the accepted decisions reuse for the Target: the Catalog
+ * entries among them resolve `catalog.integration.approved`, and the Devkit entries, which
+ * `reuses` may also name, are skipped.
  */
 export function resolveReads(reads: readonly string[], indexes: ReferenceIndexes, approvedEntries: readonly string[] = []): string[] {
   const kinds = readableKinds(indexes);
   const paths = new Set<string>();
   for (const kind of reads) {
     if (kind === APPROVED_INTEGRATION) {
-      if (approvedEntries.length > 0) paths.add(CATALOG_INDEX);
-      for (const id of approvedEntries) {
+      const catalogEntries = approvedEntries.filter((id) => !indexes.devkit.some((entry) => entry.id === id));
+      if (catalogEntries.length > 0) paths.add(CATALOG_INDEX);
+      for (const id of catalogEntries) {
         const row = indexes.catalog.find((entry) => entry.id === id);
         if (!row) throw new Error(`the approved Catalog entry "${id}" is not in ${CATALOG_INDEX}`);
         paths.add(row.integration);
