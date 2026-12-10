@@ -4,12 +4,12 @@
 
 **Blocked by:** 63, 64, 66, 69, 70, 71
 
-**Status:** ready-for-human
+**Status:** resolved
 
 - [x] Every Stage of the slice reaches `main` through native gestures; the Planning Gate is passed from Jira
 - [x] The Run-over evaluation dispatches `report`, and the report shows all five criteria with the planted cases' outcomes
 - [x] The traceability chain is complete for the slice epic, or the report lists every missing link
-- [ ] Model, effort and limits are tuned once by hand from the report, and the change goes through a pull request
+- [x] Model, effort and limits are tuned once by hand from the report, and the change goes through a pull request
 
 ## Comments
 
@@ -164,3 +164,10 @@ What the Agent records say for the tuning, which is still to decide:
   Run's first execution. The five-hour delta of
   `code-service`, +81%, is an upper bound that also holds this session's own use of the
   subscription while ticket 79 was fixed.
+
+**2026-12-10, the tuning.** Decided by the developer from the report: model, effort and `timeout`
+stay; `max_turns` goes from 200 to 300 for `code-service` and `code-app`, and from 100 to 150 for
+`architecture`. aidlc#72 made the change with the generated `gh-aw` workflows and reference page,
+passed `test`, and was merged (`02b1550`); the stub tree of its branch was probed first from
+`aidlc-sandbox/probe-79` (run 48664422806, skipped, no startup failure). That an execution ended
+`success` above its limit is ticket 81, `needs-triage`. The four criteria are met.
