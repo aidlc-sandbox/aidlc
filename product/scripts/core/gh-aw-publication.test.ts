@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ghAwBody, ghAwOwners, ghAwReply, ghAwTitle, visibleMarkers, type GhAwFrame } from "./gh-aw-publication.ts";
+import { ghAwBody, ghAwCommit, ghAwOwners, ghAwReply, ghAwTitle, visibleMarkers, type GhAwFrame } from "./gh-aw-publication.ts";
 import { revisionsMade } from "./revision.ts";
 import { readAnswers } from "./gaps.ts";
 
@@ -19,6 +19,12 @@ const frame: GhAwFrame = {
   record: "<details><summary><b>Agent record</b></summary>\n\nbefore the run\n\n</details>",
   amendment: null,
   revision: null,
+  commit: {
+    author: { name: "aidlc-sandbox-agent[bot]", email: "aidlc-sandbox-agent[bot]@users.noreply.github.com" },
+    date: null,
+    message: null,
+    rest: "Proposed by the planning Agent for the Work item aidlc/planning/DEP.\n\nProduct: aidlc-sandbox/aidlc@0123456789abcdef0123456789abcdef01234567\n",
+  },
 };
 
 const body = "# DEP Plan: 3 epics\n\n## Open questions\n\nNone.\n\n## What is proposed\n\nSee [the Plan](blob:docs/plan.md) and [line 4](diff:docs/plan.md#L4).\n\n<!-- aidlc:answers aidlc-sandbox/x#1 -->\n";
@@ -77,4 +83,49 @@ test("a Revision's reply carries its marker as inline code, and counts as a Revi
 
 test("markers in code stay as they are", () => {
   assert.equal(visibleMarkers("a\n```\n<!-- aidlc:revision 1 -->\n```\n<!-- aidlc:revision 1 -->"), "a\n```\n<!-- aidlc:revision 1 -->\n```\n`<!-- aidlc:revision 1 -->`");
+});
+
+test("the Agent's change is one commit by the App: the title, then who proposed it and the product", () => {
+  assert.deepEqual(ghAwCommit(frame, body, { staged: 3, ahead: 0, committed: 0 }), {
+    commit: true,
+    message: "DEP Plan: 3 epics\n\nProposed by the planning Agent for the Work item aidlc/planning/DEP.\n\nProduct: aidlc-sandbox/aidlc@0123456789abcdef0123456789abcdef01234567\n",
+    env: {
+      GIT_AUTHOR_NAME: "aidlc-sandbox-agent[bot]",
+      GIT_AUTHOR_EMAIL: "aidlc-sandbox-agent[bot]@users.noreply.github.com",
+      GIT_COMMITTER_NAME: "aidlc-sandbox-agent[bot]",
+      GIT_COMMITTER_EMAIL: "aidlc-sandbox-agent[bot]@users.noreply.github.com",
+    },
+    say: "Committed 3 files on aidlc/planning/DEP.",
+  });
+});
+
+test("a Revision is dated when its reviews were read, and Code carries its own message", () => {
+  const revised: GhAwFrame = { ...frame, commit: { ...frame.commit, date: "2026-12-09T10:00:00Z", message: "fix(DEP-E01-S01): revision 1 of Fiscal periods\n\nRefs: DEP-E01-S01\n" } };
+  const plan = ghAwCommit(revised, body, { staged: 1, ahead: 0, committed: 0 });
+  assert.ok(plan.commit);
+  assert.equal(plan.message, "fix(DEP-E01-S01): revision 1 of Fiscal periods\n\nRefs: DEP-E01-S01\n");
+  assert.equal(plan.env["GIT_AUTHOR_DATE"], "2026-12-09T10:00:00Z");
+  assert.equal(plan.env["GIT_COMMITTER_DATE"], "2026-12-09T10:00:00Z");
+  assert.equal(plan.say, "Committed 1 file on aidlc/planning/DEP.");
+});
+
+test("with nothing changed there is no commit: a proposal publishes nothing, unless the branch holds the Contract copies in line", () => {
+  const nothing = ghAwCommit(frame, body, { staged: 0, ahead: 0, committed: 0 });
+  assert.deepEqual({ commit: nothing.commit, publishes: "publishes" in nothing && nothing.publishes }, { commit: false, publishes: false });
+  assert.match(nothing.say, /Nothing changed.*call `report_incomplete`/s);
+  const aligned = ghAwCommit(frame, body, { staged: 0, ahead: 1, committed: 0 });
+  assert.deepEqual({ commit: aligned.commit, publishes: "publishes" in aligned && aligned.publishes }, { commit: false, publishes: true });
+  assert.match(aligned.say, /call `create_pull_request`/);
+});
+
+test("a Revision that changes nothing pushes nothing and still replies", () => {
+  const revision: GhAwFrame = { ...frame, revision: { number: 1, limit: 5, pullRequest: 5, paths: [], reviews: [], amendments: [] } };
+  const plan = ghAwCommit(revision, body, { staged: 0, ahead: 0, committed: 0 });
+  assert.deepEqual({ commit: plan.commit, publishes: "publishes" in plan && plan.publishes }, { commit: false, publishes: true });
+  assert.match(plan.say, /skip `push_to_pull_request_branch`/);
+});
+
+test("run again with nothing new, the commit made before stands", () => {
+  const plan = ghAwCommit(frame, body, { staged: 0, ahead: 0, committed: 1 });
+  assert.deepEqual(plan, { commit: false, publishes: true, say: "Nothing new: your change is already committed on aidlc/planning/DEP." });
 });

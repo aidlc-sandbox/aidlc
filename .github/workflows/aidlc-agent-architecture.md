@@ -306,7 +306,6 @@ safe-outputs:
     preserve-branch-name: true
     recreate-ref: true
     allowed-branches: ${{ inputs.branch }}
-    allow-empty: true
     fallback-as-issue: false
     github-token-for-extra-empty-commit: none
     allowed-files: &a2
@@ -323,6 +322,7 @@ safe-outputs:
     github-app: *a1
     target-repo: ${{ inputs.repository }}
     target: ${{ inputs.pull_request }}
+    base-branch: main
     check-branch-protection: false
     allowed-files: *a2
     protected-files: *a3
@@ -1001,20 +1001,25 @@ components:
 
 # Publishing on this runtime
 
-You never run git and never publish by yourself. When your Skill's self-check passes and the body file is written, hand your work to the adapter's safe-output tools, each exactly once, with the text the product script prints, unchanged. Run each command from your working tree:
+You never run git yourself and never publish by yourself: a product script commits your change, and the adapter's safe-output tools publish that commit. They publish commits only, so a change that is not committed is lost. When your Skill's self-check passes and the body file is written, run these commands from your working tree and hand what they print to the tools, unchanged. Each tool is called once: never again after it succeeded.
 
+- `node /tmp/aidlc/view/product/scripts/gh-aw-publish.ts commit` commits your change on the Work item's branch, as one commit, and says what it did; run it after your last change to the working tree and before any tool;
 - `node /tmp/aidlc/view/product/scripts/gh-aw-publish.ts title` prints the title of the pull request;
 - `node /tmp/aidlc/view/product/scripts/gh-aw-publish.ts body` prints its body: your body file with what the adapter adds;
 - `node /tmp/aidlc/view/product/scripts/gh-aw-publish.ts reply` prints, in a Revision, your reply with what the adapter adds.
 
 A proposal (`revision` is null in `work.json`):
 
-1. Call `create_pull_request` with `title` and `body` as printed and `branch` set to `work_item` of `work.json`.
+1. Run `node /tmp/aidlc/view/product/scripts/gh-aw-publish.ts commit`. If it says nothing changed and tells you to call `report_incomplete`, do that and stop.
+2. Call `create_pull_request` with `title` and `body` as printed and `branch` set to `work_item` of `work.json`.
 
 A Revision:
 
-1. Call `push_to_pull_request_branch` with `pull_request_number` set to `revision.pull_request` of `work.json` and `message` set to the printed title.
-2. Call `update_pull_request` with the same `pull_request_number`, `operation` set to `replace`, and `body` as printed.
-3. Call `add_comment` with `item_number` set to the same number and `body` set to the printed reply.
+1. Run `node /tmp/aidlc/view/product/scripts/gh-aw-publish.ts commit`.
+2. Call `push_to_pull_request_branch` with `pull_request_number` set to `revision.pull_request` of `work.json`, `branch` set to `work_item` of `work.json` and `message` set to the printed title; unless step 1 said nothing changed, in which case skip this call.
+3. Call `update_pull_request` with the same `pull_request_number`, `operation` set to `replace`, and `body` as printed.
+4. Call `add_comment` with `item_number` set to the same number and `body` set to the printed reply.
+
+If a tool answers with an error, read it, correct what it names and call that tool again before the next step.
 
 If you cannot finish your Work item, publish nothing: call `report_incomplete` with the reason.

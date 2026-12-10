@@ -84,6 +84,7 @@ test("the front matter maps engine, limits, drafts, checkout, branches and the A
   assert.equal(outputs["create-pull-request"].draft, true);
   assert.equal(outputs["create-pull-request"]["preserve-branch-name"], true);
   assert.equal(outputs["create-pull-request"]["allowed-branches"], "${{ inputs.branch }}", "the Work item's own branch only");
+  assert.equal(outputs["create-pull-request"]["allow-empty"], undefined, "gh-aw builds no patch at all once allow-empty is set");
   assert.equal(outputs["threat-detection"], undefined, "threat detection stays at gh-aw's default");
   for (const handler of ["create-pull-request", "push-to-pull-request-branch", "update-pull-request", "add-comment"]) {
     assert.deepEqual(outputs[handler]["github-app"], { "client-id": "${{ secrets.AGENT_CLIENT_ID }}", "private-key": "${{ secrets.AGENT_PRIVATE_KEY }}", repositories: ["${{ inputs.repository_name }}"] }, handler);
@@ -110,6 +111,9 @@ test("the prompt inlines the Product instructions, the job and each Skill with i
   assert.match(prompt, /# Your job\n\nPropose the Plan\./);
   assert.match(prompt, /## `templates\/plan\.md` of the Skill `plan`\n\n````markdown\n# <title>\n\n```yaml/);
   assert.match(prompt, /`&lt;!-- aidlc:\.\.\. --&gt;`/, "a comment outside a fence survives gh-aw");
+  assert.match(prompt, /`node \/tmp\/aidlc\/view\/product\/scripts\/gh-aw-publish\.ts commit` commits your change/, "gh-aw publishes commits, and the Agent never runs git");
+  assert.match(prompt, /A proposal[^]*?1\. Run `node \S+ commit`[^]*?2\. Call `create_pull_request`/);
+  assert.match(prompt, /A Revision[^]*?1\. Run `node \S+ commit`[^]*?2\. Call `push_to_pull_request_branch`[^]*?unless step 1 said nothing changed/);
   assert.throws(() => ghAwPrompt({ ...source(planning), body: "Use ${{ secrets.X }}" }), /gh-aw would interpret/);
 });
 

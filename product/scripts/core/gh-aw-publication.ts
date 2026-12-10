@@ -4,8 +4,14 @@
 // view as `input/publish.json`; the Agent runs the executor, product/scripts/gh-aw-publish.ts,
 // and passes what it prints to the safe-output tools unchanged.
 //
+// gh-aw publishes commits, never a working tree: its tools build the bundle from the commits of a
+// local branch and refuse a change that is not committed (seen on 2026-12-09, ticket 73). So the
+// Agent, which never runs git, runs the executor's `commit` first: it puts the change on the Work
+// item's branch as one commit by the agent App, with the message the Claude Code adapter writes.
+//
 // Two differences from the Claude Code adapter, both in product/runtime-mapping.md:
-// - no commit exists yet, so links point at the Work item's branch and the footers name none;
+// - the body is printed before gh-aw pushes, and gh-aw may write the commit again when it
+//   pushes, so links point at the Work item's branch and the footers name no commit;
 // - gh-aw removes HTML comments from what it publishes, outside code. The adapter's markers
 //   (`<!-- aidlc:revision n -->`, `<!-- aidlc:answers ... -->`) are therefore written as inline
 //   code, which it keeps and which every reader of a marker still finds.
@@ -41,7 +47,30 @@ export type GhAwFrame = {
     reviews: AnsweredReview[];
     amendments: Array<Pick<AnsweredAmendment, "ref" | "repository" | "number" | "url" | "artifact">>;
   } | null;
+  /** The commit of the Agent's change, as the Claude Code adapter's `publish` job writes it. */
+  commit: {
+    /** The agent App, as git names a bot. */
+    author: { name: string; email: string };
+    /** A Revision's commit is dated when its reviews were read; null for a proposal. */
+    date: string | null;
+    /** Code: the whole message, which names the story or the Contract. Null otherwise: the title, then `rest`. */
+    message: string | null;
+    rest: string;
+  };
 };
+
+/** What the executor's `commit` found in the working tree. */
+export type GhAwTreeState = {
+  /** The paths staged against HEAD, the Agent's change. */
+  staged: number;
+  /** The commits the Agent started with beyond `main`: the Contract copies in line, for Code. */
+  ahead: number;
+  /** The commits made since the Agent started: an earlier run of `commit`. */
+  committed: number;
+};
+
+/** What `commit` does: the commit to make and what to tell the Agent, or why there is none. */
+export type GhAwCommitPlan = { commit: true; message: string; env: Record<string, string>; say: string } | { commit: false; publishes: boolean; say: string };
 
 /** Every `<!-- aidlc:... -->` outside code as inline code, which gh-aw's sanitizer keeps. */
 export function visibleMarkers(text: string): string {
@@ -61,6 +90,30 @@ export function visibleMarkers(text: string): string {
 
 export function ghAwTitle(frame: GhAwFrame, bodyFile: string): string {
   return readAgentBody(bodyFile).title ?? frame.title;
+}
+
+/** The Agent's change as one commit on the Work item's branch, by the agent App. */
+export function ghAwCommit(frame: GhAwFrame, bodyFile: string, tree: GhAwTreeState): GhAwCommitPlan {
+  const { author, date } = frame.commit;
+  if (tree.staged === 0) {
+    if (tree.committed > 0) return { commit: false, publishes: true, say: `Nothing new: your change is already committed on ${frame.branch}.` };
+    if (frame.revision) return { commit: false, publishes: true, say: "Nothing changed, so there is no commit: skip `push_to_pull_request_branch`, then update the body and post your reply." };
+    // Code for a changed Contract: the Contract copies in line are the change.
+    if (tree.ahead > 0) return { commit: false, publishes: true, say: `Nothing of yours changed. ${frame.branch} holds the Contract copies in line: call \`create_pull_request\`.` };
+    return { commit: false, publishes: false, say: "Nothing changed, and gh-aw opens no pull request without a change: publish nothing, and call `report_incomplete` with that reason." };
+  }
+  return {
+    commit: true,
+    message: frame.commit.message ?? `${ghAwTitle(frame, bodyFile)}\n\n${frame.commit.rest}`,
+    env: {
+      GIT_AUTHOR_NAME: author.name,
+      GIT_AUTHOR_EMAIL: author.email,
+      GIT_COMMITTER_NAME: author.name,
+      GIT_COMMITTER_EMAIL: author.email,
+      ...(date ? { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } : {}),
+    },
+    say: `Committed ${tree.staged} file${tree.staged === 1 ? "" : "s"} on ${frame.branch}.`,
+  };
 }
 
 function linksOf(frame: GhAwFrame): LinkTarget {

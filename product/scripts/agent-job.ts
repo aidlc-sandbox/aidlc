@@ -212,7 +212,7 @@ type Environment = {
   runtime: string;
   engine: string | null;
   versions: { claude_code_cli: string | null; gh_aw: string | null };
-  github: { organization: string; operator: string; reference_repository: string; reference_tag: string };
+  github: { organization: string; operator: string; reference_repository: string; reference_tag: string; agent_app: string | null };
   roles: Record<string, { team: string; jira_account_ids: string[]; proxy_reviewer: string | null }>;
 };
 
@@ -461,6 +461,40 @@ function prepare(home: string, tree: string, view: string, run: string, referenc
   );
 }
 
+/**
+ * The message of the Agent's commit, on both adapters: Code's own, which names the story or the
+ * Contract, or what follows the pull request's title, which only the Agent's body file gives.
+ */
+function agentCommitOf(
+  c: ReturnType<typeof context>,
+  revision: RevisionFacts | null,
+  product: { repository: string; sha: string },
+  title: string,
+): { codeSubject: CodeSubject | null; message: string | null; rest: string } {
+  const branch = branchOf(c.item);
+  const codeSubject: CodeSubject | null =
+    c.item.kind === "contract-code"
+      ? { contract: c.item.contract }
+      : c.code?.story
+        ? { story: subjectNameOf(c.item), storyTitle: String(c.code.story.frontMatter?.["title"] ?? title), tasks: c.code.tasks }
+        : null;
+  const answered = revision ? [...revision.reviews, ...revision.amendments].map((r) => r.ref) : [];
+  if (codeSubject) {
+    const message = codeCommitMessage({
+      subject: codeSubject,
+      agent: c.definition.name,
+      branch,
+      product,
+      ...(revision ? { revision: { number: revision.number, pullRequest: revision.pullRequest, reviews: answered } } : {}),
+    });
+    return { codeSubject, message, rest: "" };
+  }
+  const rest = revision
+    ? `Revision ${revision.number} by the ${c.definition.name} Agent of the Work item ${branch}, answering ${answered.join(", ")} of pull request #${revision.pullRequest}.\n\nProduct: ${product.repository}@${product.sha}\n`
+    : `Proposed by the ${c.definition.name} Agent for the Work item ${branch}.\n\nProduct: ${product.repository}@${product.sha}\n`;
+  return { codeSubject: null, message: null, rest };
+}
+
 /** `publish.json` on gh-aw: everything the body and the reply hold that is known before the Agent runs. */
 function ghAwFrame(c: ReturnType<typeof context>, work: Work, tree: string, referencePaths: string[], revision: RevisionFacts | null): GhAwFrame {
   const server = process.env["GITHUB_SERVER_URL"] ?? "https://github.com";
@@ -494,13 +528,17 @@ function ghAwFrame(c: ReturnType<typeof context>, work: Work, tree: string, refe
     runUrl: runOf().url,
     ...(revision ? { label: "Agent record of this Revision" } : {}),
   });
+  const title = `${subjectNameOf(c.item)} ${c.stage.name}`;
+  const agentCommit = agentCommitOf(c, revision, { repository: productRepository, sha: productSha }, title);
+  if (!c.environment.github.agent_app) fail("the environment file has no value for github.agent_app, the author of the Agent's commit on gh-aw");
+  const bot = `${c.environment.github.agent_app}[bot]`;
   return {
     server,
     repository: c.repository,
     branch: branchOf(c.item),
     productSha,
     code: codeOf(c.item),
-    title: `${subjectNameOf(c.item)} ${c.stage.name}`,
+    title,
     head: { stage: c.stage.name, subject: subjectOf(c.item), agent: c.definition.name, proxyReviewers: proxyReviewersOf(c.environment.roles) },
     ownership: c.product.approval_matrix[c.stage.repository]!,
     record,
@@ -508,6 +546,9 @@ function ghAwFrame(c: ReturnType<typeof context>, work: Work, tree: string, refe
     revision: revision
       ? { number: revision.number, limit: revision.limit, pullRequest: revision.pullRequest, paths: revision.paths, reviews: revision.reviews, amendments: revision.amendments }
       : null,
+    // The agent App as git names a bot. Its numeric id, which GitHub's own address carries, takes
+    // a token to read, and no token is where the Agent runs.
+    commit: { author: { name: bot, email: `${bot}@users.noreply.github.com` }, date: revision?.readAt ?? null, message: agentCommit.message, rest: agentCommit.rest },
   };
 }
 
@@ -726,8 +767,10 @@ function ghAwCheck(home: string, tree: string, ghAw: string): void {
     const problem = ghAwRequestsProblem(output, branchOf(c.item), revision !== null);
     if (problem) fail(problem);
   }
-  // As `check`: only a Revision, an Amendment and Code for a changed Contract may change nothing.
-  const transport = ghAwTransport(transported, revision !== null || c.item.kind === "amendment" || c.item.kind === "contract-code");
+  // A Revision may change nothing: it still replies. A proposal may not, even where `check` lets
+  // an Amendment and Code for a changed Contract: gh-aw opens no pull request without a commit, and
+  // Code for a changed Contract carries the commit of its Contract copies.
+  const transport = ghAwTransport(transported, revision !== null);
   if (transport.kind === "refused") fail(transport.reason);
   if (transport.kind === "nothing") {
     summary("- path check: the Agent publishes no change");
@@ -814,23 +857,9 @@ async function publish(home: string, tree: string, changes: string): Promise<voi
   const dates = revision ? { GIT_AUTHOR_DATE: revision.readAt, GIT_COMMITTER_DATE: revision.readAt } : {};
   const product = { repository: productRepository, sha: productSha };
   const commitEnv = { ...process.env, ...author, ...dates, GIT_COMMITTER_NAME: author.GIT_AUTHOR_NAME, GIT_COMMITTER_EMAIL: author.GIT_AUTHOR_EMAIL };
-  const codeSubject: CodeSubject | null =
-    c.item.kind === "contract-code"
-      ? { contract: c.item.contract }
-      : c.code?.story
-        ? { story: subjectNameOf(c.item), storyTitle: String(c.code.story.frontMatter?.["title"] ?? title), tasks: c.code.tasks }
-        : null;
-  const message = codeSubject
-    ? codeCommitMessage({
-        subject: codeSubject,
-        agent: c.definition.name,
-        branch,
-        product,
-        ...(revision ? { revision: { number: revision.number, pullRequest: revision.pullRequest, reviews: [...revision.reviews, ...revision.amendments].map((r) => r.ref) } } : {}),
-      })
-    : revision
-      ? `${title}\n\nRevision ${revision.number} by the ${c.definition.name} Agent of the Work item ${branch}, answering ${[...revision.reviews, ...revision.amendments].map((r) => r.ref).join(", ")} of pull request #${revision.pullRequest}.\n\nProduct: ${productRepository}@${productSha}\n`
-      : `${title}\n\nProposed by the ${c.definition.name} Agent for the Work item ${branch}.\n\nProduct: ${productRepository}@${productSha}\n`;
+  const agentCommit = agentCommitOf(c, revision, product, title);
+  const { codeSubject } = agentCommit;
+  const message = agentCommit.message ?? `${title}\n\n${agentCommit.rest}`;
   if (c.code && codeSubject) {
     // The Contract copies in line, as the adapter's own commit before the Agent's.
     const aligned = readFileSync(join(changes, ALIGNED_TREE), "utf8").trim();
