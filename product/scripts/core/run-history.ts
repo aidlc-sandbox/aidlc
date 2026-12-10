@@ -1,7 +1,8 @@
 // The Run history snapshot (spec, "Measuring: the `report` workflow"; Retrospective spec, "The
 // Run history and the evidence pack"): every pull request of a Run on an `aidlc/` branch, in the
 // Delivery repository and in its Targets, as GitHub holds it. The run report reads it, and so will
-// the evidence pack of the Retrospective, so the executor that reads it is shared (report.ts).
+// the evidence pack of the Retrospective (evidence-pack.ts), so the executor that reads it is
+// shared (report.ts).
 //
 // The Agent records are read back from what the adapter rendered (pull-request-body.ts): the
 // proposal's in the body, each Revision's in its reply. A Revision rewrites the body with its own
@@ -30,8 +31,8 @@ export type HistoryPullRequest = {
   bodyVersions: readonly string[];
   reviews: ReadonlyArray<{ id: number; login: string; state: string; body: string; submittedAt: string }>;
   lineComments: ReadonlyArray<{ reviewId: number | null; login: string; path: string; line: number | null; body: string; createdAt: string }>;
-  /** Comments outside a review, the agent App's replies among them. */
-  comments: ReadonlyArray<{ login: string; body: string; createdAt: string }>;
+  /** Comments outside a review, the agent App's replies among them; `id` is GitHub's. */
+  comments: ReadonlyArray<{ id: number; login: string; body: string; createdAt: string }>;
   /** Oldest first. */
   commits: readonly HistoryCommit[];
   /** The check runs of its head commit; null when the token may not read them (the agent App has no Checks permission). */
@@ -63,6 +64,10 @@ export type ReadRecord = {
   /** Utilization at the end of the execution, 0 to 1, with the window's reset. */
   fiveHour: { utilization: number; resetsAt: string | null } | null;
   sevenDay: { utilization: number; resetsAt: string | null } | null;
+  /** The short SHA of the Product the execution ran on. */
+  productSha: string | null;
+  /** The tool calls it was refused, as `tool(input)`. */
+  denials: string[];
   /** The transcript's artifact and run: one per execution. */
   transcript: string;
 };
@@ -95,6 +100,8 @@ export function recordsIn(text: string): ReadRecord[] {
         tokens: tokens ? { input: number(tokens[1]!), cacheRead: number(tokens[2]!), output: number(tokens[3]!) } : null,
         fiveHour: windowOf(subscription, "five-hour"),
         sevenDay: windowOf(subscription, "seven-day"),
+        productSha: rows.get("Product")?.match(/^`[^`@]+@([0-9a-f]+)`/)?.[1] ?? null,
+        denials: denialsOf(rows.get("Denied") ?? "none"),
         transcript: transcript.replace(/, kept \d+ days$/, ""),
       },
     ];
@@ -107,6 +114,12 @@ export function recordsOf(pull: HistoryPullRequest, appLogin: string): ReadRecor
   const seen = new Map<string, ReadRecord>();
   for (const record of texts.flatMap(recordsIn)) if (!seen.has(record.transcript)) seen.set(record.transcript, record);
   return [...seen.values()].sort((a, b) => (a.startedAt ?? "").localeCompare(b.startedAt ?? ""));
+}
+
+/** The Denied row: `none`, or each refused call in backquotes, separated by `<br>`. */
+function denialsOf(cell: string): string[] {
+  if (cell === "none") return [];
+  return cell.split("<br>").map((d) => d.trim().replace(/^`|`$/g, "").replaceAll("\\|", "|")).filter((d) => d !== "");
 }
 
 function startedAt(ran: string): string | null {

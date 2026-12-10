@@ -35,7 +35,7 @@ import type { Artifact, Problem } from "./coverage.ts";
 import { checkEpicCoverage, checkPlanCoverage, rulesOfIndex } from "./coverage.ts";
 import { kindOf, readAnswers, readGaps, type GapKind, GAP_KINDS } from "./gaps.ts";
 import { parseIdentifier } from "./identifiers.ts";
-import { mergedIntoMain, nextWork, type NextWorkSnapshot, type PullRequest, type Stopped } from "./next-work.ts";
+import { mergedIntoMain, nextWork, type NextWork, type NextWorkSnapshot, type PullRequest, type Stopped } from "./next-work.ts";
 import { readAgentBody } from "./pull-request-body.ts";
 import { revisionsMade, workItemOfBranch } from "./revision.ts";
 import { recordsOf, type HistoryPullRequest, type ReadRecord, type RunHistory } from "./run-history.ts";
@@ -199,8 +199,7 @@ export function runReport(snapshot: ReportSnapshot): RunReport {
   const indexText = snapshot.delivery.files.texts["docs/specification.index.md"] ?? "";
   const scope = (main.plan?.epics ?? []).filter((epic) => main.scope === "all" || main.scope.includes(epic));
 
-  const work = nextWork(nextWorkSnapshot(snapshot, code, main));
-  const items = workItemsOf(snapshot, work.stopped, manifest);
+  const { work, items } = workOfRun(snapshot);
 
   return {
     delivery: history.delivery,
@@ -224,9 +223,22 @@ export function runReport(snapshot: ReportSnapshot): RunReport {
 /** An Artifact on `main` with its text. */
 type TextArtifact = Artifact & { text: string };
 
-type Item = WorkItemRow & { pulls: HistoryPullRequest[]; records: ReadRecord[] };
+/** What the Work items of a Run are read from: the Run history and `main` of its repositories. The evidence pack reads it too. */
+export type WorkSnapshot = Pick<ReportSnapshot, "history" | "revisionLimit" | "delivery" | "targets">;
 
-function nextWorkSnapshot(snapshot: ReportSnapshot, code: string, main: NextWorkSnapshot["delivery"]["main"]): NextWorkSnapshot {
+/** A Work item with its pull requests, oldest first, and the executions read from them. */
+export type RunWorkItem = WorkItemRow & { pulls: HistoryPullRequest[]; records: ReadRecord[] };
+type Item = RunWorkItem;
+
+/** "Next work" on the Run's history, and its Work items: what the report and the evidence pack count alike. */
+export function workOfRun(snapshot: WorkSnapshot): { work: NextWork; items: RunWorkItem[] } {
+  const owner = snapshot.history.delivery.split("/")[0]!;
+  const { code, main } = deliveryMain(owner, snapshot.delivery.files);
+  const work = nextWork(nextWorkSnapshot(snapshot, code, main));
+  return { work, items: workItemsOf(snapshot, work.stopped, main.manifest?.targets ?? []) };
+}
+
+function nextWorkSnapshot(snapshot: WorkSnapshot, code: string, main: NextWorkSnapshot["delivery"]["main"]): NextWorkSnapshot {
   const { history } = snapshot;
   const pullsOf = (repository: string): PullRequest[] =>
     history.pullRequests
@@ -276,7 +288,7 @@ function typeOf(branch: string, repository: string, manifest: readonly { kind: s
   }
 }
 
-function workItemsOf(snapshot: ReportSnapshot, stopped: readonly Stopped[], manifest: readonly { kind: string; repository: string }[]): Item[] {
+function workItemsOf(snapshot: WorkSnapshot, stopped: readonly Stopped[], manifest: readonly { kind: string; repository: string }[]): Item[] {
   const { history } = snapshot;
   const keys = new Map<string, { repository: string; branch: string }>();
   for (const p of history.pullRequests) if (p.author === history.appLogin) keys.set(`${p.repository} ${p.headRef}`, { repository: p.repository, branch: p.headRef });
@@ -359,7 +371,7 @@ function leadTime(
 // ---------------------------------------------------------------------------------------------
 // 2. First-pass approval
 
-function firstPassOf(type: WorkItemType, items: readonly Item[]): RunReport["firstPassApproval"][number] {
+export function firstPassOf(type: WorkItemType, items: readonly Item[]): RunReport["firstPassApproval"][number] {
   const finished = items.filter((i) => i.type === type && (i.state === "merged" || i.state === "stopped"));
   return {
     type,

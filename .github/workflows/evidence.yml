@@ -1,0 +1,132 @@
+# The evidence pack of a Run (Retrospective spec, "The Run history and the evidence pack"): the
+# friction the Run recorded, each event with an identifier a Finding can cite, its context, the
+# run report's counts, and the Improvements already applied. Its output is the job summary, with
+# the events per kind, and the artifact `evidence-pack` with `evidence.json`. Nothing is stored:
+# every run builds it again from git and pull requests.
+#
+# Dispatched by the operator, naming the Delivery repository. Nothing the dispatch carries is
+# trusted: it only names the repository to read.
+#
+# - `guard` holds no secret: it admits the operator and names the Delivery repository.
+# - `pack` (`agent`) checks that the repository is a Delivery repository of this home repository
+#   and reads the Run history with the agent App's read-only token, as `report` does; then, with
+#   no token, reads the `Improvement:` trailers of this repository's `main` and of the Reference
+#   repository up to the pinned tag, and builds the pack.
+#
+# One run at a time per Delivery repository. No job runs an Agent.
+name: evidence
+
+on:
+  workflow_dispatch:
+    inputs:
+      repository:
+        description: "The name of a Delivery repository of the organization"
+        type: string
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: evidence-${{ github.repository_owner }}/${{ inputs.repository }}
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      actors: ${{ steps.wake.outputs.actors }}
+      delivery: ${{ steps.wake.outputs.delivery }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Read the wake
+        id: wake
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
+        run: node product/scripts/report.ts guard "the evidence pack"
+
+  pack:
+    needs: guard
+    # The admitted logins only: the agent environment holds the App's key.
+    if: contains(fromJSON(needs.guard.outputs.actors), github.actor) && contains(fromJSON(needs.guard.outputs.actors), github.triggering_actor)
+    runs-on: ubuntu-latest
+    environment: agent
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      # The whole history: the applied Improvements are read from `main`'s commits.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: product
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Name the Reference repository and the tag the environment pins
+        id: reference
+        run: node product/scripts/reference-pin.ts >> "$GITHUB_OUTPUT"
+
+      - name: Check out the Reference repository at that tag, with its history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.reference.outputs.repository }}
+          ref: ${{ steps.reference.outputs.tag }}
+          sparse-checkout: |
+            catalog
+            devkit/index.yaml
+          sparse-checkout-cone-mode: false
+          fetch-depth: 0
+          path: reference
+          persist-credentials: false
+
+      - name: Mint the agent App's read-only token for the organization
+        id: read-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-contents: read
+          permission-pull-requests: read
+          permission-issues: read
+
+      - name: Read the Run
+        env:
+          GH_TOKEN: ${{ steps.read-token.outputs.token }}
+          APP_SLUG: ${{ steps.read-token.outputs.app-slug }}
+          DELIVERY: ${{ needs.guard.outputs.delivery }}
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
+        run: node product/scripts/report.ts read reference "$RUNNER_TEMP/run.json"
+
+      - name: Build the evidence pack
+        env:
+          REFERENCE: ${{ steps.reference.outputs.repository }}
+          REFERENCE_TAG: ${{ steps.reference.outputs.tag }}
+        run: node product/scripts/report.ts pack "$RUNNER_TEMP/run.json" . reference "$RUNNER_TEMP/evidence"
+
+      - name: Keep the evidence pack
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: evidence-pack
+          path: ${{ runner.temp }}/evidence/evidence.json
+          if-no-files-found: error

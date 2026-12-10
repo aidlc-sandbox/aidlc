@@ -218,7 +218,7 @@ test("a Work item's time runs from its first Agent record or pull request to its
     snapshot((s) =>
       withPull(s, DELIVERY, 1, (p) => {
         const revision = renderedRecord({ agent: "planning", startedAt: "2026-12-07T16:00:00Z", durationMs: 2 * 60_000, run: 11, revision: true });
-        return { ...p, bodyVersions: [p.body], body: revision, comments: [{ login: APP, body: `${revisionMarker(1)}\n${revision}`, createdAt: "2026-12-07T16:03:00Z" }] };
+        return { ...p, bodyVersions: [p.body], body: revision, comments: [{ id: 21, login: APP, body: `${revisionMarker(1)}\n${revision}`, createdAt: "2026-12-07T16:03:00Z" }] };
       }),
     ),
   ).leadTime.workItems.find((w) => w.branch === "aidlc/planning/DEP")!;
@@ -237,7 +237,7 @@ test("a Work item merged as first proposed has First-pass approval", () => {
 
 test("a Revision, a person's commit or a second pull request on the branch costs the First-pass approval", () => {
   const revision = runReport(
-    snapshot((s) => withPull(s, DELIVERY, 2, (p) => ({ ...p, comments: [{ login: APP, body: `${revisionMarker(1)}\nDone.`, createdAt: "2026-12-08T09:00:00Z" }] }))),
+    snapshot((s) => withPull(s, DELIVERY, 2, (p) => ({ ...p, comments: [{ id: 22, login: APP, body: `${revisionMarker(1)}\nDone.`, createdAt: "2026-12-08T09:00:00Z" }] }))),
   ).firstPassApproval.find((r) => r.type === "architecture")!;
   assert.deepEqual(revision.firstPass, { count: 0, of: 1, rate: 0 });
   assert.equal(revision.meanRevisions, 1);
@@ -267,7 +267,7 @@ test("a stopped Work item counts in the denominator and never has First-pass app
         state: "open",
         mergedAt: null,
         closedAt: null,
-        comments: [{ login: APP, body: `${WORK_ITEM_STOPPED_MARKER}\nWork item stopped.`, createdAt: "2026-12-09T10:00:00Z" }],
+        comments: [{ id: 23, login: APP, body: `${WORK_ITEM_STOPPED_MARKER}\nWork item stopped.`, createdAt: "2026-12-09T10:00:00Z" }],
       }));
       s.targets = { ...s.targets, "depreciation-app": { ...s.targets["depreciation-app"]!, branches: ["aidlc/code/DEP-E01-S01"] } };
       // The service's code is open and waits for its review.
