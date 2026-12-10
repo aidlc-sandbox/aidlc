@@ -72,6 +72,11 @@ into the arguments of `claude -p`, in
 Under the scrub the CLI runs in `default` mode instead of `dontAsk`. Without a terminal to ask,
 it still denies, and records, every call that no rule allows.
 
+The scrub also runs the Agent's shell in a sandbox of the CLI's own, which hides the runner's
+container sockets. A service's build gets a container engine that is no more than another
+unprivileged user of the runner
+([Agents and Runtimes](agents-and-runtimes.md#what-a-code-agents-build-can-run)).
+
 ## After the Agent: the path check
 
 The Agent's runner is never trusted again once the Agent has run: a process it left behind
