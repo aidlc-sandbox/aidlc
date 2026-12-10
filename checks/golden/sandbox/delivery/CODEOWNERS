@@ -25,6 +25,10 @@
 # Design proposals
 /docs/designs/ @aidlc-sandbox/ui-ux
 
+# Retrospective
+/docs/retrospective.md @aidlc-sandbox/product-steward
+/docs/retrospective/ @aidlc-sandbox/product-steward
+
 # Specification
 /docs/specification.md @fabio-vitali
 /docs/specification.index.md @fabio-vitali

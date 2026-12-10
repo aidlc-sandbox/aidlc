@@ -26,7 +26,7 @@ const product: unknown = parse(readFileSync(join(ROOT, "product/config/product.y
 const specification = readFileSync(join(ROOT, "checks/fixtures/specification/depreciation.md"), "utf8");
 const skeleton = readSkeleton(join(ROOT, "product/skeletons/delivery"));
 
-const ROLES = ["architect", "security", "devops", "product-manager", "functional-expert", "ui-ux", "tech-lead"];
+const ROLES = ["architect", "security", "devops", "product-manager", "functional-expert", "ui-ux", "tech-lead", "product-steward"];
 const environment = {
   github: {
     organization: "northwind",
@@ -146,9 +146,17 @@ test("every Role that owns a delivery path gets write through its team, and the 
   const teams = plan(planStartRun(snapshot())).teams;
   assert.deepEqual(
     teams.map((t) => t.team).sort(),
-    ["nw-architect", "nw-devops", "nw-functional-expert", "nw-product-manager", "nw-security", "nw-ui-ux"],
+    ["nw-architect", "nw-devops", "nw-functional-expert", "nw-product-manager", "nw-product-steward", "nw-security", "nw-ui-ux"],
   );
   assert.ok(teams.every((t) => t.permission === "push"));
+});
+
+test("the Product steward's team gets write and owns the Retrospective in a new Delivery repository", () => {
+  const { teams, commits } = plan(planStartRun(snapshot()));
+  assert.deepEqual(teams.find((t) => t.team === "nw-product-steward"), { team: "nw-product-steward", permission: "push" });
+  const codeowners = commits[0].files.find((f) => f.path === ".github/CODEOWNERS")!.text.split("\n");
+  assert.ok(codeowners.includes("/docs/retrospective.md @northwind/nw-product-steward"));
+  assert.ok(codeowners.includes("/docs/retrospective/ @northwind/nw-product-steward"));
 });
 
 test("the ruleset is the derived one and requires the index-freshness and Plan coverage checks", () => {

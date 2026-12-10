@@ -32,6 +32,9 @@ approval_matrix:
       - artifact: Design proposals
         paths: [docs/designs/**]
         owners: [ui-ux]
+      - artifact: Retrospective
+        paths: [docs/retrospective.md, docs/retrospective/**]
+        owners: [product-steward]
       - artifact: Specification
         paths: [docs/specification.md, docs/specification.index.md]
         owners: [operator]

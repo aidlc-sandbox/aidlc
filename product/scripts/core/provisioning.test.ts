@@ -34,7 +34,7 @@ const deliveryStub = renderSkeleton(readFolder(join(ROOT, "product/skeletons/del
   SPECIFICATION_SOURCE: "x",
 }).find((f) => f.path === ".github/workflows/aidlc.yml")!.text;
 
-const ROLES = ["architect", "security", "devops", "product-manager", "functional-expert", "ui-ux", "tech-lead"];
+const ROLES = ["architect", "security", "devops", "product-manager", "functional-expert", "ui-ux", "tech-lead", "product-steward"];
 const environment = {
   github: {
     organization: "northwind",

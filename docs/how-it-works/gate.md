@@ -36,6 +36,10 @@ The owners come from the Approval matrix ([Who approves what](ownership.md)): CO
 them for a review, and where the matrix says so the ruleset requires each of them. Nothing is
 merged by the Product. A pull request that is merged ends its Work item.
 
+The Retrospective of a Run passes the same Gate: its owner is the
+[Product steward](ownership.md#the-product-steward), who reviews it with the same gestures as
+any other Role ([The end of a Run](run-and-next-work.md#the-end-of-a-run-and-the-retrospective)).
+
 ## Reading the pull request
 
 Every product pull request has the same body, so that the owners know what they must decide

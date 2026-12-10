@@ -27,6 +27,7 @@ one for the same path, as in CODEOWNERS.
 | Contracts | `docs/contracts/**` | `architect`, `security`, `devops` | yes |
 | Repository manifest | `docs/repositories.yaml` | `devops` | yes |
 | Design proposals | `docs/designs/**` | `ui-ux` | no |
+| Retrospective | `docs/retrospective.md`, `docs/retrospective/**` | `product-steward` | no |
 | Specification | `docs/specification.md`, `docs/specification.index.md` | `operator` | no |
 | Run scope | `docs/run.yaml` | `operator` | no |
 | Workflows | `.github/**` | `operator` | no |
@@ -188,6 +189,7 @@ holders who decide from Jira, and the Proxy reviewer that records their decision
 | `functional-expert` | _unknown_ | _unknown_ | _unknown_ |
 | `ui-ux` | _unknown_ | _unknown_ | _unknown_ |
 | `tech-lead` | _unknown_ | _unknown_ | _unknown_ |
+| `product-steward` | _unknown_ | _unknown_ | _unknown_ |
 
 #### `sandbox`
 
@@ -200,6 +202,7 @@ holders who decide from Jira, and the Proxy reviewer that records their decision
 | `functional-expert` | `functional-expert` | `712020:76c95afb-a9e6-43db-855e-3b27bcea318b` | `aidlc-proxy-reviewer` |
 | `ui-ux` | `ui-ux` | none | none |
 | `tech-lead` | `tech-lead` | none | none |
+| `product-steward` | `product-steward` | none | none |
 
 ## Portability
 

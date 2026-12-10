@@ -14,7 +14,10 @@ Each line gives the setting, its value and how to read it back. All of them were
 1. **Plan:** GitHub Free. Every Run repository is public, because Free enforces CODEOWNERS and
    rulesets only there. Check: `gh api orgs/aidlc-sandbox -q .plan.name` gives `free`.
 2. **Teams:** one closed team per Role, with the slugs that `roles.<role>.team` in
-   `sandbox.yaml` names. Check: `gh api orgs/aidlc-sandbox/teams -q '.[].slug'`.
+   `sandbox.yaml` names; the developer is a member of each, except `functional-expert`.
+   `product-steward` was added on 2026-12-11 and read back then. Check:
+   `gh api orgs/aidlc-sandbox/teams -q '.[].slug'`, and per team
+   `gh api orgs/aidlc-sandbox/teams/<slug>/members -q '.[].login'`.
 3. **Proxy reviewer:** `aidlc-proxy-reviewer` is a member of the organization and the only
    member of `functional-expert`. Check:
    `gh api orgs/aidlc-sandbox/teams/functional-expert/members -q '.[].login'`.

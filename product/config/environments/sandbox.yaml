@@ -51,6 +51,10 @@ roles:
     team: tech-lead
     jira_account_ids: []
     proxy_reviewer: null
+  product-steward:
+    team: product-steward
+    jira_account_ids: []
+    proxy_reviewer: null
 
 jira:
   site: aidlc-sandbox.atlassian.net
