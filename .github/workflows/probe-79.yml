@@ -1,0 +1,160 @@
+# Throwaway, for ticket 79: never merged. The three steps from "Install the Bash sandbox" to "Run
+# the Agent" are copied from agent.yml of this branch, with the guard's outputs written out.
+name: probe-79
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  agent:
+    if: github.head_ref == 'probe/79-engine' && github.event.pull_request.head.repo.full_name == github.repository && github.actor == 'fabio-vitali'
+    runs-on: ubuntu-latest
+    environment: agent
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      VIEW: ${{ runner.temp }}/aidlc
+      RUN: ${{ runner.temp }}/aidlc-run
+    steps:
+      - name: Check out the product
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          sparse-checkout: |
+            product
+            .github/probe-79
+          path: home
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        working-directory: home
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Check out the working tree, a throwaway Target
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: aidlc-sandbox/probe-79
+          ref: target
+          path: work
+          persist-credentials: false
+
+      - name: Check out the Reference repository at its pinned tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: aidlc-sandbox/reference
+          ref: v0.6.0
+          path: reference
+          persist-credentials: false
+
+      - name: What prepare gives the CLI
+        run: node home/.github/probe-79/prepare.ts home "$GITHUB_WORKSPACE/work" "$VIEW" "$RUN"
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Build and install the Devkit libraries locally
+        run: |
+          set -euo pipefail
+          node home/product/scripts/devkit.ts libraries reference | while read -r library; do
+            (cd "reference/$library" && ./mvnw -B -ntp install -DskipTests)
+          done
+
+      - name: Remove the checkouts
+        run: rm -rf home reference
+
+      - name: Install the Bash sandbox and the pinned Claude Code CLI
+        env:
+          CLI_VERSION: 2.1.337
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          npm install -g --no-fund --no-audit "@anthropic-ai/claude-code@$CLI_VERSION"
+          claude --version
+
+      # A service's tests start containers (Dev Services). The runner's Docker socket is root on
+      # the runner, and the scrub hides it from the Agent's shell, as it must. The build gets an
+      # engine that is no more than another unprivileged user (ADR-0012): the runner's rootless
+      # Podman, serving the Docker API as a user of its own, in a systemd unit that sees every
+      # file system read-only but that user's home. Its containers cannot read or signal the
+      # runner's processes, write a file of the runner's or one that anyone may write, or reach
+      # the runner's own socket. Container logs go to files, which that user can read back for
+      # the tests that wait on a log line. It starts before the subscription token is in any step.
+      - name: Start the container engine of the Agent's build
+        id: engine
+        run: |
+          set -euo pipefail
+          user=agent-containers
+          home="/home/$user"
+          socket="$home/podman.sock"
+          sudo useradd --no-create-home --home-dir "$home" --shell /usr/sbin/nologin "$user"
+          runtime="/run/user/$(id -u "$user")"
+          sudo install -d -o "$user" -g "$user" -m 711 "$home"
+          sudo install -d -o "$user" -g "$user" -m 700 "$runtime" "$home/.config" "$home/.config/containers"
+          printf '[containers]\nlog_driver = "k8s-file"\n[engine]\ncgroup_manager = "cgroupfs"\nevents_logger = "file"\n' \
+            | sudo -u "$user" tee "$home/.config/containers/containers.conf" > /dev/null
+          sudo systemd-run --quiet --unit="$user" --uid="$user" --gid="$user" \
+            --property=ProtectSystem=strict --property=PrivateTmp=yes --property=ReadWritePaths="$home $runtime" \
+            --setenv=HOME="$home" --setenv=XDG_RUNTIME_DIR="$runtime" --working-directory="$home" \
+            podman system service --time=0 "unix://$socket"
+          export DOCKER_HOST="unix://$socket"
+          version=""
+          for _ in $(seq 1 30); do
+            if sudo test -S "$socket"; then
+              sudo chmod 666 "$socket"
+              if version="$(docker version --format '{{.Server.Version}}' 2> /dev/null)"; then break; fi
+            fi
+            sleep 1
+          done
+          if [ -z "$version" ]; then
+            sudo journalctl --unit="$user" --no-pager | tail -20
+            echo "cause=the container engine of the Agent's build did not start" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+          echo "DOCKER_HOST=$DOCKER_HOST" >> "$GITHUB_ENV"
+          echo "- the build's container engine: rootless Podman $version as \`$user\`, at \`$DOCKER_HOST\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run the Agent
+        id: run
+        timeout-minutes: 30
+        working-directory: work
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set -uo pipefail
+          mapfile -t args < <(jq -r '.args[]' "$RUN/invocation.json")
+          while IFS='=' read -r name value; do export "$name=$value"; done < <(jq -r '.env | to_entries[] | "\(.key)=\(.value)"' "$RUN/invocation.json")
+          echo "started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+          claude -p "$(cat "$RUN/prompt.md")" "${args[@]}" < /dev/null > "$RUN/transcript.jsonl" 2> "$RUN/stderr.txt"
+          echo "The CLI exited with $?" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the transcript
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: transcript-probe-79
+          path: |
+            ${{ runner.temp }}/aidlc-run/transcript.jsonl
+            ${{ runner.temp }}/aidlc-run/stderr.txt
+          retention-days: 7
+          if-no-files-found: warn
+
+      - name: What the Agent answered
+        if: always()
+        run: |
+          cat "$RUN/stderr.txt" || true
+          jq -r 'select(.type == "result") | "turns \(.num_turns), \(.subtype), denials \(.permission_denials | length)\n\n\(.result)"' "$RUN/transcript.jsonl" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "--- the working tree after the Agent"
+          git -C work status --short | head -30
+          cat work/.git/commondir
