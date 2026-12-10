@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { claudeCodeInvocation, type AgentDefinition } from "./claude-code-flags.ts";
+import { claudeCodeInvocation, gitCommonDirFile, type AgentDefinition } from "./claude-code-flags.ts";
 
 const PATHS = { instructionFile: "/runner/product/AGENTS.md", productView: "/runner/product" };
 
@@ -113,4 +113,15 @@ test("the environment hides project instructions, bundled Skills and the subscri
     CLAUDE_CODE_DISABLE_BUNDLED_SKILLS: "1",
     CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1",
   });
+});
+
+test("the working tree's commondir names its git directory by a path no reader takes for empty", () => {
+  const file = gitCommonDirFile("/runner/work/target/target/work");
+  assert.equal(file.path, "/runner/work/target/target/work/.git/commondir");
+  assert.equal(file.content, "/runner/work/target/target/work/.git\n");
+  assert.equal(gitCommonDirFile("/runner/work/").content, "/runner/work/.git\n");
+});
+
+test("a working tree that is not an absolute path has no commondir", () => {
+  assert.throws(() => gitCommonDirFile("work"), /absolute/);
 });

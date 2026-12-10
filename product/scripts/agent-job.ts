@@ -83,7 +83,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { parse } from "yaml";
 import { readEnvironments, readProduct } from "./configuration.ts";
 import { agentPrompt, artifactNames, executionNote, branchOf, canaryProblems, codeInputsProblem, codeOf, failureCause, identityOf, isCode, recordInputs, stageOf, subjectNameOf, subjectOf, viewPaths, workItemOf, workOf, type AmendmentItem, type FullAgentDefinition, type RevisionNumber, type Work, type WorkInput } from "./core/agent-work.ts";
@@ -96,7 +96,7 @@ import { CONSUMED_CONTRACTS, OWN_CONTRACT } from "./core/provisioning.ts";
 import { STORIES } from "./core/stories.ts";
 import { reusesOf } from "./core/target-checks.ts";
 import { agentRecord, type AgentRecord } from "./core/agent-record.ts";
-import { claudeCodeInvocation } from "./core/claude-code-flags.ts";
+import { claudeCodeInvocation, gitCommonDirFile } from "./core/claude-code-flags.ts";
 import { OPERATOR, ownersOfPaths, type Ownership } from "./core/ownership.ts";
 import { agentConfigurationInCheckout, changedFilesOfRawDiff, checkChangedPaths, notRegularFiles, type PathViolation } from "./core/path-check.ts";
 import { agentRecordSection, preRunRecordSection, proxyReviewersOf, pullRequestBody, readAgentBody, resolveLinks, type AmendmentReach, type LinkTarget } from "./core/pull-request-body.ts";
@@ -440,6 +440,8 @@ function prepare(home: string, tree: string, view: string, run: string, referenc
   mkdirSync(run, { recursive: true });
   writeFileSync(join(run, RUN_FILES.prompt), agentPrompt(work, c.body));
   writeFileSync(join(run, RUN_FILES.invocation), `${JSON.stringify(claudeCodeInvocation(c.definition, { instructionFile: paths.instructionFile, productView: view }), null, 2)}\n`);
+  const commonDir = gitCommonDirFile(resolve(tree));
+  writeFileSync(commonDir.path, commonDir.content);
 
   output({ base, reference_paths: JSON.stringify(referencePaths), view, output: paths.output });
   summary(

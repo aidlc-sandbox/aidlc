@@ -14,6 +14,12 @@
 // Under CLAUDE_CODE_SUBPROCESS_ENV_SCRUB the CLI turns `dontAsk` into `default`; in `-p` that
 // still denies, and records, every call no rule allows (seen on Claude Code 2.1.337).
 
+//
+// The scrub also runs the Agent's shell in a sandbox of the CLI's own, which hides the runner's
+// container sockets and mounts some files of the working tree's `.git` read-only, planting the
+// ones that are missing. Two things a build needs are therefore the adapter's to give: the
+// container engine of a service's tests, which the workflow starts, and `.git/commondir` below.
+
 export const ABSTRACT_TOOLS = ["read", "search", "edit", "execute"] as const;
 export type AbstractTool = (typeof ABSTRACT_TOOLS)[number];
 
@@ -100,4 +106,18 @@ export function claudeCodeInvocation(definition: AgentDefinition, paths: Product
     "--no-session-persistence",
   ];
   return { args, env: { ...ENVIRONMENT }, timeoutMinutes: definition.timeout };
+}
+
+/**
+ * `.git/commondir` of the Agent's working tree, which the adapter writes before the CLI starts.
+ * Under the scrub the CLI plants the file when it is missing, holding `.`, and mounts it
+ * read-only in the Agent's shell. git reads `.` as the git directory itself, but Spotless takes
+ * a path of one character for an empty file and fails before it formats anything (seen on
+ * Claude Code 2.1.337 with Spotless 3.12.0). The CLI keeps a file that exists, so the adapter
+ * names the git directory by its absolute path, which means the same to every reader.
+ */
+export function gitCommonDirFile(workingTree: string): { path: string; content: string } {
+  if (!workingTree.startsWith("/")) throw new Error(`the working tree ${JSON.stringify(workingTree)} is not an absolute path`);
+  const gitDir = `${workingTree.replace(/\/+$/, "")}/.git`;
+  return { path: `${gitDir}/commondir`, content: `${gitDir}\n` };
 }

@@ -279,7 +279,7 @@ jobs:
       started_at: ${{ steps.run.outputs.started_at }}
       # A job cancelled while it waited in the queue of its branch ran no step, and has no output.
       began: ${{ steps.begin.outputs.began }}
-      cause: ${{ steps.record.outputs.cause || steps.prepare.outputs.cause || steps.align.outputs.cause || steps.lock.outputs.cause || steps.canary.outputs.cause || steps.patch.outputs.cause }}
+      cause: ${{ steps.record.outputs.cause || steps.prepare.outputs.cause || steps.align.outputs.cause || steps.lock.outputs.cause || steps.engine.outputs.cause || steps.canary.outputs.cause || steps.patch.outputs.cause }}
     steps:
       - name: Name the product commit
         id: begin
@@ -415,6 +415,49 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           npm install -g --no-fund --no-audit "@anthropic-ai/claude-code@$CLI_VERSION"
           claude --version
+
+      # A service's tests start containers (Dev Services). The runner's Docker socket is root on
+      # the runner, and the scrub hides it from the Agent's shell, as it must. The build gets an
+      # engine that is no more than another unprivileged user (ADR-0012): the runner's rootless
+      # Podman, serving the Docker API as a user of its own, in a systemd unit that sees every
+      # file system read-only but that user's home. Its containers cannot read or signal the
+      # runner's processes, write a file of the runner's or one that anyone may write, or reach
+      # the runner's own socket. Container logs go to files, which that user can read back for
+      # the tests that wait on a log line. It starts before the subscription token is in any step.
+      - name: Start the container engine of the Agent's build
+        if: needs.guard.outputs.target_kind == 'service'
+        id: engine
+        run: |
+          set -euo pipefail
+          user=agent-containers
+          home="/home/$user"
+          socket="$home/podman.sock"
+          sudo useradd --no-create-home --home-dir "$home" --shell /usr/sbin/nologin "$user"
+          runtime="/run/user/$(id -u "$user")"
+          sudo install -d -o "$user" -g "$user" -m 711 "$home"
+          sudo install -d -o "$user" -g "$user" -m 700 "$runtime" "$home/.config" "$home/.config/containers"
+          printf '[containers]\nlog_driver = "k8s-file"\n[engine]\ncgroup_manager = "cgroupfs"\nevents_logger = "file"\n' \
+            | sudo -u "$user" tee "$home/.config/containers/containers.conf" > /dev/null
+          sudo systemd-run --quiet --unit="$user" --uid="$user" --gid="$user" \
+            --property=ProtectSystem=strict --property=PrivateTmp=yes --property=ReadWritePaths="$home $runtime" \
+            --setenv=HOME="$home" --setenv=XDG_RUNTIME_DIR="$runtime" --working-directory="$home" \
+            podman system service --time=0 "unix://$socket"
+          export DOCKER_HOST="unix://$socket"
+          version=""
+          for _ in $(seq 1 30); do
+            if sudo test -S "$socket"; then
+              sudo chmod 666 "$socket"
+              if version="$(docker version --format '{{.Server.Version}}' 2> /dev/null)"; then break; fi
+            fi
+            sleep 1
+          done
+          if [ -z "$version" ]; then
+            sudo journalctl --unit="$user" --no-pager | tail -20
+            echo "cause=the container engine of the Agent's build did not start" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+          echo "DOCKER_HOST=$DOCKER_HOST" >> "$GITHUB_ENV"
+          echo "- the build's container engine: rootless Podman $version as \`$user\`, at \`$DOCKER_HOST\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run the Agent
         id: run
