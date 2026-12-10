@@ -46,3 +46,9 @@ red drafts. `depreciation-app#1` failed `devkit` on one test over Jest's 5 s tim
 `deploy/base/kustomization.yaml`) and `operations`; Revision 1 fixed the newline but could not run
 `spotless:apply` or `./mvnw verify` in its run, so `devkit` stayed red. That is ticket 79: the
 service queue waits on `depreciation-service#1` until it is fixed.
+
+**2026-12-10, the service queue moves again.** Ticket 79 is resolved (aidlc#71): the Code Agent
+of a service now runs the whole `./mvnw verify` in its own run. A "Request changes" as Tech Lead
+on `depreciation-service#1` started Revision 2, which formatted the code and ran the 49 tests,
+none skipped; every check passed on `cd15044` and the pull request is ready for review. It waits
+for the Tech Lead's approval. `depreciation-app` has no open pull request.
