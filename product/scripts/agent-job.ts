@@ -96,7 +96,7 @@ import { CONSUMED_CONTRACTS, OWN_CONTRACT } from "./core/provisioning.ts";
 import { STORIES } from "./core/stories.ts";
 import { reusesOf } from "./core/target-checks.ts";
 import { agentRecord, type AgentRecord } from "./core/agent-record.ts";
-import { claudeCodeInvocation, gitCommonDirFile } from "./core/claude-code-flags.ts";
+import { claudeCodeInvocation } from "./core/claude-code-flags.ts";
 import { OPERATOR, ownersOfPaths, type Ownership } from "./core/ownership.ts";
 import { agentConfigurationInCheckout, changedFilesOfRawDiff, checkChangedPaths, notRegularFiles, type PathViolation } from "./core/path-check.ts";
 import { agentRecordSection, preRunRecordSection, proxyReviewersOf, pullRequestBody, readAgentBody, resolveLinks, type AmendmentReach, type LinkTarget } from "./core/pull-request-body.ts";
@@ -334,7 +334,7 @@ function plan(): void {
   const c = context(".");
   const attempt = Number(process.env["GITHUB_RUN_ATTEMPT"] ?? "1");
   const names = artifactNames(c.item, attempt);
-  const invocation = claudeCodeInvocation(c.definition, { instructionFile: "/", productView: "/" });
+  const invocation = claudeCodeInvocation(c.definition, { instructionFile: "/", productView: "/", workingTree: "/" });
   output({
     actors: JSON.stringify(admittedActors(c.environment.github.operator, proxyReviewersOf(c.environment.roles), process.env["GITHUB_EVENT_NAME"] ?? "")),
     agent: c.definition.name,
@@ -439,9 +439,7 @@ function prepare(home: string, tree: string, view: string, run: string, referenc
 
   mkdirSync(run, { recursive: true });
   writeFileSync(join(run, RUN_FILES.prompt), agentPrompt(work, c.body));
-  writeFileSync(join(run, RUN_FILES.invocation), `${JSON.stringify(claudeCodeInvocation(c.definition, { instructionFile: paths.instructionFile, productView: view }), null, 2)}\n`);
-  const commonDir = gitCommonDirFile(resolve(tree));
-  writeFileSync(commonDir.path, commonDir.content);
+  writeFileSync(join(run, RUN_FILES.invocation), `${JSON.stringify(claudeCodeInvocation(c.definition, { instructionFile: paths.instructionFile, productView: view, workingTree: resolve(tree) }), null, 2)}\n`);
 
   output({ base, reference_paths: JSON.stringify(referencePaths), view, output: paths.output });
   summary(

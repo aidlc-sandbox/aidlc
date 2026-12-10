@@ -227,10 +227,13 @@ Two things a build needs are therefore the adapter's to give
 - **The engine is Podman, the draft's checks run Docker.** The build pulls its images at each
   run. A test that passes on one engine and fails on the other is rare and shows as a red
   draft, which is still the verdict ([below](#the-code-quality-bar)).
-- **The working tree's `.git` names its own directory.** Under the scrub the CLI plants a
-  `.git/commondir` that holds `.` and mounts it read-only. git reads it well, but Spotless
-  takes a path of one character for an empty file, and the formatter fails before it formats.
-  The adapter writes the file first, with the git directory's full path, and the CLI keeps it.
+- **git and the formatter are told where the git directory is.** Under the scrub the CLI
+  plants a `.git/commondir` that holds `.` and mounts it read-only. git reads it well, but
+  Spotless takes a path of one character for an empty file, and the formatter fails before it
+  formats. The adapter cannot write the file first: the CLI moves a `commondir` it did not
+  write aside and covers the path, and git itself then fails in the Agent's shell. So the
+  adapter sets `GIT_COMMON_DIR` to the working tree's git directory in every Agent's
+  environment, which git and Spotless both read before the file.
 - **On an app the Agent runs the build, the lint and the tests,** which start no container.
 - **Nothing the build ran is published.** The engine, its containers and the working tree stay
   on the Agent's runner; `publish` applies the patch on a fresh one.
