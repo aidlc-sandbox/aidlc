@@ -10,3 +10,30 @@
 - [ ] The Run-over evaluation dispatches `report`, and the report shows all five criteria with the planted cases' outcomes
 - [ ] The traceability chain is complete for the slice epic, or the report lists every missing link
 - [ ] Model, effort and limits are tuned once by hand from the report, and the change goes through a pull request
+
+## Comments
+
+**2026-12-10, the Run starts.** The development Run was cleared first, by the developer's choice:
+the repositories `depreciation`, `depreciation-service` and `depreciation-app` (with the open
+`depreciation-service#2` and `depreciation-app#2`, never reviewed) and the throwaway `probe-72`,
+`gh-aw-proof`, `gh-aw-proof-2` and `proto-r-delivery` were deleted, and so were the 29 Jira issues
+labelled `aidlc-run-DEP` (AIDLC-14 to 41 and 45), since the mirror finds an issue by its labels.
+AIDLC-11, 12 and 13 (prototypes and the test of 67, no Run label) stay. Then start-run
+(`context=depreciation`, `code=DEP`, `specification=functional-specs/depreciation.md`, run
+48518364405, `runtime: claude-code`) created `depreciation` and opened `depreciation#1`, "DEP Plan:
+Depreciation in 7 epics", asking `product-manager` and `functional-expert`; the `review` dispatch
+created its Review issue AIDLC-46.
+
+**2026-12-10, through Stories.** The Plan (`depreciation#1`) was approved on GitHub as Product
+Manager and AIDLC-46 moved to Approved as Functional Expert (sandbox): `aidlc-proxy-reviewer`
+approved and the merge followed. The Run scope is DEP-E01 (`depreciation#2`). Utilization
+deltas, from a hand-dispatched report (run 48528879376): Planning +21% five-hour and +12%
+seven-day, the whole window since it is the Run's first execution; Architecture 17.9 min, 86
+turns, +7% and +1%. Extrapolated to about 22 more executions at one to two times Architecture,
+Code needs two to four five-hour windows and 20-45% more of the week, so model, effort and limits
+were left as they are. Architecture (`depreciation#3`, 2 Targets, 12 decisions) and Stories
+(`depreciation#4`, 4 stories, 8 Tasks) were approved with their assumptions and merged. Three
+failures on the way: provisioning got a 503 from GitHub and the Stories Agent's `apt-get` did
+not find `socat`, both passed on re-running the failed jobs; the first Code job failed on the
+defect recorded in ticket 12, fixed by aidlc#69, then its claim was deleted and the stub
+dispatched again.

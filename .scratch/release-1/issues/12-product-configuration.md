@@ -257,3 +257,11 @@ definition's skills. This is build work, not a new ticket.
   product instruction file sits next to it is decided by the Copilot adapter.
 - A product shared by several teams will probably want tagged releases pinned per run, in
   place of `@main`.
+
+**2026-12-10, from the Run of the Vertical slice (74).** The computed kind
+`catalog.integration.approved` took every id of the decisions' `reuses` as a Catalog entry, but
+`reuses` names Devkit entries too (the Catalog consultation check allows them). The first Code
+Work item of the slice, `depreciation-service` DEP-E01-S01, failed before its Agent on
+`the approved Catalog entry "app-template" is not in catalog/index.yaml` (DEP-AD-001 reuses
+`service-template`, `app-template` and `design-system`). Fixed in place by aidlc#69:
+`resolveReads` skips the Devkit entries and still refuses an id in neither index.
