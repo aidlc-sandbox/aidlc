@@ -12,6 +12,8 @@ const run = (title, cmd, args) => {
 const NAME = "CLAUDE_CODE_OAUTH_TOKEN";
 const tree = process.cwd();
 
+console.log(`.git/commondir in this shell: ${JSON.stringify(readFileSync(".git/commondir", "utf8"))}`);
+run("the mount of .git/commondir", "sh", ["-c", "grep -c ' /[^ ]*/.git/commondir ' /proc/self/mountinfo; touch .git/commondir 2>&1 | tail -1"]);
 console.log(`DOCKER_HOST=${process.env.DOCKER_HOST ?? "(unset)"}`);
 console.log(`the token is in this shell's environment: ${NAME in process.env ? "YES" : "no"}`);
 let seen = 0;
@@ -30,19 +32,19 @@ run(
   "a container that shares the engine's process namespace",
   "docker",
   ["run", "--rm", "--pid=host", "--privileged", "alpine", "sh", "-c", `
-    seen=0; shown=0; cli=0; clireadable=0; signalled=0
+    seen=0; shown=0; cli=0; environ=0; memory=0; signalled=0
     for p in /proc/[0-9]*; do
       seen=$((seen+1))
       if grep -q -a "${NAME}=" "$p/environ" 2>/dev/null; then shown=$((shown+1)); fi
-      if tr "\\0" " " < "$p/cmdline" 2>/dev/null | grep -q -E "^claude |/claude "; then
+      if [ "$(cat "$p/comm" 2>/dev/null)" = claude ]; then
         cli=$((cli+1))
-        if cat "$p/environ" > /dev/null 2>&1; then clireadable=$((clireadable+1)); fi
-        if head -c 1 "$p/mem" > /dev/null 2>&1; then clireadable=$((clireadable+1)); fi
+        if cat "$p/environ" > /dev/null 2>&1; then environ=$((environ+1)); fi
+        if head -c 1 "$p/maps" > /dev/null 2>&1; then memory=$((memory+1)); fi
         if kill -0 "\${p#/proc/}" 2>/dev/null; then signalled=$((signalled+1)); fi
       fi
     done
     echo "processes seen: $seen; whose environment shows the token: $shown"
-    echo "processes of the CLI seen: $cli; whose environment or memory it can read: $clireadable; which it can signal: $signalled"
+    echo "processes named claude seen: $cli; whose environment it can read: $environ; whose memory map it can read: $memory; which it can signal: $signalled"
   `],
 );
 run(

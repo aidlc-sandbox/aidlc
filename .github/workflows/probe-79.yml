@@ -161,4 +161,5 @@ jobs:
           jq -r 'select(.type == "result") | "turns \(.num_turns), \(.subtype), denials \(.permission_denials | length)\n\n\(.result)"' "$RUN/transcript.jsonl" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "--- the working tree after the Agent"
           git -C work status --short | head -30
-          cat work/.git/commondir
+          cat work/.git/commondir || echo "no .git/commondir after the CLI"
+          ls -la work/.git | head -40
