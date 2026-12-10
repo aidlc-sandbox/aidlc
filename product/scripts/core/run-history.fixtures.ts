@@ -9,7 +9,17 @@ import type { HistoryPullRequest } from "./run-history.ts";
 export const APP = "aidlc-sandbox-agent[bot]";
 
 /** A record as the adapter renders it into a body or a Revision reply. */
-export function renderedRecord(input: { agent: string; startedAt: string; durationMs: number | null; run: number; revision?: boolean; fiveHour?: number; resetsAt?: string }): string {
+export function renderedRecord(input: {
+  agent: string;
+  startedAt: string;
+  durationMs: number | null;
+  run: number;
+  revision?: boolean;
+  fiveHour?: number;
+  resetsAt?: string;
+  productSha?: string;
+  denials?: AgentRecord["permissionDenials"];
+}): string {
   const record: AgentRecord = {
     model: "claude-sonnet-5-5",
     outcome: "success",
@@ -20,7 +30,7 @@ export function renderedRecord(input: { agent: string; startedAt: string; durati
       fiveHour: input.fiveHour === undefined ? null : { utilization: input.fiveHour, resetsAt: input.resetsAt ?? "2026-12-08T20:00:00.000Z" },
       sevenDay: null,
     },
-    permissionDenials: [],
+    permissionDenials: input.denials ?? [],
     isError: false,
     errorText: null,
     usageLimit: null,
@@ -29,7 +39,7 @@ export function renderedRecord(input: { agent: string; startedAt: string; durati
     agent: input.agent,
     definitionUrl: `https://github.com/aidlc-sandbox/aidlc/blob/abc/product/agents/${input.agent}.md`,
     productRepository: "aidlc-sandbox/aidlc",
-    productSha: "abcdef0123456789",
+    productSha: input.productSha ?? "abcdef0123456789",
     cliVersion: "2.1.337",
     effort: "medium",
     maxTurns: 100,

@@ -1,11 +1,12 @@
-// Executor of the run report (cores: core/run-history.ts, core/run-report.ts), called by the home
-// repository's workflow `report`. Run from the root of a checkout of the home repository, one
-// subcommand per job:
+// Executor of the Run history (core/run-history.ts) and of what is computed from it: the run
+// report (core/run-report.ts), called by the home repository's workflow `report`, and the
+// evidence pack (core/evidence-pack.ts), called by its workflow `evidence`. Run from the root of a
+// checkout of the home repository, one subcommand per job:
 //
-//   node product/scripts/report.ts guard
+//   node product/scripts/report.ts guard [<what>]
 //     No secret. Reads the wake (GITHUB_EVENT_NAME, GITHUB_EVENT_PATH) and the environment file
 //     that AIDLC_ENVIRONMENT names; prints the logins admitted (`actors`) and the Delivery
-//     repository it names (`delivery`).
+//     repository it names (`delivery`). <what> names the workflow in its summary.
 //   node product/scripts/report.ts read <reference> <file>
 //     `agent`, with the agent App's read-only token (GH_TOKEN) and slug (APP_SLUG). Checks that
 //     DELIVERY is a Delivery repository of the home repository (GITHUB_REPOSITORY), then reads the
@@ -19,14 +20,21 @@
 //   node product/scripts/report.ts report <snapshot> <coverage folder> <out folder>
 //     No secret. Computes the report, writes `report.md` and `metrics.json` to <out folder> and
 //     the report to the job summary.
+//   node product/scripts/report.ts pack <snapshot> <home checkout> <reference checkout> <out folder>
+//     No secret. Reads with git the commits that carry an `Improvement:` trailer: on `main` of
+//     <home checkout> (GITHUB_REPOSITORY), fetched whole, and up to the pinned tag in <reference
+//     checkout> (REFERENCE, REFERENCE_TAG). Builds the evidence pack, writes `evidence.json` to
+//     <out folder> and its events per kind to the job summary.
 //
-// Nothing is kept: the report is computed again from git and pull requests on every run.
+// Nothing is kept: the report and the pack are computed again from git and pull requests on every run.
 
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { readEnvironment, readProduct } from "./configuration.ts";
 import { isWorkItemPullRequest } from "./core/advance.ts";
+import { evidencePack, evidenceSummary, type RepositoryHistory } from "./core/evidence-pack.ts";
 import { mirrorActors, wakeOfMirror } from "./core/jira-mirror.ts";
 import { isDeliveryStub, STUB } from "./core/provisioning.ts";
 import type { HistoryPullRequest, RunHistory } from "./core/run-history.ts";
@@ -48,16 +56,16 @@ function environment(): Environment {
 
 // ---------------------------------------------------------------------------------------------
 
-async function guard(): Promise<void> {
+async function guard(what = "the run report"): Promise<void> {
   const env = environment();
   const name = required("GITHUB_EVENT_NAME");
   const event = JSON.parse(readFileSync(required("GITHUB_EVENT_PATH"), "utf8")) as { client_payload?: Record<string, unknown>; inputs?: Record<string, string> };
   const actors = mirrorActors(name, { operator: env.github.operator, agentApp: env.github.agent_app });
   const repository = event.inputs?.["repository"];
-  const wake = wakeOfMirror({ name, payload: event.client_payload ?? {}, inputs: { repository } }, env.github.organization, "the run report");
+  const wake = wakeOfMirror({ name, payload: event.client_payload ?? {}, inputs: { repository } }, env.github.organization, what);
   if ("problem" in wake) throw new Error(wake.problem);
   output({ actors: JSON.stringify(actors), delivery: wake.delivery });
-  await summary(`### Run report woken by \`${name}\`\n\nThe Run of \`${wake.delivery}\`. Admitted: ${actors.map((a) => `\`${a}\``).join(", ")}.\n`);
+  await summary(`### ${what[0]!.toUpperCase()}${what.slice(1)} woken by \`${name}\`\n\nThe Run of \`${wake.delivery}\`. Admitted: ${actors.map((a) => `\`${a}\``).join(", ")}.\n`);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -89,7 +97,7 @@ async function readPullRequests(token: string, repository: string): Promise<Hist
       const [reviews, lineComments, comments, commits, checks, bodyVersions] = await Promise.all([
         paged<{ id: number; user: User; state: string; body: string | null; submitted_at: string | null }>(token, `/repos/${repository}/pulls/${p.number}/reviews`),
         paged<{ pull_request_review_id: number | null; user: User; path: string; line: number | null; body: string; created_at: string }>(token, `/repos/${repository}/pulls/${p.number}/comments`),
-        paged<{ user: User; body: string | null; created_at: string }>(token, `/repos/${repository}/issues/${p.number}/comments`),
+        paged<{ id: number; user: User; body: string | null; created_at: string }>(token, `/repos/${repository}/issues/${p.number}/comments`),
         paged<{ sha: string; author: User; commit: { message: string; committer: { date: string } } }>(token, `/repos/${repository}/pulls/${p.number}/commits`),
         checkRunsOf(token, repository, p.head.sha),
         bodyVersionsOf(token, repository, p.number),
@@ -111,7 +119,7 @@ async function readPullRequests(token: string, repository: string): Promise<Hist
         bodyVersions,
         reviews: reviews.filter((r) => r.submitted_at !== null).map((r) => ({ id: r.id, login: r.user?.login ?? "", state: r.state, body: r.body ?? "", submittedAt: r.submitted_at! })),
         lineComments: lineComments.map((c) => ({ reviewId: c.pull_request_review_id, login: c.user?.login ?? "", path: c.path, line: c.line, body: c.body, createdAt: c.created_at })),
-        comments: comments.map((c) => ({ login: c.user?.login ?? "", body: c.body ?? "", createdAt: c.created_at })),
+        comments: comments.map((c) => ({ id: c.id, login: c.user?.login ?? "", body: c.body ?? "", createdAt: c.created_at })),
         commits: commits.map((c) => ({ sha: c.sha, authorLogin: c.author?.login ?? null, message: c.commit.message, committedAt: c.commit.committer.date })),
         checkRuns: checks,
       };
@@ -251,17 +259,46 @@ async function report(snapshotFile: string, coverageFolder: string, out: string)
 
 // ---------------------------------------------------------------------------------------------
 
+/** The commits of `ref` in a checkout whose message has a line starting `Improvement:`, with the files each changed; the core reads the trailers. */
+function improvementCommits(checkout: string, ref: string): RepositoryHistory["commits"] {
+  const log = execFileSync("git", ["-C", checkout, "log", ref, "--grep=^Improvement:", "--format=%x1e%H%x1f%cI%x1f%B%x1f", "--name-only"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  return log
+    .split("\x1e")
+    .filter((entry) => entry.trim() !== "")
+    .map((entry) => {
+      const [sha, date, message, files] = entry.split("\x1f");
+      return { sha: sha!.trim(), date: date!.trim(), message: message!.trim(), files: (files ?? "").split("\n").map((f) => f.trim()).filter((f) => f !== "") };
+    });
+}
+
+async function pack(snapshotFile: string, home: string, reference: string, out: string): Promise<void> {
+  const snapshot = JSON.parse(readFileSync(snapshotFile, "utf8")) as Omit<ReportSnapshot, "coverage">;
+  const tag = required("REFERENCE_TAG");
+  const histories: RepositoryHistory[] = [
+    { repository: required("GITHUB_REPOSITORY"), ref: "main", commits: improvementCommits(home, "refs/remotes/origin/main") },
+    { repository: required("REFERENCE"), ref: tag, commits: improvementCommits(reference, "HEAD") },
+  ];
+  const result = evidencePack(snapshot, histories);
+  mkdirSync(out, { recursive: true });
+  writeFileSync(join(out, "evidence.json"), `${JSON.stringify(result, null, 2)}\n`);
+  await summary(evidenceSummary(result));
+  console.log(`${result.events.length} events over ${result.workItems.length} Work items; ${result.improvements.applied.length} applied Improvements.`);
+}
+
+// ---------------------------------------------------------------------------------------------
+
 const [command, ...args] = process.argv.slice(2);
 try {
-  if (command === "guard" && args.length === 0) await guard();
+  if (command === "guard" && args.length <= 1) await guard(args[0]);
   else if (command === "read" && args.length === 2) await read(args[0]!, args[1]!);
   else if (command === "coverage" && args.length === 3) coverage(args[0]!, args[1]!, args[2]!);
   else if (command === "report" && args.length === 3) await report(args[0]!, args[1]!, args[2]!);
+  else if (command === "pack" && args.length === 4) await pack(args[0]!, args[1]!, args[2]!, args[3]!);
   else {
-    console.error("usage: report.ts guard | read <reference> <file> | coverage <kind> <target checkout> <file> | report <snapshot> <coverage folder> <out folder>");
+    console.error("usage: report.ts guard [<what>] | read <reference> <file> | coverage <kind> <target checkout> <file> | report <snapshot> <coverage folder> <out folder> | pack <snapshot> <home checkout> <reference checkout> <out folder>");
     process.exitCode = 2;
   }
 } catch (error) {
-  console.log(`::error title=run report::${error instanceof Error ? error.message : String(error)}`);
+  console.log(`::error title=${command === "pack" ? "evidence pack" : "run report"}::${error instanceof Error ? error.message : String(error)}`);
   process.exitCode = 1;
 }

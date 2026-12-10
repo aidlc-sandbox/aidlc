@@ -59,8 +59,9 @@ The report reads one snapshot, the **Run history**
 ([`run-history.ts`](../../product/scripts/core/run-history.ts)): every pull request of the Run on
 an `aidlc/` branch, in the Delivery repository and in its Targets, with its body and the earlier
 versions of its body, reviews, line comments, comments, commits with their authors, the check
-runs of its head commit, and its state. The [Retrospective](../../GLOSSARY.md#workflow)'s evidence
-pack will be a second function over the same snapshot.
+runs of its head commit, and its state. The [Retrospective](../../GLOSSARY.md#workflow)'s
+[evidence pack](#the-evidence-pack) is a second function over the same snapshot, so the executor
+that reads it is shared.
 
 The [Agent records](guardrails-and-audit.md#the-agent-record) are read back from what the adapter
 rendered: the proposal's in the body, each Revision's in its reply. A Revision rewrites the body
@@ -74,6 +75,67 @@ not one. "Next work" also says, on the same snapshot, whether the Run is over.
 
 A pull request counts as **merged** only when it was merged into `main`: a branch retargeted to
 another base and merged there passed no Gate.
+
+## The evidence pack
+
+The **evidence pack** puts the friction of a Run in one place, for the Retrospective's Agent to
+explain and for a Finding to cite. The core is
+[`evidence-pack.ts`](../../product/scripts/core/evidence-pack.ts), over the Run history and the
+same Work items the report counts.
+
+It holds three parts.
+
+**Events**, the friction a Finding must explain. Each has an identifier that stays the same when
+the history is read again, built on GitHub's own identifiers, so a new review adds one event and
+changes no other. Each also names its Work item, pull request, Stage, date and link, and the
+product SHA of the execution it follows.
+
+| Event | Identifier | Read from |
+| --- | --- | --- |
+| A review that requests changes, with its text and line comments | `review:<review id>` | the reviews of a Work item's pull request |
+| A Gap | `gap:<owner/name>#<n>:<stage>:<artifact>` | the [Gap headings](amendments.md#reporting-a-gap) of every version of the agent App's body, so a Gap a Revision removed stays |
+| A Work item stopped, with its cause | `stopped:<comment id>` | the ["Work item stopped"](run-and-next-work.md#stopped-work-items-and-the-ways-on) comment |
+| | `stopped:<owner/name>:<branch>` | a claim with no pull request that "next work" finds stopped |
+| A red draft, with its failed checks | `red-draft:<comment id>` | the agent App's failed-checks comment |
+| An execution refused a tool, with its denials | `denials:<run id>/<transcript artifact>` | the Denied row of its [Agent record](guardrails-and-audit.md#the-agent-record) |
+| A commit a person pushed onto a Work item's branch | `commit:<sha>` | the commits of a Work item's pull request not by the agent App |
+| A Work item pull request closed without a merge | `closed:<owner/name>#<n>` | its state |
+
+The product SHA an event follows comes from the latest execution of its Work item that started
+before it. A Gap's comes from the record in the body version that first reports it, a denial's
+from its own record, and a stopped Work item's from the SHA its comment names.
+
+**Context**, which no Finding has to cite:
+- for a review, the part of the Revision reply that answers it;
+- for a Gap, the Amendments that took it, with their "Gaps answered" rows, and the Clarifications
+  on `main` whose "Asked in" names its pull request;
+- for each Work item, its Open questions, its Agent records, and the counts of the report: state,
+  First-pass approval, Revisions, executions, agent time and Gate wait;
+- for each type, First-pass approval, as the report computes it.
+
+**Applied Improvements**: every commit of the home repository's `main`, and of the Reference
+repository up to the tag the environment pins, whose trailers name an `Improvement:`, with its
+date and the files it changed. A line `Improvement:` outside the message's last paragraph is
+not a trailer. A repository that squashes must keep the trailer in the squash message
+([ADR-0018](../adr/0018-a-run-is-followed-by-a-retrospective-that-changes-nothing-outside-its-delivery-repository.md)).
+
+The pack holds nothing about the planted cases, and no metric that needs a build (coverage) or
+the code (reuse, traceability). Those stay in the report.
+
+The operator builds it with a dispatch of the home repository's workflow `evidence`, naming the
+Delivery repository.
+
+```mermaid
+flowchart LR
+  op[operator] -- workflow_dispatch --> guard
+  guard[guard] --> pack["pack (agent)<br>Run history, then the trailers of home main and Reference"]
+  pack --> out[/"job summary: events per kind<br>artifact evidence-pack: evidence.json"/]
+```
+
+`guard` admits the operator only and holds no secret. `pack` reads the Run history as `read`
+does for the report, with the agent App's read-only token. It then reads the trailers with git
+from the whole history of both repositories, with no token, and writes the job summary and the
+artifact. The executor is [`report.ts`](../../product/scripts/report.ts) (`pack`).
 
 ## The five criteria
 
@@ -153,7 +215,12 @@ in the epics and stories on `main`. Code for a changed Contract has a line of it
 - The planted cases the script checks are named in the environment file, so that the report has
   no identifier of the synthetic inputs in its code.
 - Check runs are read only when the agent App may read them. It has no Checks permission in the
-  sandbox, so they stay empty there; the report does not use them.
+  sandbox, so they stay empty there; neither the report nor the evidence pack uses them. The pack
+  reads a red draft's failed checks from the agent App's comment, which names every one.
+- A proposal that stopped and then ran again on a re-run leaves nothing on a pull request, so the
+  pack holds no event for it: only a claim still stopped is one.
+- The evidence pack is built by its own dispatch for now; the Retrospective's adapter will build
+  it and commit it next to the Retrospective.
 
 ## Portability
 
@@ -166,3 +233,9 @@ duration from it: agent time needs the linked run's duration, which the report d
 yet, and the utilization deltas do not exist. The corporate environment has
 no planted cases, so that section says so. The artifact is readable by whoever can read the home
 repository.
+
+The evidence pack's events and identifiers do not change either. Its Agent records come from the
+same rendered records: on `gh-aw` they hold no transcript row and no denials, so the pack has no
+"execution refused a tool" event there, and an event takes its product SHA only from a "Work item
+stopped" comment. The Reference repository's history is checked out with the read token a private
+repository needs.
