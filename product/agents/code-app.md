@@ -14,7 +14,7 @@ writes:
   - src/app/app.*
   - README.md
 timeout: 60
-max_turns: 200
+max_turns: 300
 ---
 
 Write the screens of one story's Tasks on an application, test-first, as the epic's approved
