@@ -525,7 +525,7 @@ test("a report on a Run in progress says it is partial and still shows every sec
   }
   assert.match(partial, /Code Work items of the Run scope merged: 1 of 2 \(50%\)/);
   const over = reportMarkdown(runReport(snapshot()));
-  assert.match(over, /The Run is over: nothing can start and nothing is open/);
+  assert.match(over, /The Run is over: its code is approved/);
   assert.match(over, /\| Planning \| 1 of 1 \(100%\) \|/);
 });
 

@@ -102,15 +102,15 @@ test("the summary names what started, the claims another evaluation made first, 
   assert.doesNotMatch(text, /Run is over/);
 });
 
-test("an evaluation with nothing to start says so, and says the Run is over only when nothing is open either", () => {
+test("an evaluation with nothing to start says so, and says the Run is over only when its code is approved", () => {
   const waiting = evaluationSummary({ delivery: DELIVERY, trigger: "dispatch", work: quiet, outcomes: [], matrix: [], report: false });
   assert.match(waiting, /Nothing can start/);
   assert.doesNotMatch(waiting, /Run is over/);
   assert.doesNotMatch(waiting, /Claimed branches/);
   const over = evaluationSummary({ delivery: DELIVERY, trigger: "dispatch", work: { ...quiet, runOver: true }, outcomes: [], matrix: [], report: true });
-  assert.match(over, /\*\*The Run is over:\*\* nothing can start and nothing is open\.\nThe run report is dispatched\./);
-  const unscoped = evaluationSummary({ delivery: DELIVERY, trigger: "dispatch", work: { ...quiet, runOver: true }, outcomes: [], matrix: [], report: false });
-  assert.match(unscoped, /No run report: the Run scope is not chosen yet/);
+  assert.match(over, /\*\*The Run is over:\*\* its code is approved\.\nThe run report is dispatched\./);
+  const followUp = evaluationSummary({ delivery: DELIVERY, trigger: "the end of the Agents", work: { ...quiet, runOver: true }, outcomes: [], matrix: [], report: false });
+  assert.match(followUp, /No run report: a follow-up evaluation does not dispatch it/);
 });
 
 test("only a pull request from a Work item branch of the repository itself is read: a fork can name its branch like one", () => {
@@ -146,10 +146,28 @@ test("a claim that could not be made is named in the summary, and starts nothing
   assert.doesNotMatch(text, /already claimed/);
 });
 
-test("the evaluation that finds the Run over dispatches the report once the Run scope is chosen", () => {
-  assert.equal(dispatchesReport({ runOver: true }, ["DEP-E01"]), true);
-  assert.equal(dispatchesReport({ runOver: true }, "all"), true);
-  // Architecture approved, no `docs/run.yaml`: nothing starts and nothing is open, but there is nothing to report.
-  assert.equal(dispatchesReport({ runOver: true }, []), false);
-  assert.equal(dispatchesReport({ runOver: false }, ["DEP-E01"]), false);
+test("the evaluation a stub's event woke dispatches the report when it finds the Run over; a follow-up evaluation never does", () => {
+  // A push to main, the Retrospective's merge among them, or a dispatch of the stub with no inputs.
+  assert.equal(dispatchesReport({ runOver: true }, false), true);
+  // The end of the Agents it started, the Retrospective's among them: the first evaluation already dispatched it.
+  assert.equal(dispatchesReport({ runOver: true }, true), false);
+  assert.equal(dispatchesReport({ runOver: false }, false), false);
+});
+
+test("the Retrospective is claimed and its Agent started like any Work item, on aidlc/retrospective/<code>", () => {
+  const over: NextWork = { start: [{ item: { kind: "retrospective", code: "DEP" }, repository: DELIVERY, branch: "aidlc/retrospective/DEP" }], stopped: [], runOver: true };
+  assert.deepEqual(claimsOf(over, { [DELIVERY]: "d0d0" }), [{ repository: DELIVERY, branch: "aidlc/retrospective/DEP", sha: "d0d0" }]);
+  const outcomes = [{ repository: DELIVERY, branch: "aidlc/retrospective/DEP", created: true }];
+  assert.deepEqual(matrixOf(over, outcomes), [
+    { stage: "retrospective", subject: "DEP", repository: DELIVERY, branch: "aidlc/retrospective/DEP", pull_request: 0, answers: "", amendments: "" },
+  ]);
+  const text = evaluationSummary({ delivery: DELIVERY, trigger: "dispatch", work: over, outcomes, matrix: matrixOf(over, outcomes), report: true });
+  assert.match(text, /- `aidlc\/retrospective\/DEP` in `aidlc-sandbox\/depreciation`: claimed, its Agent starts/);
+  assert.match(text, /\*\*The Run is over:\*\* its code is approved\.\nThe run report is dispatched\./);
+});
+
+test("the summary's ways on name the retrospective dispatch for a Run left stopped", () => {
+  const stopped: NextWork = { start: [], stopped: [{ repository: DELIVERY, branch: "aidlc/stories/DEP-E01", pullRequest: null, cause: "claimed-without-pull-request" }], runOver: false };
+  const text = evaluationSummary({ delivery: DELIVERY, trigger: "dispatch", work: stopped, outcomes: [], matrix: [], report: false });
+  assert.match(text, /`retrospective` dispatch of the home repository/);
 });

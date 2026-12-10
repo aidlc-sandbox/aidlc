@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { oneLine, stopOf, withGhAwJob, withoutMentions, workItemStopped, WORK_ITEM_STOPPED_MARKER, type JobState } from "./work-item-stopped.ts";
+import { oneLine, stopOf, waysOn, withGhAwJob, withoutMentions, workItemStopped, WORK_ITEM_STOPPED_MARKER, type JobState } from "./work-item-stopped.ts";
 
 const timeouts = { agent: 45 };
 const ok: JobState = { result: "success", outputs: {} };
@@ -51,7 +51,7 @@ const notice = {
   productSha: "0123456789abcdef",
 };
 
-test("the comment holds the cause, the run, the product SHA and the three ways on, and its marker", () => {
+test("the comment holds the cause, the run, the product SHA and the ways on, and its marker", () => {
   const text = workItemStopped(notice);
   assert.match(text, /^### Work item stopped · `aidlc\/stories\/DEP-E02`\n\n\*\*Cause:\*\* the Agent reached its max_turns of 100\. Nothing is published\.\n/);
   assert.match(text, /Seen in \[the run\]\(https:\/\/github.com\/aidlc-sandbox\/depreciation\/actions\/runs\/42\), attempt 2, product `0123456`/);
@@ -80,6 +80,15 @@ test("on an Amendment, closing refuses it: no restart from nothing is offered", 
   const text = workItemStopped({ ...notice, branch: "aidlc/amend/stories/DEP-E01-S06-1" });
   assert.match(text, /\*\*close this pull request\*\*, which refuses the Amendment/);
   assert.doesNotMatch(text, /delete `aidlc\/amend/);
+});
+
+test("the last way on is the retrospective dispatch for a Run left stopped, except on the Retrospective itself", () => {
+  const ways = waysOn(notice);
+  assert.match(ways.at(-1)!, /\*\*dispatch the `retrospective` workflow of the home repository\*\* with the name of the Delivery repository/);
+  assert.match(workItemStopped({ ...notice, pullRequest: null }), /`retrospective` workflow of the home repository/);
+  const own = waysOn({ ...notice, branch: "aidlc/retrospective/DEP", pullRequest: null });
+  assert.ok(!own.some((way) => way.includes("`retrospective` workflow")));
+  assert.match(own.at(-1)!, /\*\*delete `aidlc\/retrospective\/DEP` and dispatch the `aidlc` workflow/);
 });
 
 test("on gh-aw, the Agent's called workflow counts as one job, and names where to look", () => {

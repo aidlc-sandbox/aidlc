@@ -239,10 +239,65 @@ function delivered(): NextWorkSnapshot {
   return run;
 }
 
-test("the Run is over when nothing can start and nothing is open", () => {
-  assert.equal(nextWork(delivered()).runOver, true);
-  assert.equal(nextWork(storied()).runOver, false, "code can start");
+const RETROSPECTIVE = { item: { kind: "retrospective" as const, code: "DEP" }, repository: "depreciation", branch: "aidlc/retrospective/DEP" };
 
+test("the Run is over when its code is approved, and the Retrospective starts on aidlc/retrospective/<code>", () => {
+  const work = nextWork(delivered());
+  assert.equal(work.runOver, true);
+  assert.deepEqual(work.start, [RETROSPECTIVE]);
+  assert.deepEqual(work.stopped, []);
+  assert.equal(nextWork(storied()).runOver, false, "code can start");
+});
+
+test("the Run is not over with an empty Run scope, even with nothing to start and nothing open", () => {
+  // Architecture approved, no docs/run.yaml yet: today's slice before its scope was chosen.
+  const run = architected([]);
+  const work = nextWork(run);
+  assert.deepEqual(work.start, []);
+  assert.equal(work.runOver, false);
+
+  const unknown = delivered();
+  unknown.delivery.main.scope = ["DEP-E09"];
+  assert.equal(nextWork(unknown).runOver, false, "a scope naming no epic of the Plan names none");
+});
+
+test("the Run is not over while an epic of the Run scope has no stories on main", () => {
+  const run = delivered();
+  run.delivery.main.plan = { epics: ["DEP-E01", "DEP-E02", "DEP-E03"] };
+  run.delivery.main.epics = ["DEP-E01", "DEP-E02", "DEP-E03"];
+  claim(run.delivery, "aidlc/stories/DEP-E03");
+  publish(run.delivery, merged(20, "aidlc/stories/DEP-E03"));
+  const work = nextWork(run);
+  assert.equal(work.runOver, false);
+  assert.ok(!work.start.some((s) => s.item.kind === "retrospective"));
+});
+
+test("the Run is not over while a story's code is not merged in one of the Targets it names", () => {
+  const run = delivered();
+  run.targets["asset-web"]!.pullRequests = run.targets["asset-web"]!.pullRequests.filter((p) => p.headRef !== "aidlc/code/DEP-E02-S01");
+  assert.equal(nextWork(run).runOver, false);
+
+  const noRepository = delivered();
+  noRepository.targets = { "asset-api": noRepository.targets["asset-api"]! };
+  noRepository.delivery.main.manifest = { targets: [MANIFEST.targets[0]!, { ...MANIFEST.targets[1]!, consumes: [] }] };
+  assert.equal(nextWork(noRepository).runOver, false, "a Target named by a story whose repository does not exist");
+
+  const unmerged = delivered();
+  unmerged.targets["asset-api"]!.pullRequests = unmerged.targets["asset-api"]!.pullRequests.map((p) => (p.headRef === "aidlc/code/DEP-E01-S02" ? { ...p, baseRef: "unprotected" } : p));
+  assert.equal(nextWork(unmerged).runOver, false, "merged into another base passed no Gate");
+});
+
+test("the Run is not over while a Target's Contract copy is behind the approved Contracts", () => {
+  // An Amendment changed the Contract; the provider's copy is in line, the consumer's is not.
+  const run = delivered();
+  run.delivery.main.contracts = { "asset-api": "v2" };
+  run.targets["asset-api"]!.main.contracts = { "asset-api": "v2" };
+  const work = nextWork(run);
+  assert.equal(work.runOver, false);
+  assert.deepEqual(branches(work), ["asset-web:aidlc/code/asset-web/asset-api-1"]);
+});
+
+test("the Run is not over while anything is open in any of its repositories", () => {
   const claimed = delivered();
   claim(claimed.targets["asset-web"], "aidlc/code/DEP-E02-S01-extra");
   claim(claimed.targets["asset-api"], "aidlc/code/asset-api/asset-api-1");
@@ -252,6 +307,68 @@ test("the Run is over when nothing can start and nothing is open", () => {
   claim(scoping.delivery, "aidlc/scope/DEP");
   publish(scoping.delivery, pr(12, "aidlc/scope/DEP"));
   assert.equal(nextWork(scoping).runOver, false, "a pull request of the Run scope is open");
+
+  const amending = delivered();
+  claim(amending.delivery, "aidlc/amend/architecture/DEP-AD-002-1");
+  publish(amending.delivery, pr(13, "aidlc/amend/architecture/DEP-AD-002-1"));
+  assert.equal(nextWork(amending).runOver, false, "an Amendment is open");
+
+  const stopped = delivered();
+  claim(stopped.delivery, "aidlc/design/DEP-E01");
+  publish(stopped.delivery, pr(14, "aidlc/design/DEP-E01", { state: "closed" }));
+  const work = nextWork(stopped);
+  assert.equal(work.runOver, false, "a claim kept after its pull request was closed is a stopped Work item");
+  assert.deepEqual(work.start, []);
+});
+
+test("the Retrospective starts once: the Run stays over while it is claimed, open or merged", () => {
+  const claimed = delivered();
+  claim(claimed.delivery, "aidlc/retrospective/DEP");
+  const work = nextWork(claimed);
+  assert.equal(work.runOver, true);
+  assert.deepEqual(work.start, []);
+  // A claim with no pull request is listed, as every stopped proposal is: its Agent did not publish.
+  assert.deepEqual(work.stopped, [{ repository: "depreciation", branch: "aidlc/retrospective/DEP", pullRequest: null, cause: "claimed-without-pull-request" }]);
+
+  const open = delivered();
+  claim(open.delivery, "aidlc/retrospective/DEP");
+  publish(open.delivery, pr(30, "aidlc/retrospective/DEP"));
+  assert.equal(nextWork(open).runOver, true);
+  assert.deepEqual(nextWork(open).start, []);
+
+  const done = delivered();
+  publish(done.delivery, merged(30, "aidlc/retrospective/DEP"));
+  assert.equal(nextWork(done).runOver, true);
+  assert.deepEqual(nextWork(done).start, []);
+});
+
+test("a merged Retrospective never starts again, even when the Run scope grows and its code is approved again", () => {
+  const run = delivered();
+  publish(run.delivery, merged(30, "aidlc/retrospective/DEP"));
+  run.delivery.main.plan = { epics: ["DEP-E01", "DEP-E02", "DEP-E03"] };
+  run.delivery.main.epics = ["DEP-E01", "DEP-E02", "DEP-E03"];
+  // The scope grew: the Run goes on with E03's Stories.
+  assert.equal(nextWork(run).runOver, false);
+  assert.deepEqual(branches(nextWork(run)), ["depreciation:aidlc/stories/DEP-E03"]);
+
+  run.delivery.main.stories = [...run.delivery.main.stories, story("DEP-E03-S01", ["asset-api"])];
+  publish(run.targets["asset-api"], merged(4, "aidlc/code/DEP-E03-S01"));
+  const work = nextWork(run);
+  assert.equal(work.runOver, true);
+  assert.deepEqual(work.start, []);
+});
+
+test("a Retrospective closed without a merge and its branch deleted starts again, as every Work item of fixed name", () => {
+  const run = delivered();
+  publish(run.delivery, pr(30, "aidlc/retrospective/DEP", { state: "closed" }));
+  assert.deepEqual(nextWork(run).start, [RETROSPECTIVE]);
+
+  // With its branch kept, it is a claim: open, stopped, and the Run stays over.
+  claim(run.delivery, "aidlc/retrospective/DEP");
+  const kept = nextWork(run);
+  assert.deepEqual(kept.start, []);
+  assert.equal(kept.runOver, true);
+  assert.deepEqual(kept.stopped, [{ repository: "depreciation", branch: "aidlc/retrospective/DEP", pullRequest: null, cause: "claimed-without-pull-request" }]);
 });
 
 const AD2 = { stage: "architecture" as const, artifact: "DEP-AD-002" };

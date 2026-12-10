@@ -1,0 +1,133 @@
+# The Retrospective of a Run that is stopped or unfinished (ADR-0018): "next work" starts the
+# Retrospective only once a Run's code is approved, so the Runs that went worst get theirs from
+# this dispatch, which names the Delivery repository like `scope` and `report`: a Run
+# repository's stub takes no inputs and is never migrated. It claims `aidlc/retrospective/<code>`
+# whatever "next work" would say, and refuses when the Retrospective has started (its branch
+# exists, or a pull request from it was merged): a Run has one.
+#
+# - `validate` holds no secret: the operator only, from `main`, naming a Delivery repository of
+#   this home repository whose Retrospective has not started.
+# - `claim` (`agent`) reads again with the agent App's token for that repository alone, then
+#   creates the branch at the `main` commit read. GitHub creates a ref once, so of this dispatch
+#   and an evaluation racing for it only one starts the Agent.
+# - `retrospective` runs the adapter on the claim, as an evaluation does. Until the
+#   Retrospective's Agent exists the adapter refuses the Work item in its `guard` and the claim
+#   stays, listed by every evaluation.
+name: retrospective
+
+on:
+  workflow_dispatch:
+    inputs:
+      context:
+        description: "Bounded context, kebab-case: the name of its Delivery repository (depreciation)"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: retrospective-${{ inputs.context }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      operator: ${{ steps.plan.outputs.operator }}
+      delivery: ${{ steps.plan.outputs.delivery }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Validate the request and plan the claim
+        id: plan
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
+          CONTEXT: ${{ inputs.context }}
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          GH_TOKEN: ${{ github.token }}
+        run: node product/scripts/retrospective.ts plan "$RUNNER_TEMP/plan.json"
+
+  claim:
+    needs: validate
+    # The operator only: the agent environment holds the App's key.
+    if: needs.validate.outputs.operator == github.actor && needs.validate.outputs.operator == github.triggering_actor
+    runs-on: ubuntu-latest
+    environment: agent
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      repository: ${{ steps.claim.outputs.repository }}
+      subject: ${{ steps.claim.outputs.subject }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Mint the agent App's token for the Delivery repository
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ needs.validate.outputs.delivery }}
+          permission-contents: write
+          permission-pull-requests: read
+
+      # Again, with the App's token: what `validate` read may have changed since.
+      - name: Validate the request and plan the claim
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
+          CONTEXT: ${{ inputs.context }}
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: node product/scripts/retrospective.ts plan "$RUNNER_TEMP/plan.json"
+
+      - name: Claim the Retrospective
+        id: claim
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: node product/scripts/retrospective.ts claim "$RUNNER_TEMP/plan.json"
+
+  retrospective:
+    needs: [validate, claim]
+    if: needs.validate.outputs.operator == github.actor && needs.validate.outputs.operator == github.triggering_actor
+    uses: ./.github/workflows/agent.yml
+    # What the gh-aw adapter's generated jobs ask for: a called workflow may not ask for more than
+    # its caller grants, even in a job it skips (ADR-0013). Only those jobs ask for it.
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+      pull-requests: write
+    secrets: inherit
+    with:
+      stage: retrospective
+      subject: ${{ needs.claim.outputs.subject }}
+      repository: ${{ needs.claim.outputs.repository }}
+      delivery: ${{ needs.claim.outputs.repository }}
+      trigger: retrospective dispatch

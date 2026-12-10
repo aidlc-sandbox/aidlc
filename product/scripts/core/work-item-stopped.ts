@@ -12,7 +12,8 @@
 // - An `agent` job cancelled before its first step waited in the queue of its branch and was
 //   replaced by a newer run of the same Work item: nothing is stopped, the newer run goes on. So is
 //   a `read` that refused the pull request: it is not an open Work item's.
-// - The comment holds the cause, the run, the product SHA and the ways on. It mentions nobody: the
+// - The comment holds the cause, the run, the product SHA and the ways on, the last of them the
+//   `retrospective` dispatch for a Run left stopped (ADR-0018), except on the Retrospective itself. It mentions nobody: the
 //   person who asked for the Revision is the actor of the run, so GitHub tells them, and a cause
 //   that quotes a path the Agent chose cannot mention anyone either.
 // - A proposal has no pull request: `notify` writes the same text in the run's summary, next to
@@ -126,6 +127,10 @@ export function waysOn(notice: Pick<StoppedNotice, "repository" | "branch" | "pu
         ? `**close this pull request**, which refuses the Amendment: the Gaps it takes count as answered, and the assumptions they state stand.`
         : `**close this pull request, delete \`${notice.branch}\` and ${dispatch}**, to start the Work item again from nothing, with no Revision counted.`,
   );
+  // A Run that stays stopped can still be looked back on (ADR-0018); its own Retrospective cannot.
+  if (!notice.branch.startsWith("aidlc/retrospective/")) {
+    ways.push("or, to leave the Run stopped or unfinished and look back on it, **dispatch the `retrospective` workflow of the home repository** with the name of the Delivery repository: it starts the Run's Retrospective.");
+  }
   return ways;
 }
 

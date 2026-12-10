@@ -13,13 +13,16 @@ export type WorkItem =
   | { kind: "code"; story: string; target: string }
   | { kind: "amendment"; stage: AmendableStage; artifact: string; n: number }
   /** Code on a Target that brings its copy of a changed Contract (named by its provider) in line. */
-  | { kind: "contract-code"; target: string; contract: string; n: number };
+  | { kind: "contract-code"; target: string; contract: string; n: number }
+  /** The Run's Retrospective (ADR-0018), once its code is approved: one per Run. */
+  | { kind: "retrospective"; code: string };
 
 /** The Work item's branch: its identity and its claim. */
 export function branchOf(item: WorkItem): string {
   switch (item.kind) {
     case "planning":
     case "architecture":
+    case "retrospective":
       return `aidlc/${item.kind}/${item.code}`;
     case "stories":
     case "design":

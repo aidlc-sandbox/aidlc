@@ -8,7 +8,8 @@ GitHub already holds in every repository of the Run and starts every
 therefore never leaves the Run stuck: the next event, or a dispatch by hand, finds the same
 work. Gaps add Amendments to this
 ([ADR-0016](../adr/0016-a-gap-found-downstream-is-corrected-upstream-by-an-amendment.md);
-[Gaps and Amendments](amendments.md)).
+[Gaps and Amendments](amendments.md)), and the end of a Run adds its Retrospective
+([ADR-0018](../adr/0018-a-run-is-followed-by-a-retrospective-that-changes-nothing-outside-its-delivery-repository.md)).
 
 ## What wakes an evaluation
 
@@ -19,6 +20,9 @@ work. Gaps add Amendments to this
 | an Amendment's pull request closed without a merge | the Delivery repository |
 | the end of a run whose evaluation started Agents, or whose Revision published | the run's own repository |
 | the end of start-run, after Planning opened the Plan pull request | the home repository |
+
+The last two are **follow-up** evaluations: they start work like any other, but never dispatch
+the run report ([The end of a Run](#the-end-of-a-run-and-the-retrospective)).
 
 Every evaluation covers the whole Run, whichever repository woke it, so every event is also a
 recovery. Any other pull request closed, a review or a comment wakes none: they start a
@@ -44,8 +48,10 @@ flowchart TB
   stories -- "stories merged,<br>a Task names an app" --> design["Design of an epic<br>aidlc/design/EPIC"]
   stories -- "stories merged, Target exists,<br>its queue free, next story in order" --> service["Code of a story on a service<br>aidlc/code/STORY"]
   design -- "Design merged, and the same" --> app["Code of a story on an app<br>aidlc/code/STORY"]
-  service --> over([Run over: nothing can start, nothing is open])
+  service --> over([Run over: its code is approved])
   app --> over
+  over --> retrospective["Retrospective<br>aidlc/retrospective/CODE"]
+  dispatch([retrospective dispatch,<br>Run stopped or unfinished]) --> retrospective
   gap[/"an open pull request reports a Gap"/] --> amendment["Amendment of the Artifact<br>aidlc/amend/STAGE/ID-N"]
   amendment -- merged --> revision["Revision of each pull request it answers"]
   contract[/"an approved Contract differs from a Target's copy"/] --> contractcode["Code for the changed Contract<br>aidlc/code/TARGET/CONTRACT-N"]
@@ -70,9 +76,60 @@ flowchart TB
   Jira mirror ([Jira](jira.md)) and the run report ([Measuring a Run](measuring.md)) count a
   merge the same way.
 
-The Run is over when nothing can start and nothing is open. The evaluation that reaches it says
-so in its summary and, once the Run scope is chosen, dispatches the run report
-([Measuring a Run](measuring.md)); no Agent starts.
+## The end of a Run and the Retrospective
+
+The Run is over when **its code is approved**
+([ADR-0018](../adr/0018-a-run-is-followed-by-a-retrospective-that-changes-nothing-outside-its-delivery-repository.md)):
+
+- the Run scope names at least one epic of the Plan;
+- every epic of the scope has stories on `main`;
+- every such story has its code pull request merged into `main` in every Target its Tasks name;
+- no Target's Contract copy differs from the approved Contracts it holds or consumes;
+- nothing is open: no open pull request and no claim on an `aidlc/` branch in any repository of
+  the Run, the Retrospective's own apart. A stopped Work item, an open Amendment and an open pull
+  request of the Run scope all keep the Run going.
+
+A Run whose Architecture is approved and whose Run scope is not chosen yet has nothing to start
+and nothing open, but it is not over: it waits for the operator. The Run, and its lead time, end
+here, before the Retrospective ([Measuring a Run](measuring.md)).
+
+On a Run that is over, "next work" returns one more Work item, the **Retrospective**, on
+`aidlc/retrospective/<code>` in the Delivery repository. It is the one Work item that a join
+starts, and it starts once: when its branch does not exist and no pull request from it was
+merged. A merged Retrospective never starts again, even when the Run scope grows afterwards and
+its new epics are delivered. Closing its pull request and deleting its branch makes it startable
+again, as for every Work item of fixed name. The Run stays over while the Retrospective is
+claimed, open or merged.
+
+The evaluation that finds the Run over says so in its summary, claims the Retrospective and
+dispatches the run report ([Measuring a Run](measuring.md)) in the same pass. Only an evaluation
+that an event of a Run repository woke dispatches the report; a follow-up evaluation does not,
+so starting the Retrospective's Agent does not build it twice. The merge of the Retrospective is
+a push to `main`: the evaluation it wakes finds the Run over again, starts nothing, and
+dispatches the last report.
+
+The Retrospective's Agent does not exist yet: until it does, the adapter refuses the Work item
+in its `guard`, and the claim stays, listed by every evaluation as a claim with no pull request.
+
+### Starting a Retrospective by dispatch
+
+A Run that is stopped or unfinished never has its code approved, so "next work" never starts its
+Retrospective. The operator starts it with a dispatch of the home repository's `retrospective`
+workflow, naming the Bounded context, as for the Run scope
+([`retrospective.ts`](../../product/scripts/retrospective.ts), core
+[`core/retrospective-dispatch.ts`](../../product/scripts/core/retrospective-dispatch.ts)). A Run
+repository's stub takes no inputs and is never migrated, so the dispatch lives in the home
+repository.
+
+- **`validate`** holds no secret, and refuses, claiming nothing, when the dispatch does not come
+  from the operator on `main`, when the Bounded context does not name a Delivery repository of
+  this Product, or when the Retrospective has started: its branch exists, or a pull request from
+  it was merged.
+- **`claim`** runs only for the operator, in the `agent` environment. It reads again with an
+  agent App token for that one repository and creates `aidlc/retrospective/<code>` at the `main`
+  commit it read, whatever "next work" would say. A branch that an evaluation created first is a
+  refusal: that evaluation runs the Agent.
+- **`retrospective`** runs the adapter on the claim, as an evaluation does.
 
 ## Choosing the Run scope
 
@@ -122,6 +179,7 @@ A Work item's branch name is its identity, and creating the branch is its claim:
 | Code of a story on a Target | `aidlc/code/<story>` | that Target |
 | Amendment of an Artifact | `aidlc/amend/<owning stage>/<id>-<n>` | Delivery |
 | Code for a changed Contract | `aidlc/code/<target>/<contract>-<n>` | that Target |
+| Retrospective of the Run | `aidlc/retrospective/<code>` | Delivery |
 
 A Work item has started when its branch exists or its Artifact is on `main`. GitHub creates a
 branch once: of two evaluations that compute the same Work item, the second finds the branch
@@ -147,8 +205,9 @@ event wakes an evaluation, and calls the reusable workflow `evaluate`
    summary: what started, what another evaluation claimed first, what could not be claimed
    (left to the next evaluation), every stopped Work item, and whether the Run is over. A Target
    repository with no `main` yet counts as not existing.
-   When the Run is over and its scope chosen, a small `report` job sends the home repository the
-   `report` dispatch with the agent App's token for the home repository alone.
+   When the Run is over and the evaluation is not a follow-up, a small `report` job sends the
+   home repository the `report` dispatch with the agent App's token for the home repository
+   alone.
 3. **`agent`** runs the Claude Code adapter once per Work item
    ([Agents and Runtimes](agents-and-runtimes.md)). The Agent's commit goes onto the claimed
    branch. A Stage whose Agent the adapter does not have yet fails in the adapter's `guard`,
@@ -220,7 +279,11 @@ The ways on are native gestures:
 - **push by hand and approve**, on a pull request;
 - **close the pull request, delete the branch and dispatch the stub with no inputs.** The Work
   item can start again from nothing, with no Revision counted, and the dispatch starts whatever
-  is missing. An Amendment or Code for a changed Contract takes its next number instead.
+  is missing. An Amendment or Code for a changed Contract takes its next number instead;
+- **leave the Run stopped and look back on it**: the `retrospective` dispatch of the home
+  repository starts its Retrospective
+  ([Starting a Retrospective by dispatch](#starting-a-retrospective-by-dispatch)). The
+  Retrospective's own comment leaves this way out.
 
 ## Portability
 
@@ -237,4 +300,6 @@ reads them as it reads public ones, but the adapter's checkout of a Target repos
 run of another repository needs a token that can read it. The `scope` dispatch has no Agent and
 is the same on both Runtimes; its `validate` reads the Delivery repository with the home
 repository's own token, which cannot read a private repository, so in the corporate
-environment it needs a read-only App token, as `open` already has.
+environment it needs a read-only App token, as `open` already has. The `retrospective` dispatch
+reads the same way and has the same need; its Agent runs through whichever adapter the
+environment file names, like every other.

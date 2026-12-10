@@ -1,5 +1,6 @@
-# One evaluation of a Run (ADR-0011): reads every repository of the Run, starts every Work item
-# "next work" returns, and says what is stopped and whether the Run is over. Called by `aidlc`
+# One evaluation of a Run (ADR-0011, ADR-0018): reads every repository of the Run, starts every
+# Work item "next work" returns, the Retrospective once the Run's code is approved, and says what
+# is stopped and whether the Run is over. Called by `aidlc`
 # for a push to `main` of a Delivery or Target repository and for a dispatch of a stub with no
 # inputs, by `aidlc` again at the end of a run whose Agents published, and by start-run after
 # Planning. It runs in the caller's context: `github.*` and the `agent` environment are the
@@ -11,8 +12,10 @@
 #   write only to the repositories it claims in. The branch is the Work item's identity and its
 #   claim: GitHub creates it once, so of two evaluations racing for it only one starts it.
 #   Evaluations of one Run queue in each repository.
-# - `report` sends the home repository the `report` dispatch when `advance` finds the Run over and
-#   its scope chosen: the run report is computed in the home repository, never here.
+# - `report` sends the home repository the `report` dispatch when `advance` finds the Run over,
+#   unless the evaluation is a follow-up (`follow_up`): the Agents a first evaluation started,
+#   the Retrospective's among them, do not build the report twice. The run report is computed in
+#   the home repository, never here.
 # - `agent` runs the Claude Code adapter once per Work item claimed, and once per Revision after
 #   a merged Amendment, which waits in the queue of its pull request. A re-run of a failed agent
 #   job runs with the same inputs and finds its claim: `advance` is not run again.
@@ -29,6 +32,11 @@ on:
         description: "What woke the evaluation, for its summary and the Agent records"
         type: string
         required: true
+      follow_up:
+        description: "Whether the end of another run's work woke it, not a stub's event: it then dispatches no run report"
+        type: boolean
+        required: false
+        default: false
     outputs:
       started:
         description: "The Agents the evaluation started, as the agent job's JSON matrix; empty when it did not run"
@@ -115,6 +123,7 @@ jobs:
           GH_TOKEN: ${{ steps.read-token.outputs.token }}
           APP_SLUG: ${{ steps.read-token.outputs.app-slug }}
           DELIVERY: ${{ inputs.delivery }}
+          FOLLOW_UP: ${{ inputs.follow_up }}
         run: node product/scripts/advance.ts evaluate "$RUNNER_TEMP/evaluation.json"
 
       - name: Mint the agent App's token for the repositories to claim in
