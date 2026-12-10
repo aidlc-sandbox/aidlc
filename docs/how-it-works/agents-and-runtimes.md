@@ -172,12 +172,15 @@ The Code Work item works in a Target repository, and its callers also name the R
     also names are skipped;
   - for a service, Java and the Devkit libraries at the pinned tag are installed in the local
     Maven repository, since they are published nowhere. No build cache is saved after the Agent;
+  - for a service, the adapter also starts the container engine its tests use
+    ([below](#what-a-code-agents-build-can-run));
   - for an app, its dependencies are installed in the working tree from its lockfile, with
     `npm ci`. The Agent may not change `package.json` or the lockfile, so it adds none;
   - the adapter brings the Target's Contract copies in line with the approved Contracts
     (`src/main/contracts/` for a service's own, `contracts/<provider>/` for each consumed one),
     and commits that locally, so the patch carries the Agent's change alone.
-- **The Agent** works test-first and runs the Devkit's build in its own run: on a service the
+- **The Agent** works test-first and runs the Devkit's build in its own run
+  ([below](#what-a-code-agents-build-can-run)): on a service the
   Maven build, the tests on Dev Services included; on an app the build, the lint with the
   design-system rules, and the tests with their `jest-axe` checks and coverage threshold. Then
   it runs `target-checks.ts self-check`: the Contract check, and on a service the rule-test
@@ -195,6 +198,49 @@ The Code Work item works in a Target repository, and its callers also name the R
   `Implements: <tasks>` too, in Conventional Commits form, so the CI overlay finds the stories
   whose code the Target holds. It opens the pull request as a **draft**; the CI overlay marks it
   ready, or names it red ([below](#the-code-quality-bar)).
+
+### What a Code Agent's build can run
+
+The subscription token is scrubbed from the Agent's shell, and the scrub does more than hide
+one variable: the CLI runs every command of the Agent in a sandbox of its own. That shell has
+its own process list, so it cannot read the token from the CLI's process. It cannot write the
+CLI's configuration, the folders on the `PATH` or some files of the working tree's `.git`. And
+it does not see the runner's container sockets, since a Docker socket is root on the runner.
+Two things a build needs are therefore the adapter's to give
+([ADR-0012](../adr/0012-guardrails-limit-what-an-agent-can-reach-not-what-it-can-run.md)).
+
+- **On a service the Agent runs the whole `./mvnw verify`:** the formatter check, the layer
+  test, the unit tests, the tests on Dev Services with their containers, the OpenAPI match
+  test and the coverage threshold. `./mvnw spotless:apply` formats the code.
+- **The containers run in an engine of the build's own.** Before the Agent, and before the
+  token is in any step, the job starts the runner's rootless Podman, serving the Docker API,
+  and names its socket in `DOCKER_HOST`, which Dev Services and Testcontainers follow. The
+  engine is no more than another unprivileged user of the runner:
+  - it runs as a user of its own, with no group and no `sudo`, so its containers cannot read
+    the environment or the memory of the runner's processes, signal them, or open the runner's
+    Docker socket, whatever a container is started with;
+  - it runs in a systemd unit that sees every file system read-only but that user's home, so a
+    container that mounts the runner's root can write nothing there, not even a folder that
+    anyone may write, such as one on the `PATH`;
+  - it cannot read the runner's home either, so a test cannot mount a file of the working tree
+    into a container. A test copies the file in, as Testcontainers does.
+- **The engine is Podman, the draft's checks run Docker.** The build pulls its images at each
+  run. A test that passes on one engine and fails on the other is rare and shows as a red
+  draft, which is still the verdict ([below](#the-code-quality-bar)).
+- **git and the formatter are told where the git directory is.** Under the scrub the CLI
+  plants a `.git/commondir` that holds `.` and mounts it read-only. git reads it well, but
+  Spotless takes a path of one character for an empty file, and the formatter fails before it
+  formats. The adapter cannot write the file first: the CLI moves a `commondir` it did not
+  write aside and covers the path, and git itself then fails in the Agent's shell. So the
+  adapter sets `GIT_COMMON_DIR` to the working tree's git directory in every Agent's
+  environment, which git and Spotless both read before the file.
+- **On an app the Agent runs the build, the lint and the tests,** which start no container.
+- **Nothing the build ran is published.** The engine, its containers and the working tree stay
+  on the Agent's runner; `publish` applies the patch on a fresh one.
+
+On the `gh-aw` adapter the Agent runs inside the firewall's container, which has no container
+socket: there the tests on Dev Services do not start, the Agent says so in its body, and the
+draft's checks run them first.
 
 ### Code for a changed Contract
 
@@ -466,7 +512,8 @@ every one is required by the Target's ruleset; the list is on the
 The adapter does not run these checks again after the Agent: the draft's own run of the CI
 overlay is the verdict. The Code Agent runs the Devkit's build, lint and tests, and the
 product's Contract check with the rule-test check on a service or the design-system check on an
-app, in its own run before the adapter opens the draft, so a red draft is rare. What some
+app, in its own run before the adapter opens the draft
+([above](#what-a-code-agents-build-can-run)), so a red draft is rare. What some
 checks cannot see is left to the Agent's self-review against the Standards, the story and the
 Design, and to the Tech Lead.
 
@@ -496,6 +543,14 @@ their GitHub releases, checked against their published checksums, and `kubeconfo
 the Kubernetes schemas from GitHub; a corporate runner without that access needs them mirrored.
 The checks read the Delivery repository and the Reference repository with the workflow's own
 token, which sees only public repositories: private ones need a token that can read them.
+
+The container engine of a service's build needs systemd and a rootless Podman on the runner
+that runs the Agent: GitHub's hosted Ubuntu runners have both. A corporate self-hosted runner
+needs them installed, or another engine that is no more than an unprivileged user, named in
+`DOCKER_HOST` before the Agent starts. The `gh-aw` adapter has none yet, on either engine: its
+place is a step before the Agent, as Copilot's
+[setup steps](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/customize-the-agent-environment)
+are, and it is unverified there.
 
 The Code Agent on an app installs nothing: the adapter runs `npm ci` before it, from the public
 npm registry. A corporate runner reaches the company's npm mirror instead, with its address in

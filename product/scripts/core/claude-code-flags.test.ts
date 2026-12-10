@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { claudeCodeInvocation, gitCommonDirFile, type AgentDefinition } from "./claude-code-flags.ts";
+import { claudeCodeInvocation, type AgentDefinition } from "./claude-code-flags.ts";
 
-const PATHS = { instructionFile: "/runner/product/AGENTS.md", productView: "/runner/product" };
+const PATHS = { instructionFile: "/runner/product/AGENTS.md", productView: "/runner/product", workingTree: "/runner/work/target/target/work" };
 
 const planning: AgentDefinition = {
   name: "planning",
@@ -107,21 +107,20 @@ test("timeout becomes the job's timeout-minutes", () => {
   assert.equal(claudeCodeInvocation(codeService, PATHS).timeoutMinutes, 60);
 });
 
-test("the environment hides project instructions, bundled Skills and the subscription token", () => {
+test("the environment hides project instructions, bundled Skills and the subscription token, and names the git directory", () => {
   assert.deepEqual(claudeCodeInvocation(planning, PATHS).env, {
     CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1",
     CLAUDE_CODE_DISABLE_BUNDLED_SKILLS: "1",
     CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1",
+    GIT_COMMON_DIR: "/runner/work/target/target/work/.git",
   });
 });
 
-test("the working tree's commondir names its git directory by a path no reader takes for empty", () => {
-  const file = gitCommonDirFile("/runner/work/target/target/work");
-  assert.equal(file.path, "/runner/work/target/target/work/.git/commondir");
-  assert.equal(file.content, "/runner/work/target/target/work/.git\n");
-  assert.equal(gitCommonDirFile("/runner/work/").content, "/runner/work/.git\n");
+test("the environment names the working tree's git directory, for the readers that take the CLI's commondir for empty", () => {
+  assert.equal(claudeCodeInvocation(codeService, PATHS).env["GIT_COMMON_DIR"], "/runner/work/target/target/work/.git");
+  assert.equal(claudeCodeInvocation(planning, { ...PATHS, workingTree: "/runner/work/" }).env["GIT_COMMON_DIR"], "/runner/work/.git");
 });
 
-test("a working tree that is not an absolute path has no commondir", () => {
-  assert.throws(() => gitCommonDirFile("work"), /absolute/);
+test("a working tree that is not an absolute path is refused", () => {
+  assert.throws(() => claudeCodeInvocation(planning, { ...PATHS, workingTree: "work" }), /planning: the working tree "work" is not an absolute path/);
 });

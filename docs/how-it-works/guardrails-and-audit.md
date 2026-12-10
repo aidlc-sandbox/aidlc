@@ -66,11 +66,16 @@ into the arguments of `claude -p`, in
   Skill or slash command of the CLI's own, the Product instruction file appended to the system
   prompt, the Agent's read-only view as an added folder, and the `stream-json` transcript. The
   Agent reads its Skills as files of that view, named in its prompt;
-- the environment turns off project instruction files and bundled Skills, and scrubs the
-  subscription token from the Agent's shell.
+- the environment turns off project instruction files and bundled Skills, scrubs the
+  subscription token from the Agent's shell, and names the working tree's git directory.
 
 Under the scrub the CLI runs in `default` mode instead of `dontAsk`. Without a terminal to ask,
 it still denies, and records, every call that no rule allows.
+
+The scrub also runs the Agent's shell in a sandbox of the CLI's own, which hides the runner's
+container sockets. A service's build gets a container engine that is no more than another
+unprivileged user of the runner
+([Agents and Runtimes](agents-and-runtimes.md#what-a-code-agents-build-can-run)).
 
 ## After the Agent: the path check
 

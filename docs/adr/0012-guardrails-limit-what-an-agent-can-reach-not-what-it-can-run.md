@@ -66,6 +66,15 @@ They are not a sandbox.
 - **Retention.** Actions retention is 90 days for every repository and the organization,
   because check runs and commit statuses follow it: a shorter value erases the checks of a
   slow Gate.
+- **A build's containers (amended on 2026-12-10).** The runner's Docker socket is root on the
+  runner, so it stays out of the agent's reach, where the subprocess scrub puts it. A service's
+  build gets a container engine that is no more than another unprivileged user of the runner:
+  rootless, run by a user of its own, in a unit that sees every file system read-only but that
+  user's home. Rejected:
+  - the runner's socket behind a proxy that filters calls: a list of allowed commands again;
+  - a privileged Docker-in-Docker: root on the runner's kernel;
+  - a rootless engine as the runner's own user: its containers write what the scrub denies the
+    agent's shell, the CLI's configuration and the folders on the `PATH`.
 - **Who started the agent.** Limits never depend on who started an agent. The origin of each
   input is recorded, so a check on an untrusted origin (a Jira account) can be added without
   changing this model.
