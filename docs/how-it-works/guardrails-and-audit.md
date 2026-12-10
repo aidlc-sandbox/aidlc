@@ -159,8 +159,10 @@ the Agent ran, on the change rebuilt from `gh-aw`'s bundle, before any safe outp
 `gh-aw` adds its own layers: its network firewall, its threat detection and its
 `allowed-files` and `protected-files`. The Agent record holds only what is known before the
 Agent starts, plus a link to the workflow run. The fixed denials differ: the Claude engine of
-`gh-aw` allows `Task` and `Skill`, an accepted difference of the
-[runtime mapping table](../../product/runtime-mapping.md).
+`gh-aw` allows `Task` and `Skill`, and with the pull request outputs it allows `git add`,
+`git commit` and their like, so only the prompt keeps the Agent from git. Both are accepted
+differences of the [runtime mapping table](../../product/runtime-mapping.md): what is published
+is still the change the path check read.
 
 Reading a Revision's reviews, and leaving out the text of people who own no part of the pull
 request, is the `read` job, which both adapters share; the login guard of the job that calls

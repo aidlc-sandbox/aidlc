@@ -431,7 +431,8 @@ export function ghAwFrontMatter(source: Pick<GhAwSource, "definition" | "environ
       "report-incomplete": { "create-issue": false },
       noop: { "report-as-issue": false },
       "activation-comments": false,
-      ...(environment.threatDetection ? {} : { "threat-detection": false }),
+      // Threat detection opens an "[aw] Detection Runs" issue when it warns or fails (seen on 2026-12-09, ticket 73).
+      "threat-detection": environment.threatDetection ? { "report-as-issue": false } : false,
       steps: safeOutputsSteps(),
       "create-pull-request": {
         ...safeOutput,

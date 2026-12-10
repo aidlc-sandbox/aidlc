@@ -9,12 +9,14 @@
 // Agent, which never runs git, runs the executor's `commit` first: it puts the change on the Work
 // item's branch as one commit by the agent App, with the message the Claude Code adapter writes.
 //
-// Two differences from the Claude Code adapter, both in product/runtime-mapping.md:
+// Three differences from the Claude Code adapter, both in product/runtime-mapping.md:
 // - the body is printed before gh-aw pushes, and gh-aw may write the commit again when it
 //   pushes, so links point at the Work item's branch and the footers name no commit;
 // - gh-aw removes HTML comments from what it publishes, outside code. The adapter's markers
 //   (`<!-- aidlc:revision n -->`, `<!-- aidlc:answers ... -->`) are therefore written as inline
 //   code, which it keeps and which every reader of a marker still finds.
+// - gh-aw writes a comment and a rewritten body again from what it parsed, and reads `<code>`
+//   inside `<sub>` as text. The footers carry code spans instead.
 
 import { readAgentBody, pullRequestBody, resolveLinks, type AmendmentReach, type HeadLine, type LinkTarget } from "./pull-request-body.ts";
 import { ownersOfPaths, type Ownership } from "./ownership.ts";
@@ -72,8 +74,8 @@ export type GhAwTreeState = {
 /** What `commit` does: the commit to make and what to tell the Agent, or why there is none. */
 export type GhAwCommitPlan = { commit: true; message: string; env: Record<string, string>; say: string } | { commit: false; publishes: boolean; say: string };
 
-/** Every `<!-- aidlc:... -->` outside code as inline code, which gh-aw's sanitizer keeps. */
-export function visibleMarkers(text: string): string {
+/** Each line outside a code fence, rewritten. */
+function outsideFences(text: string, rewrite: (line: string) => string): string {
   let fence: string | null = null;
   return text
     .split("\n")
@@ -82,10 +84,29 @@ export function visibleMarkers(text: string): string {
       if (fence === null && marker) fence = marker;
       else if (fence !== null) {
         if (marker && marker.charAt(0) === fence.charAt(0) && marker.length >= fence.length && line.trim() === marker) fence = null;
-      } else return line.replace(/(`*)(<!-- aidlc:[^`\n]*?-->)(`*)/g, (_whole, _open: string, comment: string) => `\`${comment}\``);
+      } else return rewrite(line);
       return line;
     })
     .join("\n");
+}
+
+/** Every `<!-- aidlc:... -->` outside code as inline code, which gh-aw's sanitizer keeps. */
+export function visibleMarkers(text: string): string {
+  return outsideFences(text, (line) => line.replace(/(`*)(<!-- aidlc:[^`\n]*?-->)(`*)/g, (_whole, _open: string, comment: string) => `\`${comment}\``));
+}
+
+/**
+ * `<code>` inside a `<sub>` line as a code span. gh-aw writes a comment and a rewritten body
+ * again from what it parsed, and inside `<sub>` it reads `<code>` as text and a code span as code
+ * (seen on 2026-12-10, ticket 73: the footers showed `&lt;code&gt;`).
+ */
+export function subscriptCode(text: string): string {
+  return outsideFences(text, (line) => (line.startsWith("<sub>") ? line.replace(/<code>([^<`]*)<\/code>/g, (_whole, code: string) => `\`${code}\``) : line));
+}
+
+/** The adapter's text as gh-aw publishes it unchanged. */
+function forGhAw(text: string): string {
+  return subscriptCode(visibleMarkers(text));
 }
 
 export function ghAwTitle(frame: GhAwFrame, bodyFile: string): string {
@@ -130,7 +151,7 @@ export function ghAwOwners(frame: GhAwFrame, changed: readonly string[]): string
 /** The body, as the Claude Code adapter writes it, without a commit. */
 export function ghAwBody(frame: GhAwFrame, bodyFile: string, changed: readonly string[]): string {
   const agentBody = readAgentBody(bodyFile);
-  return visibleMarkers(
+  return forGhAw(
     pullRequestBody({
       head: { ...frame.head, owners: ghAwOwners(frame, changed) },
       agentBody,
@@ -148,7 +169,7 @@ export function ghAwReply(frame: GhAwFrame, replyFile: string, changed: readonly
   const revision = frame.revision;
   if (!revision) throw new Error("this execution is a proposal: there is no reply");
   const links = linksOf(frame);
-  return visibleMarkers(
+  return forGhAw(
     revisionReply({
       number: revision.number,
       limit: revision.limit,

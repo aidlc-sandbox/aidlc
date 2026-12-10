@@ -85,7 +85,7 @@ test("the front matter maps engine, limits, drafts, checkout, branches and the A
   assert.equal(outputs["create-pull-request"]["preserve-branch-name"], true);
   assert.equal(outputs["create-pull-request"]["allowed-branches"], "${{ inputs.branch }}", "the Work item's own branch only");
   assert.equal(outputs["create-pull-request"]["allow-empty"], undefined, "gh-aw builds no patch at all once allow-empty is set");
-  assert.equal(outputs["threat-detection"], undefined, "threat detection stays at gh-aw's default");
+  assert.deepEqual(outputs["threat-detection"], { "report-as-issue": false }, "threat detection stays at gh-aw's default, without its tracking issue");
   for (const handler of ["create-pull-request", "push-to-pull-request-branch", "update-pull-request", "add-comment"]) {
     assert.deepEqual(outputs[handler]["github-app"], { "client-id": "${{ secrets.AGENT_CLIENT_ID }}", "private-key": "${{ secrets.AGENT_PRIVATE_KEY }}", repositories: ["${{ inputs.repository_name }}"] }, handler);
     assert.equal(outputs[handler]["target-repo"], "${{ inputs.repository }}", handler);

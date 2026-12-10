@@ -339,6 +339,10 @@ test("the Agent's part of a published body is given back with its title, without
   assert.match(body, /\/pull\/1\/files#diff-[0-9a-f]{64}R35\)/);
   const links = { server: "https://github.com", repository: "aidlc-sandbox/depreciation", paths: ["docs/plan.md", "docs/epics/DEP-E01-profile.md"] };
   assert.equal(agentPartOfBody(body, "DEP Plan", links), `${agentText}\n`);
+  // gh-aw writes a rewritten body again from what it parsed: `<details>` and `<summary>` on two lines.
+  const rewritten = body.replaceAll("<details><summary>", "<details>\n<summary>");
+  assert.notEqual(rewritten, body);
+  assert.equal(agentPartOfBody(rewritten, "DEP Plan", links), `${agentText}\n`);
 });
 
 test("a renamed file counts under both its names, for the owners", () => {
