@@ -830,7 +830,7 @@ three documents for people.
   - pull requests are not checked out on the Stage workflow;
   - each safe output gets the App's credentials;
   - branch names use `preserve-branch-name` and `allowed-branches` on the `aidlc/**` patterns;
-  - threat detection stays at the default;
+  - threat detection stays at the default, without its tracking issue;
   - the Agent record holds only what is known before the run, plus a link to the run.
 - **The runtime mapping table** has one row per field or behaviour, with its Claude Code form,
   its `gh-aw` form and its state: proven on the CLI, proven on `gh-aw` with `engine: claude`,

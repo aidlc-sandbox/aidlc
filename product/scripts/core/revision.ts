@@ -27,7 +27,7 @@
 import { branchOf, workItemOf, type WorkItem } from "./agent-work.ts";
 import { agentInputsOf } from "./work-items.ts";
 import { OPERATOR } from "./ownership.ts";
-import { AMENDMENT_REACH_START, listOf, REVIEW_INSTRUCTIONS_AT, roleName, unresolveLinks } from "./pull-request-body.ts";
+import { AMENDMENT_REACH_START, listOf, REVIEW_INSTRUCTIONS_PATTERN, roleName, unresolveLinks } from "./pull-request-body.ts";
 import type { StubEvent } from "./stub-dispatches.ts";
 import { workItemStopped } from "./work-item-stopped.ts";
 
@@ -420,7 +420,7 @@ export function agentPartOfBody(body: string, title: string, links: { server: st
   const text = body.replace(/\r\n/g, "\n");
   const start = text.search(/^## /m);
   // The Agent's part ends where the adapter's starts again: an Amendment's reach, or how a review reaches the Agent.
-  const end = [text.indexOf(AMENDMENT_REACH_START), text.search(REVIEW_INSTRUCTIONS_AT)].filter((i) => i >= 0).sort((a, b) => a - b)[0] ?? -1;
+  const end = [text.indexOf(AMENDMENT_REACH_START), text.search(REVIEW_INSTRUCTIONS_PATTERN)].filter((i) => i >= 0).sort((a, b) => a - b)[0] ?? -1;
   const middle = start < 0 ? "" : text.slice(start, end < 0 ? undefined : end).trim();
   return `# ${title}\n\n${unresolveLinks(middle, links, links.paths)}\n`;
 }

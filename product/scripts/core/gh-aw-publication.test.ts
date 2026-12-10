@@ -94,6 +94,7 @@ test("code in a subscript is a code span, outside fences only", () => {
 test("the Agent's change is one commit by the App: the title, then who proposed it and the product", () => {
   assert.deepEqual(ghAwCommit(frame, body, { staged: 3, ahead: 0, committed: 0 }), {
     commit: true,
+    amend: false,
     message: "DEP Plan: 3 epics\n\nProposed by the planning Agent for the Work item aidlc/planning/DEP.\n\nProduct: aidlc-sandbox/aidlc@0123456789abcdef0123456789abcdef01234567\n",
     env: {
       GIT_AUTHOR_NAME: "aidlc-sandbox-agent[bot]",
@@ -134,4 +135,15 @@ test("a Revision that changes nothing pushes nothing and still replies", () => {
 test("run again with nothing new, the commit made before stands", () => {
   const plan = ghAwCommit(frame, body, { staged: 0, ahead: 0, committed: 1 });
   assert.deepEqual(plan, { commit: false, publishes: true, say: "Nothing new: your change is already committed on aidlc/planning/DEP." });
+});
+
+test("run again after more changes, the commit made before is amended: the branch keeps one commit", () => {
+  const first = ghAwCommit(frame, body, { staged: 3, ahead: 0, committed: 0 });
+  assert.ok(first.commit);
+  assert.equal(first.amend, false);
+  const again = ghAwCommit(frame, body, { staged: 1, ahead: 0, committed: 1 });
+  assert.ok(again.commit);
+  assert.equal(again.amend, true);
+  assert.equal(again.message, first.message);
+  assert.equal(again.say, "Added 1 file to your commit on aidlc/planning/DEP.");
 });

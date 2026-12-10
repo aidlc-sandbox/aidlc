@@ -9,7 +9,7 @@
 // Agent, which never runs git, runs the executor's `commit` first: it puts the change on the Work
 // item's branch as one commit by the agent App, with the message the Claude Code adapter writes.
 //
-// Three differences from the Claude Code adapter, both in product/runtime-mapping.md:
+// Three differences from the Claude Code adapter, each a row of product/runtime-mapping.md:
 // - the body is printed before gh-aw pushes, and gh-aw may write the commit again when it
 //   pushes, so links point at the Work item's branch and the footers name no commit;
 // - gh-aw removes HTML comments from what it publishes, outside code. The adapter's markers
@@ -72,7 +72,10 @@ export type GhAwTreeState = {
 };
 
 /** What `commit` does: the commit to make and what to tell the Agent, or why there is none. */
-export type GhAwCommitPlan = { commit: true; message: string; env: Record<string, string>; say: string } | { commit: false; publishes: boolean; say: string };
+export type GhAwCommitPlan =
+  /** `amend`: the Agent's commit exists and takes the new changes, so the branch keeps one commit. */
+  | { commit: true; amend: boolean; message: string; env: Record<string, string>; say: string }
+  | { commit: false; publishes: boolean; say: string };
 
 /** Each line outside a code fence, rewritten. */
 function outsideFences(text: string, rewrite: (line: string) => string): string {
@@ -123,8 +126,10 @@ export function ghAwCommit(frame: GhAwFrame, bodyFile: string, tree: GhAwTreeSta
     if (tree.ahead > 0) return { commit: false, publishes: true, say: `Nothing of yours changed. ${frame.branch} holds the Contract copies in line: call \`create_pull_request\`.` };
     return { commit: false, publishes: false, say: "Nothing changed, and gh-aw opens no pull request without a change: publish nothing, and call `report_incomplete` with that reason." };
   }
+  const files = `${tree.staged} file${tree.staged === 1 ? "" : "s"}`;
   return {
     commit: true,
+    amend: tree.committed > 0,
     message: frame.commit.message ?? `${ghAwTitle(frame, bodyFile)}\n\n${frame.commit.rest}`,
     env: {
       GIT_AUTHOR_NAME: author.name,
@@ -133,7 +138,7 @@ export function ghAwCommit(frame: GhAwFrame, bodyFile: string, tree: GhAwTreeSta
       GIT_COMMITTER_EMAIL: author.email,
       ...(date ? { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } : {}),
     },
-    say: `Committed ${tree.staged} file${tree.staged === 1 ? "" : "s"} on ${frame.branch}.`,
+    say: tree.committed > 0 ? `Added ${files} to your commit on ${frame.branch}.` : `Committed ${files} on ${frame.branch}.`,
   };
 }
 

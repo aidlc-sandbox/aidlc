@@ -469,9 +469,11 @@ function agentCommitOf(
   c: ReturnType<typeof context>,
   revision: RevisionFacts | null,
   product: { repository: string; sha: string },
-  title: string,
 ): { codeSubject: CodeSubject | null; message: string | null; rest: string } {
   const branch = branchOf(c.item);
+  // A story without a title is named as its Work item is, on both adapters: the gh-aw frame is
+  // written before the Agent's body file gives a title.
+  const title = `${subjectNameOf(c.item)} ${c.stage.name}`;
   const codeSubject: CodeSubject | null =
     c.item.kind === "contract-code"
       ? { contract: c.item.contract }
@@ -529,7 +531,7 @@ function ghAwFrame(c: ReturnType<typeof context>, work: Work, tree: string, refe
     ...(revision ? { label: "Agent record of this Revision" } : {}),
   });
   const title = `${subjectNameOf(c.item)} ${c.stage.name}`;
-  const agentCommit = agentCommitOf(c, revision, { repository: productRepository, sha: productSha }, title);
+  const agentCommit = agentCommitOf(c, revision, { repository: productRepository, sha: productSha });
   if (!c.environment.github.agent_app) fail("the environment file has no value for github.agent_app, the author of the Agent's commit on gh-aw");
   const bot = `${c.environment.github.agent_app}[bot]`;
   return {
@@ -857,7 +859,7 @@ async function publish(home: string, tree: string, changes: string): Promise<voi
   const dates = revision ? { GIT_AUTHOR_DATE: revision.readAt, GIT_COMMITTER_DATE: revision.readAt } : {};
   const product = { repository: productRepository, sha: productSha };
   const commitEnv = { ...process.env, ...author, ...dates, GIT_COMMITTER_NAME: author.GIT_AUTHOR_NAME, GIT_COMMITTER_EMAIL: author.GIT_AUTHOR_EMAIL };
-  const agentCommit = agentCommitOf(c, revision, product, title);
+  const agentCommit = agentCommitOf(c, revision, product);
   const { codeSubject } = agentCommit;
   const message = agentCommit.message ?? `${title}\n\n${agentCommit.rest}`;
   if (c.code && codeSubject) {
