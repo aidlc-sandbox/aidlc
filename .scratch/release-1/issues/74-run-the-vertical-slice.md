@@ -37,3 +37,12 @@ failures on the way: provisioning got a 503 from GitHub and the Stories Agent's 
 not find `socat`, both passed on re-running the failed jobs; the first Code job failed on the
 defect recorded in ticket 12, fixed by aidlc#69, then its claim was deleted and the stub
 dispatched again.
+
+**2026-12-10, Design and the first Code.** Design (`depreciation#5`, 6 screens, 61 states) was
+approved with its nine assumptions and merged at 12:31. Both Code Work items of DEP-E01-S01 opened
+red drafts. `depreciation-app#1` failed `devkit` on one test over Jest's 5 s timeout in CI; a
+"Request changes" gave Revision 1, which went green, and it was approved and merged at 13:03.
+`depreciation-service#1` failed `devkit` (Spotless), `deployment` (a lost newline in
+`deploy/base/kustomization.yaml`) and `operations`; Revision 1 fixed the newline but could not run
+`spotless:apply` or `./mvnw verify` in its run, so `devkit` stayed red. That is ticket 79: the
+service queue waits on `depreciation-service#1` until it is fixed.
