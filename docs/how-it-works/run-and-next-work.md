@@ -62,6 +62,13 @@ flowchart TB
   one open per Artifact; **nothing that depends on an Artifact under an open Amendment** starts
   ([Gaps and Amendments](amendments.md#what-starts-an-amendment)).
 - **Removing an epic from the Run scope** closes nothing: it only keeps new work from starting.
+- **Only a merge into `main` counts.** A Work item's pull request retargeted by hand to another
+  base and merged there passed no Gate: the story's code is not on `main`, so its Target's
+  queue waits; an Amendment merged there starts no Revision, and its Artifact stays under it.
+  While its branch exists the Work item reads as a claim with no pull request, stopped until a
+  person deletes the branch; then it starts again, or for an Amendment ends unmerged. The
+  Jira mirror ([Jira](jira.md)) and the run report ([Measuring a Run](measuring.md)) count a
+  merge the same way.
 
 The Run is over when nothing can start and nothing is open. The evaluation that reaches it says
 so in its summary and, once the Run scope is chosen, dispatches the run report
@@ -172,7 +179,7 @@ stateDiagram-v2
   RevisionFailed --> Revising: re-run the failed jobs, or a new "Request changes"
   Open --> AtLimit: "Request changes" after revision_limit Revisions, "Work item stopped"
   AtLimit --> Open: a push by hand
-  Open --> Merged: approved and merged
+  Open --> Merged: approved and merged into main
   Merged --> [*]
   ProposalFailed --> [*]: delete the branch and dispatch
   RevisionFailed --> [*]: close, delete the branch and dispatch

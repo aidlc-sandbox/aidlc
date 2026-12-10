@@ -35,7 +35,7 @@ import type { Artifact, Problem } from "./coverage.ts";
 import { checkEpicCoverage, checkPlanCoverage, rulesOfIndex } from "./coverage.ts";
 import { kindOf, readAnswers, readGaps, type GapKind, GAP_KINDS } from "./gaps.ts";
 import { parseIdentifier } from "./identifiers.ts";
-import { nextWork, type NextWorkSnapshot, type PullRequest, type Stopped } from "./next-work.ts";
+import { mergedIntoMain, nextWork, type NextWorkSnapshot, type PullRequest, type Stopped } from "./next-work.ts";
 import { readAgentBody } from "./pull-request-body.ts";
 import { revisionsMade, workItemOfBranch } from "./revision.ts";
 import { recordsOf, type HistoryPullRequest, type ReadRecord, type RunHistory } from "./run-history.ts";
@@ -226,11 +226,6 @@ type TextArtifact = Artifact & { text: string };
 
 type Item = WorkItemRow & { pulls: HistoryPullRequest[]; records: ReadRecord[] };
 
-/** Merged into `main`: the only merge that passed the Gate. */
-export function mergedIntoMain(pull: Pick<HistoryPullRequest, "mergedAt" | "baseRef">): boolean {
-  return pull.mergedAt !== null && pull.baseRef === "main";
-}
-
 function nextWorkSnapshot(snapshot: ReportSnapshot, code: string, main: NextWorkSnapshot["delivery"]["main"]): NextWorkSnapshot {
   const { history } = snapshot;
   const pullsOf = (repository: string): PullRequest[] =>
@@ -239,6 +234,7 @@ function nextWorkSnapshot(snapshot: ReportSnapshot, code: string, main: NextWork
       .map((p) => ({
         number: p.number,
         headRef: p.headRef,
+        baseRef: p.baseRef,
         state: p.state,
         mergedAt: p.mergedAt,
         lastCommitAt: p.commits.at(-1)?.committedAt ?? p.createdAt,

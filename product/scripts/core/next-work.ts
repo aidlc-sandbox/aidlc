@@ -10,7 +10,8 @@
 //   story is on `main` when a pull request from its branch was merged, since a merged branch may
 //   be deleted.
 // - A Work item branch is open while its pull request is open, or while the branch exists and the
-//   Work item has not ended. A merged pull request ends it. A closed one ends only an Amendment
+//   Work item has not ended. A pull request merged into `main` ends it; one merged into another
+//   base passed no Gate and ends nothing, so its story's code is not on `main`. A closed one ends only an Amendment
 //   or a Code Work item for a changed Contract, whose next claim takes the next number. Any other
 //   branch that exists with no open pull request is a claim: made again after "close, delete the
 //   branch and dispatch", or kept after a close. It is open, and stopped until a person acts.
@@ -62,6 +63,8 @@ export type NextWorkItem =
 export type PullRequest = {
   number: number;
   headRef: string;
+  /** The branch it merges into: only a merge into `main` counts. */
+  baseRef: string;
   /** GitHub's state: a merged pull request is `closed` with `mergedAt`. */
   state: "open" | "closed";
   mergedAt: string | null;
@@ -150,20 +153,26 @@ export function branchOf(item: NextWorkItem): string {
  */
 const NUMBERED_BRANCH = /^aidlc\/(amend|code\/[^/]+)\//;
 
+/** Merged into `main`: the only merge that passed the Gate. */
+export function mergedIntoMain(pull: Pick<PullRequest, "mergedAt" | "baseRef">): boolean {
+  return pull.mergedAt !== null && pull.baseRef === "main";
+}
+
 /**
  * A Work item branch is open while its pull request is open, or while the branch exists and its
- * Work item has not ended. A closed pull request ends only a numbered Work item: another branch
- * of fixed name that exists is a claim, whether made again after the close or kept since.
+ * Work item has not ended. A pull request merged into `main` ends it; a closed one ends only a
+ * numbered Work item: another branch of fixed name that exists is a claim, whether made again
+ * after the close or kept since. A pull request merged into another base ends nothing.
  */
 function isOpen(repository: RepositorySnapshot, branch: string): boolean {
   const pulls = repository.pullRequests.filter((p) => p.headRef === branch);
   if (pulls.some((p) => p.state === "open")) return true;
-  if (!repository.branches.includes(branch) || pulls.some((p) => p.mergedAt !== null)) return false;
-  return !(NUMBERED_BRANCH.test(branch) && pulls.length > 0);
+  if (!repository.branches.includes(branch) || pulls.some(mergedIntoMain)) return false;
+  return !(NUMBERED_BRANCH.test(branch) && pulls.some((p) => p.mergedAt === null));
 }
 
 function isMerged(repository: RepositorySnapshot, branch: string): boolean {
-  return repository.pullRequests.some((p) => p.headRef === branch && p.mergedAt !== null);
+  return repository.pullRequests.some((p) => p.headRef === branch && mergedIntoMain(p));
 }
 
 /** The branches `<prefix><n>` the repository has or had, with their numbers. */
@@ -300,7 +309,7 @@ export function nextWork(snapshot: NextWorkSnapshot): NextWork {
 
   // Revisions after merged Amendments, of open pull requests that are not stopped and wait for
   // no other Amendment they asked for.
-  const mergedAmendments = delivery.pullRequests.filter((p) => p.headRef.startsWith("aidlc/amend/") && p.mergedAt !== null);
+  const mergedAmendments = delivery.pullRequests.filter((p) => p.headRef.startsWith("aidlc/amend/") && mergedIntoMain(p));
   for (const [name, repository] of repositories) {
     for (const pull of repository.pullRequests.filter((p) => p.state === "open")) {
       if (stopped.some((s) => s.repository === name && s.pullRequest === pull.number)) continue;
