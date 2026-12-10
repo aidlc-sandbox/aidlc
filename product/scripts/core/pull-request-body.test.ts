@@ -116,7 +116,7 @@ test("the head line names the Stage, subject, Agent and owners, and how a Role d
     "**Architecture** · Run `DEP` · by the `architecture` Agent · owners **Architect**, **Security** and **DevOps**",
   );
   assert.equal(headLine({ stage: "Planning", subject: "Run `DEP`", agent: "planning", owners: ["product-manager"], proxyReviewers: {} }), "**Planning** · Run `DEP` · by the `planning` Agent · owner **Product Manager**");
-  assert.deepEqual(["ui-ux", "tech-lead", "operator", "new-role"].map(roleName), ["UI/UX", "Tech Lead", "the operator", "New Role"]);
+  assert.deepEqual(["ui-ux", "tech-lead", "product-steward", "operator", "new-role"].map(roleName), ["UI/UX", "Tech Lead", "Product steward", "the operator", "New Role"]);
 });
 
 test("the WARNING callout appears only with Gaps or Open questions left, and counts them", () => {

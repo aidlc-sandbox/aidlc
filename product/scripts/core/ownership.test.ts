@@ -22,7 +22,7 @@ const product: unknown = parse(readFileSync(new URL("../../config/product.yaml",
 const environment = {
   github: { organization: "northwind", operator: "the-operator" },
   roles: Object.fromEntries(
-    ["architect", "security", "devops", "product-manager", "functional-expert", "ui-ux", "tech-lead"].map((role) => [
+    ["architect", "security", "devops", "product-manager", "functional-expert", "ui-ux", "tech-lead", "product-steward"].map((role) => [
       role,
       { team: `nw-${role}`, jira_account_ids: [], proxy_reviewer: null },
     ]),
@@ -93,6 +93,15 @@ test("delivery: the repository manifest goes to devops alone, who must approve i
 
 test("delivery: the design proposals go to ui-ux", () => {
   assert.ok(derived("delivery").codeowners.includes("/docs/designs/ @northwind/nw-ui-ux"));
+});
+
+test("delivery: the Retrospective and its evidence go to product-steward, with no required_reviewers rule", () => {
+  const { codeowners, ruleset } = derived("delivery");
+  assert.ok(codeowners.includes("/docs/retrospective.md @northwind/nw-product-steward"));
+  assert.ok(codeowners.includes("/docs/retrospective/ @northwind/nw-product-steward"));
+  const pullRequest = ruleset.rules.find((r) => r.type === "pull_request");
+  assert.ok(pullRequest && pullRequest.type === "pull_request");
+  assert.ok(!JSON.stringify(pullRequest.parameters).includes("nw-product-steward"));
 });
 
 test("delivery: the specification, docs/run.yaml and .github/ go to the operator, after every Role", () => {

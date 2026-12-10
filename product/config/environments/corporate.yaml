@@ -47,6 +47,10 @@ roles:
     team: null
     jira_account_ids: null
     proxy_reviewer: null
+  product-steward:
+    team: null
+    jira_account_ids: null
+    proxy_reviewer: null
 
 jira:
   site: null

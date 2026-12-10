@@ -139,6 +139,7 @@ export function roleName(role: string): string {
     "functional-expert": "Functional Expert",
     "ui-ux": "UI/UX",
     "tech-lead": "Tech Lead",
+    "product-steward": "Product steward",
     operator: "the operator",
   };
   return names[role] ?? role.split("-").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");

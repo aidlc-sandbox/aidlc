@@ -40,6 +40,21 @@ result for the sandbox, per kind, is in the golden files under
 [`checks/golden/sandbox/`](../../checks/golden/sandbox/): a pull request that changes the
 matrix, the baseline or the mapping shows there what every new repository will get.
 
+## The Product steward
+
+The [Product steward](../../GLOSSARY.md#language) is the Role that looks after the Product
+itself. In the Approval matrix of the delivery kind it owns the
+[Retrospective](../../GLOSSARY.md#workflow) and its evidence, and nothing else, so the
+Retrospective passes a Gate like every Artifact
+([ADR-0018](../adr/0018-a-run-is-followed-by-a-retrospective-that-changes-nothing-outside-its-delivery-repository.md),
+amending [ADR-0001](../adr/0001-pr-review-is-the-only-approval-gate.md)). Its paths and its
+team per environment are on the [reference page](reference.md). Like every Role, it has a
+closed team in the organization; in the sandbox one person holds it with every other Role.
+
+A Delivery repository created before the Role existed keeps the CODEOWNERS and the team access
+it was created with, as below: there the Retrospective falls to the default owner, the
+operator. In the sandbox that is the same person, so nothing is migrated by hand.
+
 ## What is not derived
 
 - Changing the matrix does not reach repositories that already exist (a Cut).

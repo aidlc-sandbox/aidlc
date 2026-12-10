@@ -94,7 +94,8 @@ and nothing open, but it is not over: it waits for the operator. The Run, and it
 here, before the Retrospective ([Measuring a Run](measuring.md)).
 
 On a Run that is over, "next work" returns one more Work item, the **Retrospective**, on
-`aidlc/retrospective/<code>` in the Delivery repository. It is the one Work item that a join
+`aidlc/retrospective/<code>` in the Delivery repository, owned at its Gate by the
+[Product steward](ownership.md#the-product-steward). It is the one Work item that a join
 starts, and it starts once: when its branch does not exist and no pull request from it was
 merged. A merged Retrospective never starts again, even when the Run scope grows afterwards and
 its new epics are delivered. Closing its pull request and deleting its branch makes it startable

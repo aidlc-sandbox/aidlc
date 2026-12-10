@@ -111,7 +111,8 @@
         "product-manager",
         "functional-expert",
         "ui-ux",
-        "tech-lead"
+        "tech-lead",
+        "product-steward"
       ],
       "properties": {
         "architect": {
@@ -133,6 +134,9 @@
           "$ref": "#/$defs/role_holders"
         },
         "tech-lead": {
+          "$ref": "#/$defs/role_holders"
+        },
+        "product-steward": {
           "$ref": "#/$defs/role_holders"
         }
       }
