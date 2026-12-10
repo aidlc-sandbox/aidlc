@@ -54,7 +54,7 @@ function architected(scope: "all" | string[] = "all"): NextWorkSnapshot {
 }
 
 function pr(number: number, headRef: string, extra: Partial<PullRequest> = {}): PullRequest {
-  return { number, headRef, state: "open", mergedAt: null, lastCommitAt: "2026-12-01T10:00:00Z", reviews: [], comments: [], gaps: [], answers: [], ...extra };
+  return { number, headRef, baseRef: "main", state: "open", mergedAt: null, lastCommitAt: "2026-12-01T10:00:00Z", reviews: [], comments: [], gaps: [], answers: [], ...extra };
 }
 
 function claim(repository: RepositorySnapshot | undefined, ...names: string[]): void {
@@ -159,6 +159,19 @@ test("code takes the next story in order: epics in the Plan's order, then storie
   publish(run.targets["asset-web"], merged(1, "aidlc/code/DEP-E01-S01"), merged(2, "aidlc/code/DEP-E01-S02"));
   run.delivery.main.plan = { epics: ["DEP-E01", "DEP-E02"] };
   assert.deepEqual(branches(nextWork(run)), ["asset-api:aidlc/code/DEP-E01-S02", "asset-web:aidlc/code/DEP-E02-S01"]);
+});
+
+test("code merged into another base is not on main: its queue waits, and its branch while it exists is a claim", () => {
+  const run = storied();
+  claim(run.targets["asset-api"], "aidlc/code/DEP-E01-S01");
+  publish(run.targets["asset-api"], pr(1, "aidlc/code/DEP-E01-S01", { baseRef: "unprotected", state: "closed", mergedAt: "2026-12-02T10:00:00Z" }));
+  const work = nextWork(run);
+  assert.deepEqual(branches(work), ["asset-web:aidlc/code/DEP-E01-S01"]);
+  assert.deepEqual(work.stopped, [{ repository: "asset-api", branch: "aidlc/code/DEP-E01-S01", pullRequest: null, cause: "claimed-without-pull-request" }]);
+
+  // With its branch deleted the story's code is neither on main nor claimed: it starts again.
+  run.targets["asset-api"]!.branches = ["main"];
+  assert.deepEqual(branches(nextWork(run)), ["asset-api:aidlc/code/DEP-E01-S01", "asset-web:aidlc/code/DEP-E01-S01"]);
 });
 
 test("epics are strictly ordered: a Target's queue waits for an earlier epic's stories", () => {
@@ -339,6 +352,25 @@ test("a stopped pull request gets no Revision from a merged Amendment", () => {
     pr(10, "aidlc/amend/architecture/DEP-AD-002-1", { state: "closed", mergedAt: "2026-12-02T10:00:00Z", answers: [{ repository: "depreciation", number: 7 }] }),
   );
   assert.deepEqual(nextWork(run).start.filter((s) => s.item.kind === "revision"), []);
+});
+
+test("an Amendment merged into another base starts no Revision, and its Artifact stays under it while its branch exists", () => {
+  const run = storied();
+  run.delivery.main.stories = [story("DEP-E01-S01", ["asset-api"], ["DEP-AD-002"])];
+  run.delivery.main.scope = ["DEP-E01"];
+  claim(run.delivery, "aidlc/design/DEP-E01", "aidlc/amend/architecture/DEP-AD-002-1");
+  publish(
+    run.delivery,
+    pr(7, "aidlc/design/DEP-E01", { gaps: [AD2], lastCommitAt: "2026-12-02T09:00:00Z" }),
+    pr(10, "aidlc/amend/architecture/DEP-AD-002-1", { baseRef: "unprotected", state: "closed", mergedAt: "2026-12-02T10:00:00Z", answers: [{ repository: "depreciation", number: 7 }] }),
+  );
+  const work = nextWork(run);
+  assert.deepEqual(work.start, []);
+  assert.deepEqual(work.stopped, [{ repository: "depreciation", branch: "aidlc/amend/architecture/DEP-AD-002-1", pullRequest: null, cause: "claimed-without-pull-request" }]);
+
+  // With its branch deleted the Amendment ends unmerged: the code citing DEP-AD-002 starts, no Revision.
+  run.delivery.branches = ["main", "aidlc/design/DEP-E01"];
+  assert.deepEqual(branches(nextWork(run)), ["asset-api:aidlc/code/DEP-E01-S01"]);
 });
 
 test("an approved Contract that differs from a Target's copy on main starts Code there, before the next story", () => {

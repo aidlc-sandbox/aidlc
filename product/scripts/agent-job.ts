@@ -981,11 +981,11 @@ async function publish(home: string, tree: string, changes: string): Promise<voi
 
 type User = { login: string; type: string } | null;
 
-type PullRequestAnswer = { number: number; state: string; title: string; body: string | null; html_url: string; merged_at: string | null; head: { ref: string; repo: { full_name: string } | null } };
+type PullRequestAnswer = { number: number; state: string; title: string; body: string | null; html_url: string; merged_at: string | null; base: { ref: string }; head: { ref: string; repo: { full_name: string } | null } };
 
 /**
  * The merged Amendments that answer this pull request, read from the Delivery repository with the
- * read-only token for the organization, whatever started the Revision: one a review started
+ * read-only token for the organization, merged into `main` only, whatever started the Revision: one a review started
  * answers them too, so that none is left out. `revisionPlan` keeps those merged after the pull
  * request's last commit.
  */
@@ -995,7 +995,8 @@ async function mergedAmendments(repository: string, number: number): Promise<Mer
   const closed = await paged<PullRequestAnswer>(token, `/repos/${delivery}/pulls?state=closed`);
   const found: MergedAmendment[] = [];
   for (const pr of closed) {
-    if (pr.merged_at === null || !pr.head.ref.startsWith("aidlc/amend/") || pr.head.repo?.full_name !== delivery) continue;
+    // Only a merge into `main` passed the Gate: an Amendment merged into another base answers nothing.
+    if (pr.merged_at === null || pr.base.ref !== "main" || !pr.head.ref.startsWith("aidlc/amend/") || pr.head.repo?.full_name !== delivery) continue;
     const item = workItemOfBranch(pr.head.ref);
     if (item?.kind !== "amendment" || !readAnswers(pr.body ?? "").some((a) => a.repository === repository && a.number === number)) continue;
     const files = await paged<{ filename: string; patch?: string }>(token, `/repos/${delivery}/pulls/${pr.number}/files`);

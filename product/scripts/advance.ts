@@ -59,7 +59,7 @@ type User = { login: string } | null;
 async function readWork(token: string, repository: string, code: string): Promise<RepositorySnapshot> {
   const refs = (await call(token, "GET", `/repos/${repository}/git/matching-refs/heads/aidlc/`)) as Array<{ ref: string }>;
   const pulls = (
-    await paged<{ number: number; state: "open" | "closed"; merged_at: string | null; body: string | null; head: { ref: string; sha: string; repo: { full_name: string } | null } }>(
+    await paged<{ number: number; state: "open" | "closed"; merged_at: string | null; body: string | null; base: { ref: string }; head: { ref: string; sha: string; repo: { full_name: string } | null } }>(
       token,
       `/repos/${repository}/pulls?state=all`,
     )
@@ -68,7 +68,7 @@ async function readWork(token: string, repository: string, code: string): Promis
     pulls.map(async (p): Promise<PullRequest> => {
       const body = p.body ?? "";
       const answers = p.head.ref.startsWith("aidlc/amend/") ? readAnswers(body) : [];
-      const closed = { number: p.number, headRef: p.head.ref, state: p.state, mergedAt: p.merged_at, lastCommitAt: "", reviews: [], comments: [], gaps: [], answers };
+      const closed = { number: p.number, headRef: p.head.ref, baseRef: p.base.ref, state: p.state, mergedAt: p.merged_at, lastCommitAt: "", reviews: [], comments: [], gaps: [], answers };
       if (p.state !== "open") return closed;
       const [reviews, comments, head] = await Promise.all([
         paged<{ user: User; state: string; submitted_at: string | null }>(token, `/repos/${repository}/pulls/${p.number}/reviews`),

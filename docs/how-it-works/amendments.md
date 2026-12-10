@@ -78,10 +78,12 @@ The evaluation claims the branch and calls the adapter with the Stage `amend`, t
 | **Approve** and merge | The push to `main` wakes an evaluation, which starts a Revision of each pull request the Amendment answers that is still open and whose last commit is older than the merge |
 | **Close** | The correction is refused: each assumption the Gaps state stands, and the Gaps count as answered. The close wakes an evaluation, which starts what waited on the Artifact |
 
-A Revision after a merged Amendment is started by the evaluation, not by a review. It waits in
+A Revision after an Amendment merged into `main` is started by the evaluation, not by a review;
+one merged into another base passed no Gate and starts none
+([Run and next work](run-and-next-work.md)). It waits in
 the same queue as the Revisions of its pull request, and its `read` job checks again that the
 pull request's last commit is older than the merge, so that two evaluations that find it run
-the Agent once. Every Revision reads the merged Amendments that answer its pull request, so one
+the Agent once. Every Revision reads the Amendments merged into `main` that answer its pull request, so one
 started by a review answers them too. The Agent receives each Amendment with its id (`A1`, `A2`, ...) and the change it
 made, brings its work in line, and marks the Gap answered in its body. It replies with one table
 per Amendment, as for a review, and the Revision counts towards `revision_limit`
