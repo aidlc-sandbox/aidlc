@@ -15,17 +15,19 @@ and the report reads it there.
 
 The workflow `report` runs in the home repository, with the Delivery repository as its input.
 
-- **When the Run is over.** The [evaluation](run-and-next-work.md) that finds nothing to start
-  and nothing open sends the home repository a `report` dispatch, once `docs/run.yaml` names the
-  Run scope. Before that, a Run whose Architecture is approved has nothing to start either, and
-  nothing to report yet. The evaluation's summary says which of the two it found.
+- **When the Run is over.** The [evaluation](run-and-next-work.md#the-end-of-a-run-and-the-retrospective)
+  that finds the Run's code approved sends the home repository a `report` dispatch, in the same
+  pass that claims the Retrospective. Only an evaluation that an event of a Run repository woke
+  sends it, never a follow-up evaluation, so the Retrospective's Agent does not build the report
+  twice. The merge of the Retrospective wakes an evaluation that finds the Run over again
+  and sends the last one.
 - **By hand.** The operator dispatches `report` with the name of the Delivery repository. On a
   Run in progress the report is **partial**: it says so at the top, and shows every figure as it
   stands.
 
 ```mermaid
 flowchart LR
-  eval["evaluation: the Run is over<br>and its scope is chosen"] -- "report dispatch (agent App)" --> guard
+  eval["evaluation woken by an event:<br>the Run's code is approved"] -- "report dispatch (agent App)" --> guard
   op[operator, by hand] -- workflow_dispatch --> guard
   guard[guard] --> read["read (agent)<br>Run history, main, Catalog, Devkit"]
   read --> cov["coverage, one job per Target<br>fresh build of main"]
@@ -145,7 +147,9 @@ in the epics and stories on `main`. Code for a changed Contract has a line of it
   request, since the Agent works before it opens one.
 - The proposal's Agent record is read from the body's earlier versions, since a Revision rewrites
   the body.
-- The evaluation dispatches the report only once the Run scope is chosen.
+- The evaluation dispatches the report only when the Run's code is approved, which needs a Run
+  scope ([ADR-0018](../adr/0018-a-run-is-followed-by-a-retrospective-that-changes-nothing-outside-its-delivery-repository.md)),
+  and a follow-up evaluation never does.
 - The planted cases the script checks are named in the environment file, so that the report has
   no identifier of the synthetic inputs in its code.
 - Check runs are read only when the agent App may read them. It has no Checks permission in the

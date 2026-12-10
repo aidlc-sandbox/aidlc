@@ -1,7 +1,9 @@
 # The Claude Code adapter (ADR-0007, ADR-0012): runs one Agent on one Work item and opens its pull
 # request, or revises it. Called by start-run for Planning, by the reusable workflow `evaluate`
-# for each Work item an evaluation claims, and by `aidlc` for a Revision when a "Request changes"
-# review arrives. A Stage with no Agent in the adapter yet fails in `guard`, keeping its claim.
+# for each Work item an evaluation claims, by the `retrospective` dispatch for the Retrospective
+# of a stopped Run, and by `aidlc` for a Revision when a "Request changes" review arrives. A Stage
+# with no Agent in the adapter yet (the Retrospective's, until its Agent exists) fails in `guard`,
+# keeping its claim.
 #
 # - `guard` holds no secret: it reads the Agent definition and the environment file, and names
 #   the logins admitted: the operator, and for a review the Proxy reviewers.

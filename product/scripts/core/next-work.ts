@@ -1,4 +1,4 @@
-// "Next work" (ADR-0011, amended by ADR-0016; spec, "Orchestration"): the pure function at the
+// "Next work" (ADR-0011, amended by ADR-0016 and ADR-0018; spec, "Orchestration"): the pure function at the
 // heart of orchestration. The workflow keeps no state of its own. An event only wakes an
 // evaluation, which reads a snapshot of the Run's repositories and calls this function; it
 // returns every Work item that can start and has not started, the stopped Work items, and
@@ -37,8 +37,19 @@
 // - The Run scope holds back Design and Code of an epic left out, as it does Stories.
 // - The "Work item stopped" comment is recognised by `WORK_ITEM_STOPPED_MARKER`
 //   (work-item-stopped.ts, which writes it).
-// - "Nothing is open" counts every open pull request and claim on an `aidlc/` branch, so a pull
-//   request of the Run scope keeps the Run going.
+// - The Run is over when its code is approved (ADR-0018): the Run scope names at least one epic
+//   of the Plan, every epic of the scope has stories on `main`, every such story has a code pull
+//   request merged into `main` in every Target its Tasks name, no Target's Contract copy differs
+//   from the approved Contracts it holds or consumes (a Target with no repository has none), and
+//   nothing is open. "Nothing is open" counts every open pull request and claim on an `aidlc/`
+//   branch, the Retrospective's own apart, so a stopped Work item, an open Amendment and a pull
+//   request of the Run scope keep the Run going. A Run that only waits for its Run scope is not
+//   over.
+// - The Retrospective, on `aidlc/retrospective/<code>`, starts once the Run is over and has not
+//   started: its branch does not exist and no pull request from it was merged. A merged one never
+//   starts again, even when the Run scope grows afterwards; one closed with its branch deleted
+//   starts again, as every Work item of fixed name does. The Run stays over while it is claimed,
+//   open or merged: it is the one Work item a join starts, and it comes after the Run.
 
 import { sameRef, type Gap, type PullRequestRef } from "./gaps.ts";
 import { parseIdentifier } from "./identifiers.ts";
@@ -136,11 +147,11 @@ export type Stopped = {
 export type NextWork = {
   start: Start[];
   stopped: Stopped[];
-  /** Nothing can start and nothing is open: the evaluation dispatches `report`. */
+  /** The Run's code is approved (ADR-0018): the evaluation dispatches `report` and the Retrospective starts. */
   runOver: boolean;
 };
 
-const WORK_ITEM_BRANCH = /^aidlc\/(planning|architecture|stories|design|code|amend)\//;
+const WORK_ITEM_BRANCH = /^aidlc\/(planning|architecture|stories|design|code|amend|retrospective)\//;
 
 /** The branch of a Work item (work-items.ts); a Revision's is its pull request's. */
 export function branchOf(item: NextWorkItem): string {
@@ -173,6 +184,20 @@ function isOpen(repository: RepositorySnapshot, branch: string): boolean {
 
 function isMerged(repository: RepositorySnapshot, branch: string): boolean {
   return repository.pullRequests.some((p) => p.headRef === branch && mergedIntoMain(p));
+}
+
+/** The Retrospective's branch in the Delivery repository. */
+export function retrospectiveBranch(code: string): string {
+  return workItemBranch({ kind: "retrospective", code });
+}
+
+/**
+ * Whether the Run's Retrospective has started: its branch exists, or a pull request from it was
+ * merged into `main`. The `retrospective` dispatch refuses then too.
+ */
+export function retrospectiveStarted(delivery: { branches: readonly string[]; pullRequests: ReadonlyArray<Pick<PullRequest, "headRef" | "mergedAt" | "baseRef">> }, code: string): boolean {
+  const branch = retrospectiveBranch(code);
+  return delivery.branches.includes(branch) || delivery.pullRequests.some((p) => p.headRef === branch && mergedIntoMain(p));
 }
 
 /** The branches `<prefix><n>` the repository has or had, with their numbers. */
@@ -335,8 +360,31 @@ export function nextWork(snapshot: NextWorkSnapshot): NextWork {
     }
   }
 
-  const open = repositories.some(([, repository]) => headsOf(repository).some((b) => b.startsWith("aidlc/") && isOpen(repository, b)));
-  return { start, stopped, runOver: start.length === 0 && !open };
+  // The end of the Run: its code is approved, and the Retrospective is the only work left.
+  const retrospective = retrospectiveBranch(snapshot.code);
+  const open = repositories.some(([, repository]) => headsOf(repository).some((b) => b.startsWith("aidlc/") && b !== retrospective && isOpen(repository, b)));
+  const runOver = !open && codeApproved();
+  if (runOver && !retrospectiveStarted(delivery, snapshot.code)) add({ kind: "retrospective", code: snapshot.code }, delivery.name);
+  return { start, stopped, runOver };
+
+  /**
+   * The scope names an epic, each epic of it has stories, each story's code is merged in every
+   * Target it names, and no Target's Contract copy is behind.
+   */
+  function codeApproved(): boolean {
+    if (scope.length === 0 || scope.some((epic) => storiesOf(epic).length === 0)) return false;
+    const merged = scope.flatMap(storiesOf).every((story) =>
+      [...new Set(story.tasks.map((t) => t.target))].every((id) => {
+        const target = manifest.find((m) => m.id === id);
+        const repository = snapshot.targets[id];
+        return target !== undefined && repository !== undefined && isMerged(repository, branchOf({ kind: "code", story: story.id, target: id }));
+      }),
+    );
+    const behind = manifest.some((target) =>
+      [target.id, ...target.consumes].some((c) => main.contracts[c] !== undefined && snapshot.targets[target.id]?.main.contracts[c] !== main.contracts[c]),
+    );
+    return merged && !behind;
+  }
 
   /** The story whose code starts next on the Target; null when its queue waits or is done. */
   function nextStory(target: ManifestTarget, repository: RepositorySnapshot): Story | null {

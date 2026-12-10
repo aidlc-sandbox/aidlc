@@ -747,7 +747,7 @@ export function reportMarkdown(report: RunReport): string {
   push(`# Run report: \`${report.delivery}\``, "");
   push(
     report.runOver
-      ? `Read at ${time(report.readAt)}. The Run is over: nothing can start and nothing is open.`
+      ? `Read at ${time(report.readAt)}. The Run is over: its code is approved.`
       : `Read at ${time(report.readAt)}. **Partial report**: the Run is not over, so every figure is the state so far.`,
     "",
     "Every rate shows its counts. There are no target values. Jira is not a source: a decision taken in Jira is the Proxy reviewer's review on the pull request.",

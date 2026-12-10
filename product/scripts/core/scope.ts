@@ -85,6 +85,22 @@ export type ScopeResult = { plan: ScopePlan } | { refusals: string[] };
 
 /** Step 1: the Delivery repository and the scope the dispatch names, or why it is refused. Nothing is read before. */
 export function scopeDispatch(input: ScopeDispatch): { delivery: string; scope: RequestedScope } | { refusals: string[] } {
+  const named = operatorDispatch({ ...input, context: input.request.context }, { dispatch: "scope", does: "chooses the Run scope" });
+  const refusals = "refusals" in named ? named.refusals : [];
+  const scope = requestedScope(input.request.epics);
+  if ("refusal" in scope) refusals.push(scope.refusal);
+  if ("refusals" in named || "refusal" in scope) return { refusals };
+  return { delivery: named.delivery, scope: scope.scope };
+}
+
+/**
+ * What every operator's dispatch of a Run checks before it reads anything: the operator only,
+ * from `main`, and a Bounded context that can name its Delivery repository, `owner/<context>`.
+ */
+export function operatorDispatch(
+  input: { context: string; actor: string; triggeringActor: string; ref: string; environment: unknown },
+  what: { dispatch: string; does: string },
+): { delivery: string } | { refusals: string[] } {
   const refusals: string[] = [];
   const github = field(input.environment, "github");
   const organization = field(github, "organization");
@@ -93,18 +109,15 @@ export function scopeDispatch(input: ScopeDispatch): { delivery: string; scope: 
   if (typeof operator !== "string") refusals.push("the environment file has no value for github.operator yet");
   else if (input.actor !== operator || input.triggeringActor !== operator) {
     refusals.push(
-      `only the operator ${operator} chooses the Run scope; this dispatch came from ${input.actor}` +
+      `only the operator ${operator} ${what.does}; this dispatch came from ${input.actor}` +
         (input.triggeringActor === input.actor ? "" : ` (triggered by ${input.triggeringActor})`),
     );
   }
-  if (input.ref !== "refs/heads/main") refusals.push(`the scope dispatch runs from main only, not from ${input.ref}`);
-  if (!isRepositoryName(input.request.context)) {
-    refusals.push(`the Bounded context "${input.request.context}" must be kebab-case (lower-case letters and digits, single hyphens): it names the Delivery repository`);
+  if (input.ref !== "refs/heads/main") refusals.push(`the ${what.dispatch} dispatch runs from main only, not from ${input.ref}`);
+  if (!isRepositoryName(input.context)) {
+    refusals.push(`the Bounded context "${input.context}" must be kebab-case (lower-case letters and digits, single hyphens): it names the Delivery repository`);
   }
-  const scope = requestedScope(input.request.epics);
-  if ("refusal" in scope) refusals.push(scope.refusal);
-  if (refusals.length > 0 || "refusal" in scope) return { refusals };
-  return { delivery: `${String(organization)}/${input.request.context}`, scope: scope.scope };
+  return refusals.length > 0 ? { refusals } : { delivery: `${String(organization)}/${input.context}` };
 }
 
 /** `all`, or the identifiers named, separated by commas or spaces, without repeats. */

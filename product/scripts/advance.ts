@@ -11,7 +11,8 @@
 //     With the agent App's read-only token (GH_TOKEN) and slug (APP_SLUG), reads the snapshot of
 //     every repository of the Run of DELIVERY (`owner/name`): `main` of the Delivery repository,
 //     the Targets of its manifest that exist, their `aidlc/` branches and pull requests. Calls
-//     "next work" and writes the work and the claims to <file>; prints `claim_repositories`, the
+//     "next work" and writes the work and the claims to <file>, with whether the `report` workflow
+//     is dispatched: never when FOLLOW_UP is `true`. Prints `claim_repositories`, the
 //     names of the repositories to claim in (empty for none), for the token that claims.
 //   claim <file>
 //     With the agent App's token that may write to those repositories (GH_TOKEN, unset when there
@@ -117,7 +118,7 @@ async function evaluate(file: string): Promise<void> {
 
   const work = nextWork(snapshot);
   const claims = claimsOf(work, mainShas);
-  const evaluation: Evaluation = { delivery, work, claims, report: dispatchesReport(work, main.scope) };
+  const evaluation: Evaluation = { delivery, work, claims, report: dispatchesReport(work, process.env["FOLLOW_UP"] === "true") };
   writeFileSync(file, `${JSON.stringify(evaluation, null, 2)}\n`);
   output({ claim_repositories: claimRepositories(claims).join(",") });
 }

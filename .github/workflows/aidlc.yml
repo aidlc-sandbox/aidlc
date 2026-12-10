@@ -8,7 +8,8 @@
 # a "Request changes" review arrives on a Work item's pull request. A run whose evaluation
 # started Agents, or whose Revision published, evaluates the Run once more before it ends, so
 # that what they published (a Gap, say) starts its work at once and the claims of those that
-# failed are listed. Only once: what that last evaluation starts is evaluated at the next event.
+# failed are listed. Only once: what that last evaluation starts is evaluated at the next event,
+# and it dispatches no run report, which the first one already did.
 # A Revision or an Agent whose job fails or is cancelled says so itself: the adapter's `notify`
 # job posts "Work item stopped".
 name: aidlc
@@ -164,4 +165,5 @@ jobs:
     secrets: inherit
     with:
       delivery: ${{ needs.guard.outputs.delivery }}
+      follow_up: true
       trigger: "${{ needs.revise.outputs.published != '' && format('the end of the Revision of `{0}#{1}`', github.repository, needs.guard.outputs.revise_pull_request) || format('the end of the Agents started by `{0}`{1} of `{2}`', github.event_name, github.event_name == 'pull_request' && format(' (#{0} closed)', github.event.pull_request.number) || ' on `main`', github.repository) }}"

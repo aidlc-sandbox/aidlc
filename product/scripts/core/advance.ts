@@ -6,9 +6,12 @@
 // - An evaluation is woken by a push to `main` of a Delivery or Target repository, by a
 //   dispatch of a stub on `main` with no inputs, and once more at the end of a run whose
 //   evaluation started Agents or whose Revision published.
-// - The evaluation that finds the Run over dispatches the `report` workflow, once its Run scope
-//   is chosen: before that, a Run whose Architecture is approved has nothing to start and
-//   nothing open either, and nothing to report yet.
+// - The evaluation that finds the Run over (its code approved, ADR-0018) dispatches the `report`
+//   workflow, and in the same pass claims the Retrospective, which "next work" returns. Only an
+//   evaluation woken by a stub's event dispatches it, never a follow-up one (at the end of a run
+//   whose Agents started, or after Planning): starting the Retrospective's Agent does not build
+//   the report twice. The merge of the Retrospective wakes the evaluation that builds the last
+//   one.
 
 import { refName } from "./gaps.ts";
 import type { NextWork } from "./next-work.ts";
@@ -97,12 +100,13 @@ export function matrixOf(work: NextWork, outcomes: readonly ClaimOutcome[]): Age
   });
 }
 
-/** Whether the evaluation dispatches `report`: the Run is over and `docs/run.yaml` names its scope. */
-export function dispatchesReport(work: Pick<NextWork, "runOver">, scope: "all" | readonly string[]): boolean {
-  return work.runOver && (scope === "all" || scope.length > 0);
+/** Whether the evaluation dispatches `report`: the Run is over and a stub's event woke it, not the end of another evaluation's work. */
+export function dispatchesReport(work: Pick<NextWork, "runOver">, followUp: boolean): boolean {
+  return work.runOver && !followUp;
 }
 
-const WAYS_ON = "Ways on: re-run the failed job, which finds its claim; push by hand and approve; or close the pull request, delete the branch and dispatch the stub with no inputs.";
+const WAYS_ON =
+  "Ways on: re-run the failed job, which finds its claim; push by hand and approve; or close the pull request, delete the branch and dispatch the stub with no inputs. A Run left stopped or unfinished gets its Retrospective from the `retrospective` dispatch of the home repository.";
 
 /** The evaluation's job summary: what started, what another evaluation claimed first, what is stopped, and whether the Run is over. */
 export function evaluationSummary(input: { delivery: string; trigger: string; work: NextWork; outcomes: readonly ClaimOutcome[]; matrix: readonly AgentCall[]; report: boolean }): string {
@@ -137,8 +141,8 @@ export function evaluationSummary(input: { delivery: string; trigger: string; wo
   }
   if (work.stopped.length > 0) lines.push("", WAYS_ON);
   if (work.runOver) {
-    lines.push("", "**The Run is over:** nothing can start and nothing is open.");
-    lines.push(input.report ? "The run report is dispatched." : "No run report: the Run scope is not chosen yet.");
+    lines.push("", "**The Run is over:** its code is approved.");
+    lines.push(input.report ? "The run report is dispatched." : "No run report: a follow-up evaluation does not dispatch it.");
   }
   return `${lines.join("\n")}\n`;
 }
