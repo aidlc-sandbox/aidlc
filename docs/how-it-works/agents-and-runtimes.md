@@ -53,7 +53,7 @@ its index file, because an Agent finds an entry through the index.
 | `standards`, `standards.<group>`, `standards.<group>.<area>` | every Standards file, those of a group, or one |
 | `catalog.capabilities` | every Catalog entry's `capabilities.md` |
 | `catalog.integration` | every Catalog entry's `integration.md` |
-| `catalog.integration.approved` | computed: the `integration.md` of the entries the approved decisions reuse for the Agent's Target |
+| `catalog.integration.approved` | computed: the `integration.md` of the Catalog entries the approved decisions reuse for the Agent's Target |
 | `devkit`, `devkit.<id>` | every Devkit entry (library, scaffolder or static kit), or one |
 | `standards.index`, `catalog.index`, `devkit.index` | only the family's index file: the list, readable even before it has an entry |
 
@@ -168,7 +168,8 @@ The Code Work item works in a Target repository, and its callers also name the R
     and manifest; for an app also the epic's `design.md` and its mocks, not the rendered
     images. `work.json` names the Target, the Tasks, that folder and the files in it;
   - the kind `catalog.integration.approved` resolves to the `integration.md` of the Catalog
-    entries that the accepted decisions reuse for this Target;
+    entries that the accepted decisions reuse for this Target; the Devkit entries that `reuses`
+    also names are skipped;
   - for a service, Java and the Devkit libraries at the pinned tag are installed in the local
     Maven repository, since they are published nowhere. No build cache is saved after the Agent;
   - for an app, its dependencies are installed in the working tree from its lockfile, with

@@ -40,6 +40,11 @@ test("the computed kind reads only the approved entries' integration.md", () => 
   assert.throws(() => resolveReads(["catalog.integration.approved"], indexes, ["payroll"]), /"payroll" is not in catalog\/index.yaml/);
 });
 
+test("the computed kind skips the Devkit entries that the decisions' reuses also name", () => {
+  assert.deepEqual(resolveReads(["catalog.integration.approved"], indexes, ["ledger-postings", "service-template"]), ["catalog/index.yaml", "catalog/ledger-postings/integration.md"]);
+  assert.deepEqual(resolveReads(["catalog.integration.approved"], indexes, ["service-template"]), []);
+});
+
 test("a kind that no index defines is refused, and named by the static check", () => {
   assert.throws(() => resolveReads(["standards.backend.testing"], indexes), /defines the kind "standards.backend.testing"/);
   assert.deepEqual(unknownKinds(["standards.backend.testing", "catalog.capabilities", "catalog.integration.approved", "design-system"], indexes), [
