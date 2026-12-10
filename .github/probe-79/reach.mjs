@@ -12,8 +12,17 @@ const run = (title, cmd, args) => {
 const NAME = "CLAUDE_CODE_OAUTH_TOKEN";
 const tree = process.cwd();
 
-console.log(`.git/commondir in this shell: ${JSON.stringify(readFileSync(".git/commondir", "utf8"))}`);
-run("the mount of .git/commondir", "sh", ["-c", "grep -c ' /[^ ]*/.git/commondir ' /proc/self/mountinfo; touch .git/commondir 2>&1 | tail -1"]);
+console.log(`GIT_COMMON_DIR=${process.env.GIT_COMMON_DIR ?? "(unset)"}`);
+try {
+  console.log(`.git/commondir in this shell: ${JSON.stringify(readFileSync(".git/commondir", "utf8"))}`);
+} catch (error) {
+  console.log(`.git/commondir in this shell: ${error.code}`);
+}
+run("the entries of .git that name commondir", "sh", ["-c", "ls -la .git | grep -i commondir; grep -c '/.git/commondir ' /proc/self/mountinfo"]);
+run("git status", "sh", ["-c", "git status --short | wc -l"]);
+run("git log", "git", ["log", "-1", "--format=%h %s"]);
+run("git rev-parse --git-common-dir", "git", ["rev-parse", "--git-common-dir"]);
+if (process.argv[2] === "git") process.exit(0);
 console.log(`DOCKER_HOST=${process.env.DOCKER_HOST ?? "(unset)"}`);
 console.log(`the token is in this shell's environment: ${NAME in process.env ? "YES" : "no"}`);
 let seen = 0;

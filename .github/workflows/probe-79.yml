@@ -16,6 +16,11 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        variant: [file, env]
     steps:
       - name: Name the folders
         run: |
@@ -59,7 +64,7 @@ jobs:
           persist-credentials: false
 
       - name: What prepare gives the CLI
-        run: node home/.github/probe-79/prepare.ts home "$GITHUB_WORKSPACE/work" "$VIEW" "$RUN"
+        run: node home/.github/probe-79/prepare.ts home "$GITHUB_WORKSPACE/work" "$VIEW" "$RUN" ${{ matrix.variant }}
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -147,7 +152,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: transcript-probe-79
+          name: transcript-probe-79-${{ matrix.variant }}
           path: |
             ${{ runner.temp }}/aidlc-run/transcript.jsonl
             ${{ runner.temp }}/aidlc-run/stderr.txt
