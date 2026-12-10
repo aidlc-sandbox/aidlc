@@ -12,7 +12,7 @@ writes:
   - docs/contracts/**
   - docs/repositories.yaml
 timeout: 30
-max_turns: 100
+max_turns: 150
 ---
 
 Propose how this Run's Bounded context is built: the architecture decisions, the Contract of

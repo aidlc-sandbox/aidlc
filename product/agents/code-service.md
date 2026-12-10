@@ -16,7 +16,7 @@ writes:
   - pom.xml
   - README.md
 timeout: 60
-max_turns: 200
+max_turns: 300
 ---
 
 Write the code of one story's Tasks on a service, test-first, for the Tech Lead to approve.
