@@ -95,6 +95,21 @@ corporate ones only in `engine:`, across repositories included. Since `guard`, `
   - `gh aw compile` needs no secret: `test` generates and compiles with none, and fails on any
     difference.
 
+- **What the proof run showed** (amended on 2026-12-10).
+  - `gh-aw` publishes commits, never a working tree: its tools build the bundle from the
+    commits of a local branch and answer a change that is not committed with an error. The
+    adapter was built on the opposite belief, and its first proof run published nothing. The
+    Agent now runs a product script that commits its change on the Work item's branch, as one
+    commit with the Claude Code adapter's message and the agent App as author, before any safe
+    output. The Agent still never runs git itself.
+  - `allow-empty: true` does not mean "an empty pull request may open": once it is set `gh-aw`
+    builds no patch at all, and every proposal is published empty. It is off. So an Amendment
+    that changes nothing opens no pull request on `gh-aw` and its Work item stops, an accepted
+    difference; Code for a changed Contract still opens on the commit of its Contract copies.
+  - Two tests read `runtime: claude-code` in the sandbox environment file, so switching the
+    Runtime failed `test`. They hold under either value now: switching `runtime` is again the
+    only change.
+
 ## Proof in the sandbox
 
 - **Every change.** On every change to `product/`, CI runs generation and `gh aw compile`.
