@@ -360,7 +360,9 @@ per branch. In the generated workflow:
    branch, since `gh-aw` publishes commits and never a working tree, and the Agent never runs
    git itself; then for the title, the body and, in a Revision, the reply, which it hands
    unchanged to the safe-output tools;
-3. threat detection runs at `gh-aw`'s default, unless the environment file turns it off;
+3. threat detection runs at `gh-aw`'s default, unless the environment file turns it off. It
+   opens no issue of its own, and a detector that fails warns without stopping what follows:
+   the path check is what stops a change;
 4. the `safe_outputs` job, where no code of the Agent ran, first runs the
    [path check](guardrails-and-audit.md#after-the-agent-the-path-check) on the change rebuilt
    from `gh-aw`'s bundle, and refuses a change that came as a patch alone, one that starts
@@ -375,11 +377,15 @@ and the Work item stops. On the Claude Code adapter an
 [Amendment that changes nothing](amendments.md) still opens, on an empty commit.
 
 The body is the one [What happens at a Gate](gate.md) describes, with these differences: links
-point at the Work item's branch, since `gh-aw` may write the commit again when it pushes; the markers that
+point at the Work item's branch, since `gh-aw` writes the commit again when it pushes, signed
+by GitHub and with the agent App as author; the markers that
 count Revisions and name an Amendment's answers are inline code, since `gh-aw` removes HTML
 comments; the Agent record holds what is known before the run and a link to the run, where
 `gh aw audit` reads turns, tokens and denials; and Design publishes its mocks without the
-rendered images. The Agent passes that text on itself, so nothing but the Gate checks that it
+rendered images. `gh-aw` writes a comment and a body it rewrites again from what it parsed, so
+their whitespace moves and the footers carry code spans. A Revision's commit is dated when it
+is pushed, not when its reviews were read, so a review submitted while the Agent ran waits for
+the next request. The Agent passes that text on itself, so nothing but the Gate checks that it
 is unchanged, where `publish` writes it out of the Agent's reach. Each is a row of the mapping
 table.
 

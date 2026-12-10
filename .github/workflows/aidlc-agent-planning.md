@@ -238,6 +238,8 @@ safe-outputs:
   noop:
     report-as-issue: false
   activation-comments: false
+  threat-detection:
+    report-as-issue: false
   steps:
     - name: Check out the product for the path check
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

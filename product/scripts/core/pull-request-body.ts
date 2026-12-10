@@ -234,6 +234,8 @@ export function amendmentReach(reach: AmendmentReach): string {
 
 /** Where the adapter's part of the body starts again after the Agent's. */
 export const REVIEW_INSTRUCTIONS_START = "<details><summary><b>How your review reaches the Agent</b></summary>";
+/** The same in a published body: gh-aw writes a body it rewrites again from what it parsed, with `<details>` and `<summary>` on two lines. */
+export const REVIEW_INSTRUCTIONS_AT = /<details>\s*<summary><b>How your review reaches the Agent<\/b><\/summary>/;
 
 export const REVIEW_INSTRUCTIONS = [
   REVIEW_INSTRUCTIONS_START,

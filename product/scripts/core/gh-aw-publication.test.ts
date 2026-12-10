@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ghAwBody, ghAwCommit, ghAwOwners, ghAwReply, ghAwTitle, visibleMarkers, type GhAwFrame } from "./gh-aw-publication.ts";
+import { ghAwBody, ghAwCommit, ghAwOwners, ghAwReply, ghAwTitle, subscriptCode, visibleMarkers, type GhAwFrame } from "./gh-aw-publication.ts";
 import { revisionsMade } from "./revision.ts";
 import { readAnswers } from "./gaps.ts";
 
@@ -41,7 +41,7 @@ test("the body links the branch, names the owners of what changed and no commit"
   assert.match(text, /\(https:\/\/github\.com\/aidlc-sandbox\/depreciation\/blob\/aidlc\/planning\/DEP\/docs\/plan\.md#L4\)/);
   assert.match(text, /How your review reaches the Agent/);
   assert.match(text, /before the run/);
-  assert.match(text, /Work item <code>aidlc\/planning\/DEP<\/code> · product <code>0123456<\/code>/);
+  assert.match(text, /^<sub>Northwind AI-SDLC · Work item `aidlc\/planning\/DEP` · product `0123456`<\/sub>$/m, "gh-aw shows `<code>` inside `<sub>` as text");
   assert.doesNotMatch(text, /aidlc:answers/, "the Agent's own markers are dropped");
 });
 
@@ -75,6 +75,7 @@ test("a Revision's reply carries its marker as inline code, and counts as a Revi
   assert.match(reply, /^### Revision 2 of 3/);
   assert.match(reply, /pull\/5\/files#diff-/);
   assert.match(reply, /decide again on its commit/);
+  assert.match(reply, /^<sub>Northwind AI-SDLC · Revision 2 · product `0123456`<\/sub>$/m);
   assert.match(reply, /^`<!-- aidlc:revision 2 -->`$/m);
   assert.deepEqual(ghAwOwners(revision, ["docs/plan.md"]), ["product-manager", "architect"]);
   assert.equal(revisionsMade({ comments: [{ login: "aidlc-sandbox-agent[bot]", body: reply }] }, "aidlc-sandbox-agent[bot]"), 1);
@@ -83,6 +84,11 @@ test("a Revision's reply carries its marker as inline code, and counts as a Revi
 
 test("markers in code stay as they are", () => {
   assert.equal(visibleMarkers("a\n```\n<!-- aidlc:revision 1 -->\n```\n<!-- aidlc:revision 1 -->"), "a\n```\n<!-- aidlc:revision 1 -->\n```\n`<!-- aidlc:revision 1 -->`");
+});
+
+test("code in a subscript is a code span, outside fences only", () => {
+  assert.equal(subscriptCode("<sub>a <code>b</code> · <code>c</code></sub>\n<summary><code>d</code></summary>"), "<sub>a `b` · `c`</sub>\n<summary><code>d</code></summary>", "gh-aw keeps it anywhere else");
+  assert.equal(subscriptCode("```\n<sub><code>b</code></sub>\n```"), "```\n<sub><code>b</code></sub>\n```");
 });
 
 test("the Agent's change is one commit by the App: the title, then who proposed it and the product", () => {

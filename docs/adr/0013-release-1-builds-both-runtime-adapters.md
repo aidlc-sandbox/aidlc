@@ -109,6 +109,19 @@ corporate ones only in `engine:`, across repositories included. Since `guard`, `
   - Two tests read `runtime: claude-code` in the sandbox environment file, so switching the
     Runtime failed `test`. They hold under either value now: switching `runtime` is again the
     only change.
+  - `gh-aw` writes the commit again through GitHub's API when it pushes: the message stays,
+    the author is the agent App, GitHub signs it, and its date is the push's. A Revision
+    therefore reads the reviews newer than a commit dated after they were read, and a review
+    submitted while the Agent ran waits for the next request: an accepted difference.
+  - `gh-aw` keeps a new pull request's body as passed, and writes a rewritten body and a
+    comment again from what it parsed. Whitespace moves, `<details>` and `<summary>` land on
+    two lines, and `<code>` inside `<sub>` shows as text: the footers carry code spans on
+    `gh-aw`, and the reader of a body's Agent part allows for the two lines.
+  - Threat detection opened an issue of its own, "[aw] Detection Runs", when it warned on the
+    first run. It is off (`report-as-issue: false`), like `gh-aw`'s other issues.
+  - With the pull request outputs `gh-aw` allows the Agent `git add`, `git commit` and their
+    like. Only the prompt keeps the Agent from git: an accepted difference, since what is
+    published is still the change the path check read.
 
 ## Proof in the sandbox
 
