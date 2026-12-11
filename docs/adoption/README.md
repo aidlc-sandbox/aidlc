@@ -50,7 +50,7 @@ request as the finding.
 
 1. **The Early checks of the Roadmap's Wave 0**, before the setup is invested in: each one
    whose failure would change the design rather than a setting
-   ([Roadmap, Wave 0](../roadmap.md)).
+   ([Roadmap, Early checks](../roadmap.md#early-checks)).
 2. **Every Unverified and Corporate only step of this guide:**
    - [Prerequisites](prerequisites.md): steps 1 to 4, and 8;
    - [GitHub](github.md): steps 2, 4, 5, 7 and 9;
@@ -83,9 +83,10 @@ request as the finding.
    dependency and image vulnerability scanning, the container image build, and coverage of new
    and changed code. Check that a Target created from the company's scaffolders runs each of
    them in its `devkit` check, and that a Target fails when one fails.
-7. **The private repositories' reads are built** ([GitHub](github.md), step 9).
+7. **The private repositories' reads are built** ([GitHub](github.md), step 9), a Blocker of the
+   [Roadmap](../roadmap.md#blockers-to-build).
 8. **The Accepted risks of the Roadmap are signed**, each by the Role the
-   [Roadmap](../roadmap.md) names, with its mitigation.
+   [Roadmap](../roadmap.md#accepted-risks) names, with its mitigation.
 
 ## What the sandbox did differently
 

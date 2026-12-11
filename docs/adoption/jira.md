@@ -84,7 +84,8 @@ For each Proxy reviewer, signed in as that account, create the two fine-grained 
   repository with the dispatch token and was recorded as the Proxy reviewer's approval with the
   review token. Release 1 reads one review token: a company with holders in Jira for several
   Roles needs one per Proxy reviewer, and `record` must pick it by Role, a change to the
-  Product ([Jira](../how-it-works/jira.md#portability)).
+  Product ([Jira](../how-it-works/jira.md#portability)) that goes with other Roles deciding from
+  Jira ([Roadmap, Wave 2](../roadmap.md#wave-2-wider-reach)).
 
 ### 5. The Automation rule
 
@@ -121,7 +122,7 @@ decide, and the Revisions after each.
 
 - **Done when:** the Jira administrator has checked the plan's monthly quota against that
   estimate.
-- **Corporate only.** Early check 6 of the [Roadmap](../roadmap.md).
+- **Corporate only.** Early check 6 of the [Roadmap](../roadmap.md#early-checks).
 
 ### 8. Done in the company's workflow
 

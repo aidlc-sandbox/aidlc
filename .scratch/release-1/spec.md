@@ -1193,8 +1193,8 @@ three documents for people.
   - running Catalog microservices;
   - integration between Runs;
   - extending a Catalog microservice owned elsewhere.
-- **Cut for speed.** The [register of cuts](cuts.md) is authoritative and holds 74 rows; the
-  Roadmap orders them. The main ones that shape this build:
+- **Cut for speed.** The [register of cuts](cuts.md) is authoritative; the Roadmap orders
+  every row of it. The main ones that shape this build:
   - only one epic goes beyond Planning, and an epic without a user interface is not carried to
     code;
   - only new Targets; no event after provisioning;

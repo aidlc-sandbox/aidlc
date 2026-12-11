@@ -38,7 +38,7 @@ actor again ([Guardrails and audit](../how-it-works/guardrails-and-audit.md)).
 
 - **Done when:** the policy is set and a review by a Role holder still starts a Revision.
 - **Corporate only.** The sandbox left it unset (step A5 of its provisioning); the
-  [Roadmap](../roadmap.md) lists it among the steps before production.
+  [Roadmap](../roadmap.md#adoption-guide-steps) lists it among the steps before production.
 
 ### 3. A team per Role
 
@@ -77,7 +77,7 @@ in the organization".
 
 - **Done when:** a private repository's workflow that calls the home repository's `aidlc`
   workflow with every job skipped (`if: false`) starts without a startup failure.
-- **Unverified.** It is Early check 7 of the [Roadmap](../roadmap.md). A private home repository
+- **Unverified.** It is Early check 7 of the [Roadmap](../roadmap.md#early-checks). A private home repository
   must also be readable by the token with which the reusable workflows check out the Product's
   scripts (step 9).
 
@@ -120,8 +120,8 @@ much more; still, decide one of:
 
 - narrow the baseline's branch policy in `product.yaml` to what the Product's events need, and
   prove that a Revision still starts;
-- or keep it, and accept the exposure with the other Accepted risks of the
-  [Roadmap](../roadmap.md).
+- or keep it, and accept the exposure with the other
+  [Accepted risks](../roadmap.md#accepted-risks) of the Roadmap, where it is listed for Security.
 
 - **Done when:** the decision is written down by Security, and, if the policy changed, a
   "Request changes" on a pull request of a new Run starts its Revision.
@@ -170,7 +170,8 @@ The Portability section of each Product documentation page linked above says wha
 
 - **Done when:** a Run started in private repositories reaches its Retrospective with no job
   failing on a checkout or a read.
-- **Corporate only.** Listed on the [acceptance checklist](README.md#acceptance-checklist).
+- **Corporate only.** Listed on the [acceptance checklist](README.md#acceptance-checklist), and a
+  Blocker of the [Roadmap](../roadmap.md#blockers-to-build).
 
 ### 10. Delivery and Target repositories
 

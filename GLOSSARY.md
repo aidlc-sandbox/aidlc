@@ -247,7 +247,7 @@ _Avoid_: shortcut, gap, technical debt
 **Roadmap**:
 The document, for people and read by no **Agent**, that gives each **Cut** a level of relevance
 (Blocker, Accepted risk or Improvement) and orders the Cuts and the planned extensions of the
-**Product** in waves.
+**Product** in waves. Its level Improvement is not the **Improvement** of a **Retrospective**.
 _Avoid_: backlog, plan (that is an **Artifact**)
 
 ### Environments
