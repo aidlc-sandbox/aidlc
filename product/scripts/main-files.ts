@@ -1,9 +1,12 @@
 // Executor helper: `main` of a Run's repository as the cores read it (core/run-snapshot.ts), with
 // a token that can read the repository. Used by the evaluation, the scope dispatch, the Jira
-// mirror and the run report.
+// mirror, the run report and the Retrospective's `read`.
 
 import { filesToRead, type MainFiles } from "./core/run-snapshot.ts";
 import { call, github } from "./github.ts";
+
+/** How many blobs are read at once. */
+const BLOB_BATCH = 20;
 
 /**
  * `main` of a repository: its commit, its files with their blob SHAs, and the texts `pick` names
@@ -19,12 +22,19 @@ export async function readMain(token: string, repository: string, pick: (paths: 
   if (tree.truncated) throw new Error(`the tree of main of ${repository} is too large to read in one call`);
   const blobs = tree.tree.filter((entry) => entry.type === "blob").map((entry) => ({ path: entry.path, sha: entry.sha }));
   const wanted = pick(blobs.map((b) => b.path));
-  const texts = await Promise.all(
-    wanted.map(async (path) => {
-      const blob = (await call(token, "GET", `/repos/${repository}/git/blobs/${blobs.find((b) => b.path === path)!.sha}`)) as { content: string; encoding: string };
-      return [path, Buffer.from(blob.content, blob.encoding === "base64" ? "base64" : "utf8").toString("utf8")] as const;
-    }),
-  );
+  // In batches: GitHub refuses more than 100 concurrent requests as a secondary rate limit, and
+  // the run report and the Retrospective read the same repositories with the same App at once.
+  const texts: Array<readonly [string, string]> = [];
+  for (let start = 0; start < wanted.length; start += BLOB_BATCH) {
+    texts.push(
+      ...(await Promise.all(
+        wanted.slice(start, start + BLOB_BATCH).map(async (path) => {
+          const blob = (await call(token, "GET", `/repos/${repository}/git/blobs/${blobs.find((b) => b.path === path)!.sha}`)) as { content: string; encoding: string };
+          return [path, Buffer.from(blob.content, blob.encoding === "base64" ? "base64" : "utf8").toString("utf8")] as const;
+        }),
+      )),
+    );
+  }
   return { sha, files: { tree: blobs, texts: Object.fromEntries(texts) } };
 }
 

@@ -7,7 +7,8 @@
 // (DELIVERY_CHECKOUT), for its Target, its story and what its Agent reads (core: core/code-work.ts);
 // Code for a changed Contract reads there the Bounded context code and its Target, and has no story.
 // An Amendment reads the same checkout for the Bounded context code and its Artifact on `main`;
-// it works in the Delivery repository itself (cores: core/gaps.ts, core/citing.ts).
+// it works in the Delivery repository itself (cores: core/gaps.ts, core/citing.ts). The
+// Retrospective works there too, and reads the whole Run (core: core/retrospective-work.ts).
 //
 // In the `guard` job, which holds no secret:
 //   plan
@@ -27,7 +28,11 @@
 //     takes from the pull requests that reported them (ANSWERS for a proposal, the answers marker
 //     of its body for a Revision) and the Run's open pull requests, for its reach. Every Revision
 //     also reads, with that token, the merged Amendments that answer its pull request and their
-//     changes. It prints `inputs=true` when it wrote <out>.
+//     changes. For the Retrospective, with that token, it writes the evidence pack of a proposal
+//     (a Revision reuses the one on its branch), the diffs of the Product and of the Reference
+//     material since the Run began, from full-history checkouts of the home repository
+//     (HOME_HISTORY) and of the Reference repository (REFERENCE_HISTORY), and `main` of every
+//     Target. It prints `inputs=true` when it wrote <out>.
 // In the `agent` job, which runs the Agent:
 //   prepare <home> <tree> <view> <run> [<reference>]
 //     Refuses a working tree that holds agent configuration. Builds the Agent's view from the
@@ -36,7 +41,9 @@
 //     a Revision (REVISION names the folder `read` wrote) it adds review.md, and checks.md for a
 //     red draft, and starts the body file from the pull request's current body. For Code it
 //     copies the Delivery repository's files the Agent reads into the view. For an Amendment
-//     (INPUTS names that folder) it adds gaps.md.
+//     (INPUTS names that folder) it adds gaps.md. For the Retrospective it adds the Product, the
+//     workflows, every Target's `main` and the two diffs, and for a proposal commits the evidence
+//     pack in the working tree, locally, so that the patch carries the Agent's change alone.
 //   align <home> <tree>
 //     Code only, after `prepare`: brings the Target's Contract copies in line with the approved
 //     Contracts and commits that locally, so that the Agent's change is carried alone. For Code
@@ -54,7 +61,9 @@
 //     Revision and the record, to <out>.
 // In the `publish` job, on a fresh runner with a fresh checkout at the same commit:
 //   check <home> <tree> <changes>
-//     For Code, first brings the Contract copies in line as `align` did, and keeps that tree.
+//     For Code, first brings the Contract copies in line as `align` did, and keeps that tree; for
+//     a Retrospective's proposal, first stages the evidence pack. A Retrospective's body may hold
+//     no Gap.
 //     Applies the patch and runs the path check on the Agent's change; fails, listing the files,
 //     on any violation. A Revision may change no file: its reply still answers the reviews.
 //   render <home> <tree> <reference>
@@ -67,7 +76,8 @@
 //     branch and opens the pull request with its body. For a Revision (REVISION), the commit is
 //     dated when its reviews were read; it is pushed onto the branch, the reply is posted and
 //     the body rewritten. Code commits the Contract copies first when they changed, then the
-//     Agent's change, each with its trailers, and opens a draft. An Amendment's body also carries
+//     Agent's change, each with its trailers, and opens a draft. A Retrospective's proposal
+//     commits the evidence pack first. An Amendment's body also carries
 //     its reach: the pull requests it answers and what cites its Artifact.
 // In the `notify` job, after a failed or cancelled job, which runs no Agent (core:
 // core/work-item-stopped.ts):
@@ -107,6 +117,22 @@ import { renderDesign } from "./design-render.ts";
 import { ADAPTER_JOBS, oneLine, stopOf, withGhAwJob, workItemStopped, type JobState } from "./core/work-item-stopped.ts";
 import { DESIGNS } from "./core/design.ts";
 import { call, github, paged } from "./github.ts";
+import { improvementCommits, readRunSnapshot } from "./run-read.ts";
+import { evidencePack, type EvidencePack } from "./core/evidence-pack.ts";
+import {
+  EVIDENCE_PACK,
+  PRODUCT_DIFF_PATHS,
+  REFERENCE_FOLDERS,
+  RETROSPECTIVE_INPUTS,
+  earliestProductSha,
+  evidencePackCommitMessage,
+  manifestTargets,
+  referenceTagOf,
+  retrospectiveBodyProblem,
+  retrospectiveCopies,
+  type RetrospectiveFacts,
+  type RetrospectiveTarget,
+} from "./core/retrospective-work.ts";
 import type { GhAwFrame } from "./core/gh-aw-publication.ts";
 import { GH_AW_AGENT_OUTPUT, bundleChange, ghAwRequestsProblem, ghAwTransport } from "./core/gh-aw-workflow.ts";
 
@@ -152,6 +178,21 @@ function currentRevision(): { folder: string; facts: RevisionFacts } | null {
   const folder = process.env["REVISION"] ?? "";
   if (folder === "") return null;
   return { folder, facts: JSON.parse(readFileSync(join(folder, REVISION_FILES.facts), "utf8")) as RevisionFacts };
+}
+
+/** What `read` found for the Retrospective (INPUTS); null for any other Work item. */
+function currentRetrospective(): RetrospectiveFacts | null {
+  const folder = process.env["INPUTS"] ?? "";
+  const file = join(folder, RETROSPECTIVE_INPUTS.facts);
+  return folder !== "" && existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as RetrospectiveFacts) : null;
+}
+
+/** The Retrospective part of a Work item's input: what `read` found, which it must have found. */
+function retrospectiveInput(item: ReturnType<typeof context>["item"]): Pick<WorkInput, "retrospective"> {
+  if (item.kind !== "retrospective") return {};
+  const facts = currentRetrospective();
+  if (!facts) fail("the Retrospective's inputs from `read` are missing");
+  return { retrospective: facts };
 }
 
 /** The Revision part of a Work item's input. */
@@ -238,6 +279,8 @@ function context(home: string) {
   const amendment = item.kind === "amendment" ? amendmentContext(item, repository, github.organization) : null;
   if (item.kind === "amendment" && amendment) item.code = amendment.item.code;
   if (item.kind === "contract-code" && code) item.code = code.code;
+  // The Retrospective works in the Delivery repository, on `main` or its own branch.
+  if (item.kind === "retrospective" && required("DELIVERY") !== repository) fail(`the Retrospective works in the Delivery repository ${required("DELIVERY")}, not in ${repository}`);
   const stage = stageOf(item, code?.target ?? null);
   const definitionFile = join(home, "product/agents", `${stage.agent}.md`);
   if (!existsSync(definitionFile)) fail(`the ${stage.name} Work item of ${subjectOf(item)} runs the \`${stage.agent}\` Agent, which is not in the adapter yet`);
@@ -386,6 +429,7 @@ function prepare(home: string, tree: string, view: string, run: string, referenc
   const current = currentRevision();
   const revision = current?.facts;
   if (revision && revision.headSha !== base) fail(`the working tree is at ${base}, not at ${revision.headSha} where the reviews were read`);
+  if (c.item.kind === "retrospective" && boundedContextOf(tree, c.repository) !== c.item.code) fail(`the Retrospective of ${c.item.code} is not the Run of ${c.repository}`);
   const work = workOf({
     item: c.item,
     definition: c.definition,
@@ -397,6 +441,7 @@ function prepare(home: string, tree: string, view: string, run: string, referenc
     ...revisionInput(revision),
     ...codeInput(c.code),
     ...amendmentInput(c.item),
+    ...retrospectiveInput(c.item),
     checks: current !== null && existsSync(join(current.folder, REVISION_FILES.checks)),
   });
 
@@ -419,6 +464,8 @@ function prepare(home: string, tree: string, view: string, run: string, referenc
       if (existsSync(join(c.code.checkout, path))) cpSync(join(c.code.checkout, path), join(paths.delivery, path), { recursive: true });
     }
   }
+
+  if (work.retrospective) prepareRetrospective(home, tree, view, work, c.item.kind === "retrospective" ? c.item.code : "", current === null);
 
   mkdirSync(paths.input, { recursive: true });
   mkdirSync(paths.output, { recursive: true });
@@ -454,11 +501,50 @@ function prepare(home: string, tree: string, view: string, run: string, referenc
         : []),
       ...(work.revision?.checks ? ["- the failed checks of the red draft"] : []),
       ...(work.amendment ? [`- the Gaps on the ${work.amendment.kind} \`${work.amendment.artifact}\` of ${work.amendment.answers.map((a) => `\`${a}\``).join(", ")}`] : []),
+      ...(work.retrospective
+        ? [
+            `- the evidence pack \`${work.retrospective.pack}\`${current ? " on the branch" : ", committed locally by the adapter"}; \`main\` of ${work.retrospective.targets.map((t) => `\`${t.repository}\` at \`${t.sha.slice(0, 7)}\``).join(", ") || "no Target"}`,
+            `- the changes since the Run began: the Product since ${work.retrospective.since.product ? `\`${work.retrospective.since.product}\`` : "an unknown commit (none)"}, the Reference material since ${work.retrospective.since.reference ? `\`${work.retrospective.since.reference}\`` : "an unknown pin (none)"}`,
+          ]
+        : []),
       `- Skills: ${c.definition.skills.map((s) => `\`${s}\``).join(", ")}`,
       `- Reference material: ${referencePaths.length === 0 ? "none" : referencePaths.map((p) => `\`${p}\``).join(", ")}`,
       `- may write: ${work.writes.map((w) => `\`${w}\``).join(", ")}`,
     ].join("\n"),
   );
+}
+
+const ADAPTER_IDENTITY = { GIT_AUTHOR_NAME: "aidlc adapter", GIT_AUTHOR_EMAIL: "adapter@aidlc.invalid", GIT_COMMITTER_NAME: "aidlc adapter", GIT_COMMITTER_EMAIL: "adapter@aidlc.invalid" };
+
+/**
+ * The Retrospective's view: the Product and the workflows of the home checkout, every Target's
+ * `main` and the two diffs from the inputs `read` wrote. For a proposal, the evidence pack goes
+ * into the working tree and is committed locally, so that the patch carries the Agent's change
+ * alone; a Revision finds it on its branch.
+ */
+function prepareRetrospective(home: string, tree: string, view: string, work: Work, code: string, proposal: boolean): void {
+  const inputs = required("INPUTS");
+  const copies = retrospectiveCopies({ homeFiles: filesOf(home), inputFiles: filesOf(inputs), targets: currentRetrospective()?.targets ?? [], proposal });
+  for (const copy of copies) {
+    const to = "view" in copy.to ? join(view, copy.to.view) : join(tree, copy.to.tree);
+    mkdirSync(dirname(to), { recursive: true });
+    cpSync(join(copy.from === "home" ? home : inputs, copy.path), to);
+  }
+  if (!proposal) {
+    if (!existsSync(join(tree, EVIDENCE_PACK))) fail(`the Retrospective's branch holds no ${EVIDENCE_PACK}: a Revision explains the pack its proposal committed`);
+    return;
+  }
+  const pack = JSON.parse(readFileSync(join(tree, EVIDENCE_PACK), "utf8")) as EvidencePack;
+  git(tree, ["add", "--", EVIDENCE_PACK]);
+  git(tree, ["commit", "--no-verify", "--quiet", "-F", "-"], { input: evidencePackCommitMessage({ code, pack, product: work.product }), env: { ...process.env, ...ADAPTER_IDENTITY } });
+}
+
+/** A Retrospective's proposal: the evidence pack staged in the publishing checkout, as `prepare` committed it. */
+function stagePack(tree: string): void {
+  const to = join(tree, EVIDENCE_PACK);
+  mkdirSync(dirname(to), { recursive: true });
+  cpSync(join(required("INPUTS"), RETROSPECTIVE_INPUTS.pack), to);
+  git(tree, ["add", "--", EVIDENCE_PACK]);
 }
 
 /**
@@ -602,8 +688,7 @@ function align(home: string, tree: string): void {
   git(tree, ["add", "--all", "--", ...paths]);
   // Code for a changed Contract: the change is the Agent's input, read-only in its view.
   if (contractCode) writeFileSync(viewPaths(required("VIEW")).contractDiff, git(tree, ["diff", "--cached", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--", ...paths]));
-  const identity = { GIT_AUTHOR_NAME: "aidlc adapter", GIT_AUTHOR_EMAIL: "adapter@aidlc.invalid", GIT_COMMITTER_NAME: "aidlc adapter", GIT_COMMITTER_EMAIL: "adapter@aidlc.invalid" };
-  git(tree, ["commit", "--no-verify", "--quiet", "-m", "Contract copies in line (local)"], { env: { ...process.env, ...identity } });
+  git(tree, ["commit", "--no-verify", "--quiet", "-m", "Contract copies in line (local)"], { env: { ...process.env, ...ADAPTER_IDENTITY } });
 }
 
 /** Makes every file of the view read-only, but its output folder. */
@@ -701,6 +786,7 @@ function staged(home: string, tree: string, changes: string): { work: Work; viol
     ...revisionInput(currentRevision()?.facts),
     ...codeInput(c.code),
     ...amendmentInput(c.item),
+    ...retrospectiveInput(c.item),
   });
   const violations = [
     ...notRegularFiles(files),
@@ -727,6 +813,18 @@ function check(home: string, tree: string, changes: string): void {
     if (paths.length > 0) git(tree, ["add", "--all", "--", ...paths]);
     writeFileSync(join(changes, ALIGNED_TREE), `${git(tree, ["write-tree"]).trim()}\n`);
     summary(alignmentSummary(alignment, c.code.delivery));
+  }
+  if (c.item.kind === "retrospective") {
+    if (boundedContextOf(tree, c.repository) !== c.item.code) fail(`the Retrospective of ${c.item.code} is not the Run of ${c.repository}`);
+    if (!currentRevision()) {
+      // As `prepare` committed it before the Agent: the Agent's change is taken against it.
+      stagePack(tree);
+      writeFileSync(join(changes, ALIGNED_TREE), `${git(tree, ["write-tree"]).trim()}\n`);
+    }
+    if (existsSync(join(changes, CHANGES_FILES.body))) {
+      const problem = retrospectiveBodyProblem(readAgentBody(readFileSync(join(changes, CHANGES_FILES.body), "utf8")).text, c.item.code);
+      if (problem) fail(problem);
+    }
   }
   if (!empty) git(tree, ["apply", "--index", "--binary", "--whitespace=nowarn", patchFile]);
   const { work, violations, changed } = staged(home, tree, changes);
@@ -768,6 +866,17 @@ function ghAwCheck(home: string, tree: string, ghAw: string): void {
     }
     const problem = ghAwRequestsProblem(output, branchOf(c.item), revision !== null);
     if (problem) fail(problem);
+    if (c.item.kind === "retrospective") {
+      const items = (output as { items?: unknown[] } | null)?.items ?? [];
+      for (const item of Array.isArray(items) ? items : []) {
+        const body = typeof item === "object" && item !== null ? (item as { body?: unknown }).body : undefined;
+        const type = typeof item === "object" && item !== null ? String((item as { type?: unknown }).type ?? "").replaceAll("-", "_") : "";
+        if ((type === "create_pull_request" || type === "update_pull_request") && typeof body === "string") {
+          const gaps = retrospectiveBodyProblem(body, c.item.code);
+          if (gaps) fail(gaps);
+        }
+      }
+    }
   }
   // A Revision may change nothing: it still replies. A proposal may not, even where `check` lets
   // an Amendment and Code for a changed Contract: gh-aw opens no pull request without a commit, and
@@ -807,9 +916,16 @@ function ghAwCheck(home: string, tree: string, ghAw: string): void {
     writeFileSync(join(changes, ALIGNED_TREE), `${git(tree, ["write-tree"]).trim()}\n`);
     summary(alignmentSummary(alignment, c.code.delivery));
   }
+  const retrospectiveProposal = c.item.kind === "retrospective" && revision === null;
+  if (retrospectiveProposal) {
+    stagePack(tree);
+    writeFileSync(join(changes, ALIGNED_TREE), `${git(tree, ["write-tree"]).trim()}\n`);
+  }
   // The index becomes the Agent's tree: `staged` compares it with the tree it started from.
   git(tree, ["read-tree", tip]);
   const { work, violations, changed } = staged(home, tree, changes);
+  // The bundle holds the adapter's commit of the pack: a proposal that adds nothing to it publishes nothing.
+  if (retrospectiveProposal && changed.length === 0 && violations.length === 0) fail("the Agent changed nothing, so there is nothing to publish");
   if (violations.length > 0) {
     const reasons: Record<PathViolation["reason"], string> = {
       "not-canonical": "not a plain relative path",
@@ -862,16 +978,23 @@ async function publish(home: string, tree: string, changes: string): Promise<voi
   const agentCommit = agentCommitOf(c, revision, product);
   const { codeSubject } = agentCommit;
   const message = agentCommit.message ?? `${title}\n\n${agentCommit.rest}`;
-  if (c.code && codeSubject) {
-    // The Contract copies in line, as the adapter's own commit before the Agent's.
-    const aligned = readFileSync(join(changes, ALIGNED_TREE), "utf8").trim();
-    if (aligned !== git(tree, ["rev-parse", "HEAD^{tree}"]).trim()) {
+  // The adapter's own commit before the Agent's: Code's Contract copies in line, a Retrospective's evidence pack.
+  const alignedFile = join(changes, ALIGNED_TREE);
+  const aligned = existsSync(alignedFile) ? readFileSync(alignedFile, "utf8").trim() : null;
+  if (aligned !== null && aligned !== git(tree, ["rev-parse", "HEAD^{tree}"]).trim()) {
+    let adapterMessage: string | null = null;
+    if (c.code && codeSubject) {
       const approved = textFiles(join(c.code.checkout, "docs"), "contracts").map((f) => ({ path: f.path.slice("contracts/".length), text: f.text }));
       const before = git(tree, ["ls-tree", "-r", "--name-only", "HEAD", "--", OWN_CONTRACT, CONSUMED_CONTRACTS]).split("\n").filter((p) => p !== "");
       const copies = before.map((path) => ({ path, text: git(tree, ["show", `HEAD:${path}`]) }));
       const alignment = contractAlignment(c.code.target, approved, copies);
-      const alignmentMessage = alignmentCommitMessage({ subject: codeSubject, delivery: c.code.delivery.repository, deliverySha: c.code.delivery.sha, alignment, product });
-      const commit = git(tree, ["commit-tree", aligned, "-p", "HEAD", "-F", "-"], { input: alignmentMessage, env: commitEnv }).trim();
+      adapterMessage = alignmentCommitMessage({ subject: codeSubject, delivery: c.code.delivery.repository, deliverySha: c.code.delivery.sha, alignment, product });
+    } else if (c.item.kind === "retrospective") {
+      const pack = JSON.parse(readFileSync(join(required("INPUTS"), RETROSPECTIVE_INPUTS.pack), "utf8")) as EvidencePack;
+      adapterMessage = evidencePackCommitMessage({ code: c.item.code, pack, product });
+    }
+    if (adapterMessage !== null) {
+      const commit = git(tree, ["commit-tree", aligned, "-p", "HEAD", "-F", "-"], { input: adapterMessage, env: commitEnv }).trim();
       git(tree, ["reset", "--soft", "--quiet", commit]);
     }
   }
@@ -1089,6 +1212,102 @@ function amendmentReachOf(item: AmendmentItem, tree: string, facts: AmendmentFac
   return { artifact: artifactLabel(item), answers: facts.answers, approved, open };
 }
 
+/**
+ * The Retrospective's inputs, with the read-only token for the organization (GH_READ_TOKEN): for a
+ * proposal (`head` null) the evidence pack, built from the Run history and the `Improvement:`
+ * trailers of the home repository's `main` and of the Reference repository up to its pin; for a
+ * Revision the pack on its branch at `head`, read only to know where the Run began. Then the diffs
+ * of the Product and of the Reference material since the Run began, and `main` of every Target.
+ */
+async function readRetrospectiveInputs(c: ReturnType<typeof context>, out: string, head: string | null): Promise<void> {
+  const token = required("GH_READ_TOKEN");
+  const homeHistory = required("HOME_HISTORY");
+  const referenceHistory = required("REFERENCE_HISTORY");
+  const productRepository = required("PRODUCT_REPOSITORY");
+  const productSha = required("PRODUCT_SHA");
+  const delivery = c.repository;
+  mkdirSync(out, { recursive: true });
+
+  let pack: EvidencePack;
+  if (head === null) {
+    const slug = c.environment.github.agent_app;
+    if (!slug) fail("the environment file has no value for github.agent_app, whose pull requests the evidence pack reads");
+    const { snapshot } = await readRunSnapshot(token, { delivery, home: productRepository, appSlug: slug, reference: referenceHistory, revisionLimit: c.product.revision_limit, planted: null });
+    pack = evidencePack(snapshot, [
+      { repository: productRepository, ref: "main", commits: improvementCommits(homeHistory, "refs/remotes/origin/main") },
+      { repository: c.reference.repository, ref: c.reference.tag, commits: improvementCommits(referenceHistory, "HEAD") },
+    ]);
+    writeFileSync(join(out, RETROSPECTIVE_INPUTS.pack), `${JSON.stringify(pack, null, 2)}\n`);
+  } else {
+    const answer = await github(token, "GET", `/repos/${delivery}/contents/${EVIDENCE_PACK}?ref=${head}`);
+    if (answer.status === 404) fail(`the Retrospective's branch holds no ${EVIDENCE_PACK} at ${head.slice(0, 7)}: a Revision explains the pack its proposal committed`);
+    if (answer.status !== 200) fail(`reading ${EVIDENCE_PACK} of ${delivery} at ${head.slice(0, 7)} answered ${answer.status}`);
+    const file = answer.body as { content?: string; download_url?: string | null };
+    const text = file.content ? Buffer.from(file.content, "base64").toString("utf8") : await (await fetch(file.download_url!)).text();
+    pack = JSON.parse(text) as EvidencePack;
+  }
+
+  // Where the Run began: the Product commit of its first Agent record, and the pin it named.
+  const has = (checkout: string, ref: string) => {
+    try {
+      git(checkout, ["cat-file", "-e", `${ref}^{commit}`]);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const first = earliestProductSha(pack);
+  const sinceProduct = first !== null && has(homeHistory, first) ? first : null;
+  let sinceReference: string | null = null;
+  if (sinceProduct !== null) {
+    const folder = "product/config/environments";
+    const names = git(homeHistory, ["ls-tree", "--name-only", sinceProduct, `${folder}/`]).split("\n").filter((p) => p.endsWith(".yaml"));
+    const environments = names.map((path) => ({ name: path.split("/").at(-1)!.replace(/\.yaml$/, ""), value: parse(git(homeHistory, ["show", `${sinceProduct}:${path}`])) as unknown }));
+    const tag = referenceTagOf(environments, c.environment.github.organization);
+    sinceReference = tag !== null && has(referenceHistory, tag) ? tag : null;
+  }
+  const diff = (checkout: string, from: string | null, to: string, paths: readonly string[]) =>
+    from === null ? "" : git(checkout, ["diff", "--no-color", "--no-ext-diff", "--no-textconv", from, to, "--", ...paths]);
+  writeFileSync(join(out, RETROSPECTIVE_INPUTS.productDiff), diff(homeHistory, sinceProduct, productSha, PRODUCT_DIFF_PATHS));
+  writeFileSync(join(out, RETROSPECTIVE_INPUTS.referenceDiff), diff(referenceHistory, sinceReference, "HEAD", REFERENCE_FOLDERS));
+
+  // `main` of every Target that exists, as a plain tree.
+  const owner = delivery.split("/")[0]!;
+  const manifest = await github(token, "GET", `/repos/${delivery}/contents/${MANIFEST}?ref=main`);
+  if (manifest.status !== 200 && manifest.status !== 404) fail(`reading ${MANIFEST} on main of ${delivery} answered ${manifest.status}`);
+  const manifestText = manifest.status === 200 ? Buffer.from((manifest.body as { content?: string }).content ?? "", "base64").toString("utf8") : "";
+  const server = process.env["GITHUB_SERVER_URL"] ?? "https://github.com";
+  const basic = Buffer.from(`x-access-token:${token}`).toString("base64");
+  const targets: RetrospectiveTarget[] = [];
+  for (const target of manifestTargets(manifestText === "" ? null : parse(manifestText), owner)) {
+    const ref = await github(token, "GET", `/repos/${target.repository}/git/ref/heads/main`);
+    // A Target not created yet, or with no main yet, has nothing to read.
+    if (ref.status === 404 || ref.status === 409) continue;
+    if (ref.status !== 200) fail(`reading main of ${target.repository} answered ${ref.status}`);
+    const folder = join(out, RETROSPECTIVE_INPUTS.targets, target.id);
+    // A link becomes a plain file holding its target's path: the upload follows links, and one to
+    // a file of the runner would carry that file into the Agent's view. No LFS content either.
+    git(out, ["clone", "--quiet", "--depth", "1", "--branch", "main", "--config", "core.symlinks=false", `${server}/${target.repository}.git`, folder], {
+      env: { ...process.env, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: `http.${server}/.extraheader`, GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${basic}`, GIT_TERMINAL_PROMPT: "0", GIT_LFS_SKIP_SMUDGE: "1" },
+    });
+    const sha = git(folder, ["rev-parse", "HEAD"]).trim();
+    rmSync(join(folder, ".git"), { recursive: true, force: true });
+    targets.push({ ...target, sha });
+  }
+
+  const facts: RetrospectiveFacts = { since: { product: sinceProduct, reference: sinceReference }, reference: c.reference.tag, targets };
+  writeFileSync(join(out, RETROSPECTIVE_INPUTS.facts), `${JSON.stringify(facts, null, 2)}\n`);
+  summary(
+    [
+      `### The Retrospective's inputs for \`${delivery}\``,
+      "",
+      head === null ? `- the evidence pack: ${pack.events.length} events over ${pack.workItems.length} Work items, ${pack.improvements.applied.length} applied Improvements` : `- the evidence pack of the branch at \`${head.slice(0, 7)}\`, reused`,
+      `- the Product since ${sinceProduct ? `\`${sinceProduct}\`` : `nothing: ${first === null ? "no Agent record names a Product commit" : `\`${first}\` is not in the history of \`main\``}`}; the Reference material since ${sinceReference ? `\`${sinceReference}\`` : "nothing"}`,
+      `- \`main\` of ${targets.map((t) => `\`${t.repository}\` at \`${t.sha.slice(0, 7)}\``).join(", ") || "no Target"}`,
+    ].join("\n"),
+  );
+}
+
 /** Reads a Revision's pull request and decides: no Agent, the limit comment, or the Agent's inputs. */
 async function read(home: string, out: string): Promise<void> {
   const number = Number(process.env["PULL_REQUEST"] ?? "0");
@@ -1098,6 +1317,11 @@ async function read(home: string, out: string): Promise<void> {
       const answers = (process.env["ANSWERS"] ?? "").split(/\s+/).filter((a) => a !== "").map(parseRef);
       if (answers.length === 0) fail("an Amendment starts with the pull requests whose Gaps it takes, and ANSWERS names none");
       await readAmendmentInputs(c, answers, out, { proposal: true });
+      output({ run_agent: "true", ref: "main", revision: "0", inputs: "true" });
+      return;
+    }
+    if (required("STAGE") === "retrospective") {
+      await readRetrospectiveInputs(context(home), out, null);
       output({ run_agent: "true", ref: "main", revision: "0", inputs: "true" });
       return;
     }
@@ -1203,6 +1427,8 @@ async function read(home: string, out: string): Promise<void> {
   writeFileSync(join(out, REVISION_FILES.body), agentPartOfBody(pr.body ?? "", pr.title, { server, repository: repo, paths: files.map((f) => f.filename) }));
   // A Revision of an Amendment keeps the pull requests it answers, and reads its reach again.
   if (c.item.kind === "amendment") await readAmendmentInputs(c, readAnswers(pr.body ?? ""), out, { proposal: false, own: number });
+  // A Revision of the Retrospective reads the Run again, but the pack: it reuses the one on its branch.
+  if (c.item.kind === "retrospective") await readRetrospectiveInputs(c, out, pr.head.sha);
   output({ run_agent: "true", ref: pr.head.sha, revision: String(plan.number), inputs: "true" });
   summary(
     [

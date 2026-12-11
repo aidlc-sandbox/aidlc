@@ -126,7 +126,9 @@ steps:
     with:
       repository: ${{ job.workflow_repository }}
       ref: ${{ job.workflow_sha }}
-      sparse-checkout: product
+      sparse-checkout: |-
+        product
+        .github/workflows
       path: .aidlc-home
       persist-credentials: false
   - name: Move it out of the working tree
@@ -350,7 +352,7 @@ You are the `design` Agent of Northwind AI-SDLC. You run once, in GitHub Actions
 
 Your Work item is described in `/tmp/aidlc/view/input/work.json`. Read it first: it names your working tree, the paths you may change, your Skills, the product's scripts and where to write the pull request body. Then read `/tmp/aidlc/view/input/execution.md`: it says whether this execution proposes, revises or amends, and what that asks of you.
 
-Your Product instructions, your job and your Skills follow. Each Skill's files are also in `/tmp/aidlc/view/skills/<skill>/`, where the links of its text resolve. Read each Skill before you change anything.
+Your Product instructions, your job and your Skills follow. Each Skill's files are in `/tmp/aidlc/view/skills/<skill>/`, where the links of its text resolve: read each Skill, and the templates it links, before you change anything.
 
 # Product instructions
 
@@ -712,157 +714,7 @@ absolute path, and `<epic>` is its `subject`.
   points at its marked line.
 - You changed only `design.md` and the mocks of this epic.
 
-## `templates/design.md` of the Skill `design-proposal`
-
-````markdown
----
-id: <epic>
-epic: <epic>
-# Every story of the epic with a Task on an `app` Target.
-stories: [<epic>-S02, <epic>-S03]
-# The `app` Targets of those Tasks.
-targets: [<app>]
-# The kebab-case name of each screen; each has mocks/<screen>.html.
-screens: [<screen>, <other-screen>]
----
-
-# <epic> Design proposal: <epic title>
-
-<One short paragraph: what a user can do on these screens once the epic is built, citing the
-sections and user functions they realise.>
-
-## Screens
-
-| Screen | Route | Pattern | Stories |
-| --- | --- | --- | --- |
-| [<Screen title>](#<screen-title-anchor>) | `/<route>` | <pattern of the design system> (<rule id>) | <epic>-S02, <epic>-S03 |
-
-## <Screen title>
-
-**Purpose.** <Who comes here, to do what.>
-
-**Data.** <Each field with the operation that carries it, as `<target>#<operationId>`.>
-
-**Component tree**
-
-```
-ds-page-layout  pageTitle="<title>"  breadcrumbs="<level> › <level>"
-├─ actions
-│  └─ ds-button variant=primary "<label>"    → <what it does>
-├─ message   (<which outcomes show here>)
-└─ content
-   └─ section "<heading>"
-      └─ ds-table caption="<caption>"  columns: <column> · <column>
-```
-
-**States**
-
-| State | Condition | What the user sees |
-| --- | --- | --- |
-| `<state>` | <what the data or the user did> | <what changes on the screen> |
-
-![<Screen title>, <state>](screens/<screen>--<state>.png)
-![<Screen title>, <other state>](screens/<screen>--<other-state>.png)
-
-**Interactions**
-
-| Action | Operation | Outcome |
-| --- | --- | --- |
-| <label> | `<target>#<operationId>` | <the states it leads to, and the message> |
-
-## Badge mapping
-
-| Value | Kind | Label |
-| --- | --- | --- |
-| `<value of the Contract>` | <badge kind> | <label> |
-
-<Or "None." when no screen shows a status.>
-
-## Open questions
-
-<Each question as `Q<n>`, the same as in the pull request body, with a link to its marked line,
-or "None.">
-````
-
-## `templates/mock.html` of the Skill `design-proposal`
-
-```html
-<!doctype html>
-<!-- Mock of the screen <screen> of <epic>: ds- tags with their inputs and plain HTML for text.
-     The static kit draws it; the adapter renders each declared state to an image. -->
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <title><Screen title> (mock)</title>
-    <meta name="application-title" content="<application name>" />
-    <meta name="mock-states" content="<main-state> <loading-state> <refused-state>" />
-  </head>
-  <body>
-    <ds-page-layout pageTitle="<Screen title>" breadcrumbs="<level> › <level>">
-      <div slot="actions">
-        <ds-button variant="primary" data-when="<main-state> <refused-state>"><label></ds-button>
-      </div>
-
-      <div slot="message">
-        <p role="alert" data-when="<refused-state>"><the refusal, as the user reads it></p>
-      </div>
-
-      <div slot="content">
-        <section>
-          <h2><heading></h2>
-          <ds-table caption="<caption>" data-when="<main-state> <refused-state>">
-            <table>
-              <thead>
-                <tr><th><column></th><th data-type="amount"><column></th></tr>
-              </thead>
-              <tbody>
-                <tr><td><value></td><td data-type="amount"><value></td></tr>
-              </tbody>
-            </table>
-          </ds-table>
-          <ds-table caption="<caption>" loading data-when="<loading-state>">
-            <table>
-              <thead>
-                <tr><th><column></th><th data-type="amount"><column></th></tr>
-              </thead>
-            </table>
-          </ds-table>
-        </section>
-      </div>
-    </ds-page-layout>
-  </body>
-</html>
-```
-
-## `templates/pull-request.md` of the Skill `design-proposal`
-
-```markdown
-# <epic> Design: <n> screens, <m> states
-
-## Open questions
-
-<Each Gap under its `### Gap upstream · <Kind> <identifier>: <what is wrong>` heading, then each Open
-question under its `### Q<n> · <question>` heading, as the Product instructions give them, or
-the single line "None.". A missing component is an Open question:
-`### Q<n> · No component for <use case>`, whose **Assumed** line names the nearest component
-used and whose **Alternative** line names the Standard rule on requesting a component, the
-screens and the states that need it.>
-
-## What each owner checks
-
-| Role | Checks |
-| --- | --- |
-| **UI/UX** | Every state of every screen, in its image; each screen follows its pattern of the design system; the badge mapping; every missing component raised as an Open question |
-
-## What is proposed
-
-<n> screens for the stories <the stories>, on <the app Targets>. <What a user can do once they
-are built, in one sentence.>
-
-| Screen | What it shows | States | Open questions |
-| --- | --- | --- | --- |
-| [<Screen title>](blob:docs/designs/<epic>/design.md#L<line of its section>) <br> ![<Screen title>, <first state>](blob:docs/designs/<epic>/screens/<screen>--<first state>.png) | <what the user does here> | <the states, in order> | <Q numbers, or empty> |
-```
+The Skill `design-proposal` links these files, which you read in your view before you use them: `/tmp/aidlc/view/skills/design-proposal/templates/design.md`, `/tmp/aidlc/view/skills/design-proposal/templates/mock.html`, `/tmp/aidlc/view/skills/design-proposal/templates/pull-request.md`.
 
 # Publishing on this runtime
 

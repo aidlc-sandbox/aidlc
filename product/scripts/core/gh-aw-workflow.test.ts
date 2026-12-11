@@ -67,8 +67,9 @@ test("commands become bash prefixes, and need execute", () => {
 });
 
 test("gh-aw's allow-list widens the placeholders; Code also writes its Contract copies", () => {
-  assert.deepEqual(ghAwAllowedFiles(planning, false), ["docs/plan.md", "docs/epics/*-E*.md"]);
-  assert.deepEqual(ghAwAllowedFiles(service, true), ["src/main/java/**", "pom.xml", "src/main/contracts/**", "contracts/**"]);
+  assert.deepEqual(ghAwAllowedFiles(planning), ["docs/plan.md", "docs/epics/*-E*.md"]);
+  assert.deepEqual(ghAwAllowedFiles({ name: "retrospective", writes: ["docs/retrospective.md"] }), ["docs/retrospective.md", "docs/retrospective/evidence.json"]);
+  assert.deepEqual(ghAwAllowedFiles(service), ["src/main/java/**", "pom.xml", "src/main/contracts/**", "contracts/**"]);
   assert.deepEqual(ghAwProtectedExclusions(service), ["pom.xml"]);
 });
 
@@ -102,14 +103,16 @@ test("document Stages open ready pull requests; copilot has no CLI version; dete
   assert.throws(() => ghAwFrontMatter(source({ ...planning, tools: ["read", "edit"] })), /always gives `search`/);
 });
 
-test("the prompt inlines the Product instructions, the job and each Skill with its files", () => {
+test("the prompt inlines the Product instructions, the job and each Skill, and names the Skill's other files in the view", () => {
   const prompt = ghAwPrompt(source(planning));
   assert.match(prompt, /^# The `planning` Agent/);
   assert.match(prompt, /\/tmp\/aidlc\/view\/input\/work\.json/);
   assert.match(prompt, /\/tmp\/aidlc\/view\/input\/execution\.md/);
   assert.doesNotMatch(prompt, /name: product/, "no front matter");
   assert.match(prompt, /# Your job\n\nPropose the Plan\./);
-  assert.match(prompt, /## `templates\/plan\.md` of the Skill `plan`\n\n````markdown\n# <title>\n\n```yaml/);
+  assert.match(prompt, /# Plan\n\n1\. Read\./);
+  assert.match(prompt, /The Skill `plan` links these files, which you read in your view before you use them: `\/tmp\/aidlc\/view\/skills\/plan\/templates\/plan\.md`\./);
+  assert.doesNotMatch(prompt, /# <title>/, "a template is read from the view, not inlined");
   assert.match(prompt, /`&lt;!-- aidlc:\.\.\. --&gt;`/, "a comment outside a fence survives gh-aw");
   assert.match(prompt, /`node \/tmp\/aidlc\/view\/product\/scripts\/gh-aw-publish\.ts commit` commits your change/, "gh-aw publishes commits, and the Agent never runs git");
   assert.match(prompt, /A proposal[^]*?1\. Run `node \S+ commit`[^]*?2\. Call `create_pull_request`/);

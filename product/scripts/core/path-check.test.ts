@@ -190,3 +190,16 @@ test("output that is not git diff --raw -z is refused rather than read", () => {
   assert.throws(() => changedFilesOfRawDiff("M\tdocs/plan.md\n"), /not a line of git diff --raw -z/);
   assert.throws(() => changedFilesOfRawDiff(":100644 100644 1 2 R100\0only-one"), /ends inside the entry/);
 });
+
+test("the Retrospective Agent may write its Retrospective and never the evidence pack the adapter committed next to it", () => {
+  // The real definition's writes, so that a change that opens the pack shows here.
+  const definition = readFileSync(new URL("../../agents/retrospective.md", import.meta.url), "utf8");
+  const writes = (parse(definition.split("---")[1]!) as { writes: string[] }).writes;
+  const identity = { code: "DEP" } satisfies WorkItemIdentity;
+  assert.deepEqual(check(["docs/retrospective.md"], writes, identity), []);
+  assert.deepEqual(check(["docs/retrospective.md", "docs/retrospective/evidence.json"], writes, identity), [{ path: "docs/retrospective/evidence.json", reason: "outside-writes" }]);
+  assert.deepEqual(check(["docs/retrospective/notes.md", "docs/plan.md"], writes, identity), [
+    { path: "docs/plan.md", reason: "outside-writes" },
+    { path: "docs/retrospective/notes.md", reason: "outside-writes" },
+  ]);
+});

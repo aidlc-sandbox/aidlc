@@ -332,6 +332,38 @@ repository.
   opens, with an empty commit: CODEOWNERS asks nobody for a pull request with no file, so the
   App asks the teams of the Roles that own the Artifact's files.
 
+### The Retrospective
+
+The evaluation, or the home repository's `retrospective` dispatch, calls the adapter with the
+Stage `retrospective` and the Bounded context code
+([The Retrospective](retrospective.md)). The working tree is `main` of the Delivery repository,
+and the Agent may write `docs/retrospective.md` alone.
+
+- **`read`** mints the agent App's read-only token for the organization and checks out, with
+  their full history, the home repository at the commit the adapter runs from and the Reference
+  repository at its pin. For a proposal it builds the
+  [evidence pack](measuring.md#the-evidence-pack) as the `evidence` dispatch does, from the
+  Run's pull requests and the `Improvement:` trailers of both histories; a Revision reads the
+  pack its branch holds instead. From the pack's Agent records it takes the earliest Product
+  commit, and the Reference pin the environment file named at that commit, and writes the diff
+  of `product/` and `.github/workflows/` and the diff of the Standards, the Catalog and the Devkit
+  since then, leaving out the generated `gh-aw` workflows. It fetches `main` of every Target of
+  the manifest that exists, with links checked out as plain files holding their target's path,
+  since the upload follows links, and refuses a manifest whose Target identifier or repository
+  name could leave its folder. It uploads it all as the execution's inputs
+  ([`retrospective-work.ts`](../../product/scripts/core/retrospective-work.ts)).
+- **`agent`** checks that the Delivery repository is the Run of the code, then adds to the view
+  `home/` (everything under `product/` and the home repository's workflows), `targets/<id>/`
+  (each Target's `main`, without agent configuration) and the two diffs, and a `retrospective`
+  entry to `work.json` naming them. For a proposal it writes the pack into the working tree as
+  `docs/retrospective/evidence.json` and commits it locally before the Agent starts, so that the
+  patch carries the Agent's change alone.
+- **`publish`** stages the pack again and takes the Agent's change against it, so the
+  [path check](guardrails-and-audit.md#after-the-agent-the-path-check) refuses any change to the
+  pack, which is outside `writes`. It refuses a body that reports a Gap, then commits the pack
+  as the agent App's own commit, then the Agent's change. A Revision finds the pack on its branch
+  and commits only the Agent's change.
+
 ### When a job fails
 
 Every step of the adapter that fails writes its cause as a step output before it exits: the
@@ -388,8 +420,9 @@ environment file pins; the developer commits the sources, the lock files and `gh
 `actions-lock.json`. The source's front matter comes from the definition and the environment
 file: the engine and its version, the model and effort, the limits, the tools and commands, what
 the Agent may write, and the safe outputs. Its prompt inlines the Product instruction file, the
-definition's body and every file of each Skill it names; no `.agent.md` and no `AGENTS.md` is
-written. `test` regenerates them with no secret and fails on any difference or compile error,
+definition's body and the `SKILL.md` of each Skill it names, and names each Skill's templates by
+their path in the view, where the agent job copies them as the Claude Code adapter does; no
+`.agent.md` and no `AGENTS.md` is written. `test` regenerates them with no secret and fails on any difference or compile error,
 so a change to a definition, a Skill or the Product instruction file comes with its regenerated
 workflows. How each field and behaviour maps, and what is proven of it, is the
 [runtime mapping table](../../product/runtime-mapping.md).
@@ -401,7 +434,8 @@ per branch. In the generated workflow:
    and build the same view as the Claude Code adapter, with two more inputs: `execution.md`,
    which says whether this execution proposes, revises or amends (the prompt is compiled once),
    and the frame of what it publishes. For Code they install the Devkit or the application's
-   dependencies and bring the Contract copies in line;
+   dependencies and bring the Contract copies in line; for the Retrospective they add the
+   Product, the Targets and the diffs and commit the evidence pack, as `agent` does;
 2. the Agent runs in `gh-aw`'s sandbox, behind its network firewall. When its Skill's
    self-check passes it runs `gh-aw-publish.ts`: first to commit its change on the Work item's
    branch, since `gh-aw` publishes commits and never a working tree, and the Agent never runs
@@ -414,7 +448,9 @@ per branch. In the generated workflow:
    [path check](guardrails-and-audit.md#after-the-agent-the-path-check) on the change rebuilt
    from `gh-aw`'s bundle, and refuses a change that came as a patch alone, one that starts
    anywhere but where the Agent was put, a proposal that changes nothing, and a request to
-   open a pull request from any branch but the Work item's; then it
+   open a pull request from any branch but the Work item's. For the Retrospective it takes the
+   change against the commit of the evidence pack, so that a proposal with nothing but the pack
+   changes nothing, and refuses a body with a Gap; then it
    publishes with the agent App's credentials: a pull request on the Work item's branch, a
    draft for Code, or for a Revision the push, the body and the reply.
 
@@ -443,10 +479,13 @@ write on the run's token in any other job ([Guardrails and audit](guardrails-and
 
 **Size.** GitHub reads a workflow together with every workflow it calls, each as often as it
 is called, and past a size it refuses the run at startup, in jobs it would skip too. A
-generated lock file is large, and every call of `agent` brings all six into the caller's tree.
-So the home workflows call `agent` as few times as they can, and the workflow invariants hold
+generated lock file is large, and every call of `agent` brings all seven into the caller's tree:
+`aidlc` calls it three times. So the home workflows call `agent` as few times as they can, the
+prompts name the Skills' templates instead of inlining them, and the workflow invariants hold
 every workflow tree, a stub's included, under a budget ([How the Product is tested](testing.md)):
-a prompt that grows too far fails `test`, not the Runs.
+a prompt that grows too far fails `test`, not the Runs. The budget stays under the largest tree
+seen to start, and the room left is small: another Agent, or Skills that grow by much, need a
+tree that calls `agent` fewer times.
 
 ## The code quality bar
 

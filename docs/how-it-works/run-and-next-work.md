@@ -109,8 +109,8 @@ so starting the Retrospective's Agent does not build it twice. The merge of the 
 a push to `main`: the evaluation it wakes finds the Run over again, starts nothing, and
 dispatches the last report.
 
-The Retrospective's Agent does not exist yet: until it does, the adapter refuses the Work item
-in its `guard`, and the claim stays, listed by every evaluation as a claim with no pull request.
+The claim starts the Retrospective's Agent, which opens its pull request in the Delivery
+repository ([The Retrospective](retrospective.md)).
 
 ### Starting a Retrospective by dispatch
 

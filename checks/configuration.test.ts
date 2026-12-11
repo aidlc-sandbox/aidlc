@@ -158,9 +158,9 @@ test("Agent definition: every kind in reads is defined by the Reference index fi
 
 test("Agent definition: reads cannot pass unchecked, and a broken index file is reported", () => {
   const without = withAgent().filter((f) => !f.path.startsWith(".reference/"));
-  assert.deepEqual(rules(without), ["agent-reads product/agents/architecture.md", "agent-reads product/agents/code-app.md", "agent-reads product/agents/code-service.md", "agent-reads product/agents/design.md", "agent-reads product/agents/stories.md"]);
+  assert.deepEqual(rules(without), ["agent-reads product/agents/architecture.md", "agent-reads product/agents/code-app.md", "agent-reads product/agents/code-service.md", "agent-reads product/agents/design.md", "agent-reads product/agents/retrospective.md", "agent-reads product/agents/stories.md"]);
   const none = withAgent(fixture("stories.md").replace("reads: [standards.backend.coding]", "reads: []")).filter((f) => !f.path.startsWith(".reference/"));
-  assert.deepEqual(rules(none), ["agent-reads product/agents/architecture.md", "agent-reads product/agents/code-app.md", "agent-reads product/agents/code-service.md", "agent-reads product/agents/design.md"]);
+  assert.deepEqual(rules(none), ["agent-reads product/agents/architecture.md", "agent-reads product/agents/code-app.md", "agent-reads product/agents/code-service.md", "agent-reads product/agents/design.md", "agent-reads product/agents/retrospective.md"]);
   const broken = edited(withAgent(), ".reference/devkit/index.yaml", () => "entries: [{ id: x }]\n");
   assert.deepEqual(rules(broken), ["reference-index .reference/standards/index.yaml"]);
 });

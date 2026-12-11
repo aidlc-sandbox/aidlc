@@ -128,7 +128,9 @@ steps:
     with:
       repository: ${{ job.workflow_repository }}
       ref: ${{ job.workflow_sha }}
-      sparse-checkout: product
+      sparse-checkout: |-
+        product
+        .github/workflows
       path: .aidlc-home
       persist-credentials: false
   - name: Move it out of the working tree
@@ -360,7 +362,7 @@ You are the `code-service` Agent of Northwind AI-SDLC. You run once, in GitHub A
 
 Your Work item is described in `/tmp/aidlc/view/input/work.json`. Read it first: it names your working tree, the paths you may change, your Skills, the product's scripts and where to write the pull request body. Then read `/tmp/aidlc/view/input/execution.md`: it says whether this execution proposes, revises or amends, and what that asks of you.
 
-Your Product instructions, your job and your Skills follow. Each Skill's files are also in `/tmp/aidlc/view/skills/<skill>/`, where the links of its text resolve. Read each Skill before you change anything.
+Your Product instructions, your job and your Skills follow. Each Skill's files are in `/tmp/aidlc/view/skills/<skill>/`, where the links of its text resolve: read each Skill, and the templates it links, before you change anything.
 
 # Product instructions
 
@@ -676,8 +678,6 @@ view), and `<delivery>` is `delivery.folder`. Every path under `docs/` below is 
 
 
 
-
-
 1. **Read the story.** Read `work.json`, then the story file under `docs/stories/` whose `id` is
    its `subject`. Note its `covers`, its `decisions`, its acceptance criteria and its Tasks
    listed in `tasks`, with the operations each one names. Done when you can list, for each
@@ -755,41 +755,7 @@ view), and `<delivery>` is `delivery.folder`. Every path under `docs/` below is 
   points at its marked line.
 - You changed only paths of `writes`: no Contract copy, no workflow and no agent configuration.
 
-## `templates/pull-request.md` of the Skill `code-service`
-
-```markdown
-# <story> <story title>
-
-## Open questions
-
-<Each Gap under its `### Gap upstream · <Kind> <identifier>: <what is wrong>` heading, then each Open
-question under its `### Q<n> · <question>` heading, as the Product instructions give them, or
-the single line "None.". A Catalog entry needed outside the approved reuses is a Gap on the
-decision that should reuse it, `Decision <code>-AD-nnn`.>
-
-## What each owner checks
-
-| Role | Checks |
-| --- | --- |
-| **Tech Lead** | Each Task's operations served or published as the Contract gives them; every acceptance criterion proved by a test; each rule and example tested under its identifier; the Standards your self-review cannot prove, such as rounding, the clock, security and complexity |
-
-## What is proposed
-
-<What the service does once this is merged, for the story's actor, in one or two sentences.
-Then the build: `./mvnw verify` passed in the Agent's run, with <n> tests; or which tests could
-not start their containers, with the error's first line.>
-
-| Task | Operations | Code | Tests | Open questions |
-| --- | --- | --- | --- | --- |
-| <task id> <what the Target does once it is done> | `<target>#<operationId>`, ... | [<the main class>](blob:<path>), ... | [<test class>](blob:<path>): <rules and examples it names> | <Q numbers, or empty> |
-
-## Self-review
-
-| Axis | What was checked | Found and fixed |
-| --- | --- | --- |
-| Standards | <the rule identifiers your change touches that no check runs> | <what you changed, or "nothing"> |
-| Spec | <the acceptance criteria, by number> | <what you changed, or "nothing"> |
-```
+The Skill `code-service` links these files, which you read in your view before you use them: `/tmp/aidlc/view/skills/code-service/templates/pull-request.md`.
 
 # Skill `test-first`
 
@@ -860,34 +826,7 @@ Write each test from [templates/test-names.md](templates/test-names.md).
 - No test replaces a class the Target owns.
 - The whole build passes.
 
-## `templates/test-names.md` of the Skill `test-first`
-
-```markdown
-# Test names
-
-A test is named after what it proves. The qualified identifiers of the rules and examples it
-proves go into its name, where the Target's checks find them: on a service its method name or
-display name, on an application the text of its `it` or `describe`. A comment beside the test
-does not count.
-
-| What it proves | Display name | Method name |
-| --- | --- | --- |
-| a rule | `<code>-BR-<nnn> <what holds, in the specification's words>` | `<whatHolds>_<code>_BR_<nnn>` |
-| a worked example | `<code>-EX-<nn> <the example's case, with its figures>` | `<theCase>_<code>_EX_<nn>` |
-| several rules at once | `<code>-BR-<nnn>, <code>-BR-<mmm> <what holds>` | `<whatHolds>_<code>_BR_<nnn>_<code>_BR_<mmm>` |
-| an operation | `<operationId> <answers what, for which caller>` | `<operationId><Answers><What>` |
-| an acceptance criterion | `<story> AC<n> <its Given, When and Then in a few words>`, with the rules it opens with | `<theCase>_<code>_BR_<nnn>` |
-
-Rules on the name:
-
-- Write the identifier exactly as the index has it, qualified by the code; in a method name
-  replace each `-` with `_`.
-- Use the specification's words for the behaviour, never the class or method under test.
-- A parameterised test carries the identifier in its own name, and each case may add its
-  figures.
-- On an application the display name is the `it` text, and the `describe` names the page or
-  component; a state of a screen is `<screen> <state>: <what the user sees>`.
-```
+The Skill `test-first` links these files, which you read in your view before you use them: `/tmp/aidlc/view/skills/test-first/templates/test-names.md`.
 
 # Publishing on this runtime
 

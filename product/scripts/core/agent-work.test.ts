@@ -128,6 +128,7 @@ test("work.json names the working tree, the view's folders, the Skills and the b
     revision: null,
     amendment: null,
     contract: null,
+    retrospective: null,
   });
   assert.equal(workOf({ ...input, definition: { ...planning, reads: ["standards.backend"] } }).folders.reference, "/home/runner/work/_temp/aidlc/reference");
 });
