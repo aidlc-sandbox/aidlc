@@ -4,12 +4,12 @@
 
 **Blocked by:** 74
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Every row of the register of cuts, including any added during the build and the slice, appears in exactly one wave or list
-- [ ] Wave counts match the classification, adjusted for cuts added since
-- [ ] No cost estimates or per-item dependencies
-- [ ] The root README links the Roadmap
+- [x] Every row of the register of cuts, including any added during the build and the slice, appears in exactly one wave or list
+- [x] Wave counts match the classification, adjusted for cuts added since
+- [x] No cost estimates or per-item dependencies
+- [x] The root README links the Roadmap
 
 ## Comments
 
@@ -46,3 +46,46 @@ register of cuts. Decide whether each becomes a Cut, and its level:
 - **`copilot-requests: write`**, which `gh-aw`'s documentation describes as billing Copilot to
   the organization with no personal token (`runtime.md`, step 2). The generator does not use
   it. An Improvement, unless the company forbids personal tokens.
+
+**2026-12-11, resolved.** aidlc#87 (`d5cf8dd`).
+
+**The five items of ticket 76.** Three became rows of the register of cuts:
+- the reads that private repositories need, with the home repository's `test` and its Reference
+  pin folded in: a Blocker to build in Wave 0, since a Run in private repositories fails at its
+  first read;
+- an `agent` environment that admits only the refs the Product's events need: an Accepted risk
+  signed by Security in Wave 1. Opening a pull request whose workflow runs with the agent App's
+  key takes push access, which already allows more, and the Adoption guide's GitHub step 7 asks
+  Security to write the decision down either way;
+- Copilot billed to the organization with no personal token (`copilot-requests: write`): an
+  Unscheduled Improvement, promoted to Wave 0 if Early check 4 finds that the company forbids
+  personal tokens.
+
+One review token per Proxy reviewer is not a row of its own: it joins the remedy of "Only the
+Functional Expert decides from Jira, and only at Planning" (Wave 2).
+
+**The counts.** The register holds 81 rows: ticket 41's 74, the Retrospective's 4 and the 3
+above. 13 Blockers (12 + the private reads), 17 Accepted risks (16 + the merge refs), 22
+Improvements in Wave 2 (21 + a Retrospective too large for one execution), 2 in Wave 3 (the
+Retrospective's), 4 in Wave 4 (the evaluation stage moved to Taken up, a dispatch that applies an
+Improvement added), 22 Unscheduled (21 + `copilot-requests`), and the evaluation stage taken up
+as the Retrospective, whose eight tickets are resolved.
+
+**Other changes.**
+- Early check 3 links ticket 80: the generated workflow gives the Code Agent no container engine.
+  Ticket 80 itself was not touched.
+- The promotion of the reading list now waits on planted case 4 in the acceptance pass: the
+  slice left it pending, outside its Run scope.
+- `GLOSSARY.md`: the Roadmap's level Improvement is not a Retrospective's Improvement.
+- The register links the Roadmap instead of ticket 41, and the release 1 spec no longer states
+  the register's row count.
+
+**Verified.**
+- A script over the register and the page: each of the 81 rows appears exactly once, in the
+  counts above; every `roadmap.md#…` link of the Adoption guide and every `cuts.md#…` link of the
+  page resolves to a heading.
+- No cost estimate and no dependency item by item; the only orderings are ticket 41's, in the
+  "Depends on" column of the waves.
+- `npm run typecheck`, `npm test` (740 pass) and `npm run check` ("documents for people"
+  included) locally; `test` green on aidlc#87. No workflow changed, so no stub-tree probe.
+- The root `README.md` already linked `docs/roadmap.md`; the link now resolves.
