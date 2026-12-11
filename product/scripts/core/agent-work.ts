@@ -26,6 +26,12 @@
 // the Agent of the Stage that owns the amended Artifact, on `main` of the Delivery repository,
 // with the Gaps it takes as an input (`input/gaps.md`); a Contract's Amendment learns the
 // Bounded context code from the Delivery repository, since its identifier is its Target's.
+// The Retrospective (ADR-0018) works on `main` of the Delivery repository too, and its view adds
+// what core/retrospective-work.ts decides:
+//   home/      the whole Product and the Home repository's workflows, at the execution's SHA
+//   targets/   `main` of every Target that exists
+//   input/     product.diff and reference.diff, the changes since the Run began
+// and the evidence pack is in the working tree, `docs/retrospective/evidence.json`.
 
 import type { AgentRecord } from "./agent-record.ts";
 import { artifactLabel, kindOf, type GapKind } from "./gaps.ts";
@@ -34,6 +40,7 @@ import { parseIdentifier } from "./identifiers.ts";
 import { resolveWrites, type WorkItemIdentity } from "./path-check.ts";
 import type { CodeTarget } from "./code-work.ts";
 import { CONSUMED_CONTRACTS, OWN_CONTRACT } from "./provisioning.ts";
+import { EVIDENCE_PACK, type RetrospectiveFacts } from "./retrospective-work.ts";
 import type { RepositoryKind } from "./ownership.ts";
 import { branchOf as branchOfAny, type AmendableStage, type WorkItem as AnyWorkItem } from "./work-items.ts";
 
@@ -45,7 +52,7 @@ export type FullAgentDefinition = AgentDefinition & {
   writes: readonly string[];
 };
 
-export type Stage = "planning" | "architecture" | "stories" | "design" | "code";
+export type Stage = "planning" | "architecture" | "stories" | "design" | "code" | "retrospective";
 
 /**
  * A Work item the adapter runs an Agent for (work-items.ts). The subject of Planning and
@@ -54,7 +61,7 @@ export type Stage = "planning" | "architecture" | "stories" | "design" | "code";
  * the branch does not name. The subject of an Amendment is the amended Artifact; `code` is null
  * until the executor reads it, for a Contract, whose identifier is its Target's. Code for a
  * changed Contract names its Target and the Contract by their identifiers, so its `code` is null
- * until the executor reads it.
+ * until the executor reads it. The subject of the Retrospective is the Run.
  */
 export type WorkItem =
   | Extract<AnyWorkItem, { kind: Exclude<Stage, "code"> }>
@@ -103,6 +110,8 @@ export const STAGES: Readonly<Record<Exclude<Stage, "code">, StageFacts>> = {
     repository: "delivery",
     inputs: ["docs/specification.index.md", "docs/specification.md", "docs/epics/", "docs/stories/", "docs/adr/", "docs/contracts/", "docs/repositories.yaml"],
   },
+  // The whole Delivery repository, the evidence pack the adapter committed in it among its files.
+  retrospective: { name: "Retrospective", agent: "retrospective", repository: "delivery", inputs: ["docs/", EVIDENCE_PACK] },
 };
 
 /**
@@ -223,7 +232,7 @@ export function workItemOf(stage: string, subject: string): WorkItem {
     if (epic?.kind !== "epic" || !CODE.test(epic.context)) throw new Error(`"${subject}" is not an epic identifier`);
     return { kind: stage, epic: subject };
   }
-  if (stage !== "planning" && stage !== "architecture") throw new Error(`the Stage "${stage}" has no Work item in the adapter yet`);
+  if (stage !== "planning" && stage !== "architecture" && stage !== "retrospective") throw new Error(`the Stage "${stage}" has no Work item in the adapter yet`);
   if (!CODE.test(subject)) throw new Error(`"${subject}" is not a Bounded context code`);
   return { kind: stage, code: subject };
 }
@@ -290,6 +299,11 @@ export type ViewPaths = {
   skills: string;
   reference: string;
   delivery: string;
+  /** Retrospective only: the whole Product and the workflows, and `main` of every Target. */
+  home: string;
+  targets: string;
+  productDiff: string;
+  referenceDiff: string;
   input: string;
   workFile: string;
   reviewFile: string;
@@ -314,6 +328,10 @@ export function viewPaths(view: string): ViewPaths {
     skills: `${view}/skills`,
     reference: `${view}/reference`,
     delivery: `${view}/delivery`,
+    home: `${view}/home`,
+    targets: `${view}/targets`,
+    productDiff: `${view}/input/product.diff`,
+    referenceDiff: `${view}/input/reference.diff`,
     input: `${view}/input`,
     workFile: `${view}/input/work.json`,
     reviewFile: `${view}/input/review.md`,
@@ -370,6 +388,20 @@ export type Work = {
    * adapter brought in line; null for any other Work item.
    */
   contract: { provider: string; role: "provides" | "consumes"; copies: string; diff: string } | null;
+  /**
+   * The Retrospective: the evidence pack in the working tree, the Product and the workflows, `main`
+   * of every Target, and the changes to the Product and the Reference material since the Run began,
+   * where they start and the Reference pin now; null for any other Work item.
+   */
+  retrospective: {
+    pack: string;
+    home: string;
+    targets: Array<{ id: string; kind: string; repository: string; sha: string; folder: string }>;
+    product_diff: string;
+    reference_diff: string;
+    since: { product: string | null; reference: string | null };
+    reference: string;
+  } | null;
 };
 
 export type WorkInput = {
@@ -390,6 +422,8 @@ export type WorkInput = {
   code?: { target: CodeTarget; tasks: readonly string[]; delivery: { repository: string; sha: string } };
   /** An Amendment: the pull requests whose Gaps it takes, `owner/name#n`. */
   answers?: readonly string[];
+  /** The Retrospective: what `read` found besides the pack and the diffs. */
+  retrospective?: RetrospectiveFacts;
 };
 
 export function workOf(input: WorkInput): Work {
@@ -397,6 +431,7 @@ export function workOf(input: WorkInput): Work {
   const stage = stageOf(input.item, input.code?.target ?? null);
   if (input.definition.name !== stage.agent) throw new Error(`the ${stage.name} Work item runs the \`${stage.agent}\` Agent, not \`${input.definition.name}\``);
   if (!isCode(input.item) && input.code) throw new Error(`only Code has a Target, not ${stage.name}`);
+  if ((input.item.kind === "retrospective") !== (input.retrospective !== undefined)) throw new Error(`only the Retrospective reads the Run's evidence, and the ${stage.name} Work item ${input.retrospective ? "is given it" : "is not"}`);
   const item = input.item;
   const contract = item.kind === "contract-code" && input.code ? contractOf(item, input.code.target, paths.contractDiff) : null;
   return {
@@ -439,6 +474,17 @@ export function workOf(input: WorkInput): Work {
         ? { artifact: item.artifact, kind: kindOf(item), files: artifactPaths(item, codeOf(item)), gaps: paths.gapsFile, answers: [...(input.answers ?? [])] }
         : null,
     contract,
+    retrospective: input.retrospective
+      ? {
+          pack: EVIDENCE_PACK,
+          home: paths.home,
+          targets: input.retrospective.targets.map((t) => ({ ...t, folder: `${paths.targets}/${t.id}` })),
+          product_diff: paths.productDiff,
+          reference_diff: paths.referenceDiff,
+          since: input.retrospective.since,
+          reference: input.retrospective.reference,
+        }
+      : null,
   };
 }
 
@@ -569,7 +615,9 @@ export function recordInputs(input: {
   const tree = `this repository, \`${work.base_ref}\` at \`${work.base.slice(0, 7)}\``;
   const delivery = work.delivery ? `\`${work.delivery.repository}\`, \`main\` at \`${work.delivery.sha.slice(0, 7)}\`` : "";
   const stageInputs =
-    work.stage === "code"
+    work.retrospective
+      ? retrospectiveRecordInputs(work.retrospective, { tree, product, reference })
+      : work.stage === "code"
       ? [
           { input: "the Target's code and its Contract copies", origin: tree },
           ...(work.contract ? [{ input: `the change of the Contract \`${work.contract.provider}\` brought in line`, origin: delivery }] : []),
@@ -587,6 +635,18 @@ export function recordInputs(input: {
     ...input.referencePaths.map((path) => ({ input: `\`${path}\``, origin: reference })),
     { input: `the \`${work.agent}\` Agent definition and the Product instruction file`, origin: product },
     ...work.folders.skills.map((skill) => ({ input: `Skill \`${skill.split("/").at(-2)}\``, origin: product })),
+  ];
+}
+
+/** The Retrospective's inputs, for its Agent record: what it explains, and everything it read to explain it. */
+function retrospectiveRecordInputs(r: NonNullable<Work["retrospective"]>, origins: { tree: string; product: string; reference: string }): RecordInput[] {
+  return [
+    { input: "the Delivery repository's Artifacts", origin: origins.tree },
+    { input: `the evidence pack \`${r.pack}\``, origin: `${origins.tree}, committed by the adapter` },
+    ...r.targets.map((t) => ({ input: `\`main\` of the Target \`${t.id}\``, origin: `\`${t.repository}\` at \`${t.sha.slice(0, 7)}\`` })),
+    { input: "the Product and the Home repository's workflows", origin: origins.product },
+    ...(r.since.product ? [{ input: `the change of the Product since \`${r.since.product.slice(0, 7)}\``, origin: origins.product }] : []),
+    ...(r.since.reference ? [{ input: `the change of the Reference material since \`${r.since.reference}\``, origin: origins.reference }] : []),
   ];
 }
 

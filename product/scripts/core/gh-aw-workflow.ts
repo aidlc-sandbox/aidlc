@@ -4,11 +4,15 @@
 // both; `test` fails when the committed files differ from a fresh generation (the one exception
 // to ADR-0010).
 //
-// - The prompt carries everything: the definition's body, the Product instruction file and each
-//   Skill the definition names with its templates and self-check are inlined, and
-//   `inlined-imports: true` compiles them into the lock file, since a callee started from another
-//   repository cannot read its own `.github/` at run time. No `.agent.md` and no `AGENTS.md` are
-//   written (ADR-0013).
+// - The prompt carries the method: the definition's body, the Product instruction file and each
+//   Skill the definition names, its steps and self-check, are inlined, and `inlined-imports: true`
+//   compiles them into the lock file, since a callee started from another repository cannot read
+//   its own `.github/` at run time. A Skill's other files, its templates, are named by their path
+//   in the view, which the agent job builds from the product before the Agent starts, as the
+//   Claude Code adapter's view holds them: inlined, every lock file carried them once more into
+//   each workflow tree that reaches it, and the seventh Agent's lock file took the tree of
+//   `aidlc.yml` past its budget (seen on 2026-12-11, Retrospective ticket 05). No `.agent.md` and
+//   no `AGENTS.md` are written (ADR-0013).
 // - What one execution is (a proposal, a Revision, an Amendment, Code for a changed Contract)
 //   is not known when the workflow is compiled: the agent job's own steps build the same view as
 //   the Claude Code adapter, with `work.json` and `execution.md`, at a fixed place the prompt
@@ -29,6 +33,7 @@ import { ABSTRACT_TOOLS, isCommandPrefix, type AbstractTool } from "./claude-cod
 import type { FullAgentDefinition } from "./agent-work.ts";
 import { PLACEHOLDERS } from "./path-check.ts";
 import { CONSUMED_CONTRACTS, OWN_CONTRACT } from "./provisioning.ts";
+import { EVIDENCE_PACK } from "./retrospective-check.ts";
 
 /** Where the agent job builds the Agent's view and keeps its run files: under `/tmp`, which the sandbox shares. */
 export const GH_AW_VIEW = "/tmp/aidlc/view";
@@ -108,14 +113,16 @@ export function ghAwBash(definition: Pick<FullAgentDefinition, "name" | "tools" 
 }
 
 /**
- * `gh-aw`'s own allow-list: each `writes` glob with its placeholders as `*`, plus the Contract
- * copies for Code, which the adapter brings in line in the Agent's working tree before it starts.
- * The exact check, placeholders filled and protected paths refused, runs in `safe_outputs`.
+ * `gh-aw`'s own allow-list: each `writes` glob with its placeholders as `*`, plus what the adapter
+ * commits in the Agent's working tree before it starts, which the bundle carries: the Contract
+ * copies for Code, the evidence pack for the Retrospective. The exact check, placeholders filled,
+ * protected paths refused and the adapter's commit taken out, runs in `safe_outputs`.
  */
-export function ghAwAllowedFiles(definition: Pick<FullAgentDefinition, "writes">, code: boolean): string[] {
+export function ghAwAllowedFiles(definition: Pick<FullAgentDefinition, "name" | "writes">): string[] {
   const placeholder = new RegExp(`<(${PLACEHOLDERS.join("|")})>`, "g");
   const writes = definition.writes.map((glob) => glob.replace(placeholder, "*"));
-  return [...new Set([...writes, ...(code ? [`${OWN_CONTRACT}/**`, `${CONSUMED_CONTRACTS}/**`] : [])])];
+  const adapter = isCodeAgent(definition) ? [`${OWN_CONTRACT}/**`, `${CONSUMED_CONTRACTS}/**`] : definition.name === "retrospective" ? [EVIDENCE_PACK] : [];
+  return [...new Set([...writes, ...adapter])];
 }
 
 /**
@@ -188,10 +195,11 @@ function checkoutOutside(name: string, path: string, w: Record<string, string>, 
 /** The agent job's steps before the Agent: the same view as the Claude Code adapter's, at GH_AW_VIEW. */
 function agentSteps(): Array<Record<string, unknown>> {
   return [
+    // The workflows too: the Retrospective's view holds them.
     ...checkoutOutside("Check out the product at the commit this workflow runs from", "home", {
       repository: "${{ job.workflow_repository }}",
       ref: "${{ job.workflow_sha }}",
-      "sparse-checkout": "product",
+      "sparse-checkout": "product\n.github/workflows",
     }),
     { uses: ACTIONS.setupNode, with: { "node-version": 24 } },
     { name: "Install the product's dependencies", "working-directory": "${{ runner.temp }}/aidlc-home", run: "npm ci --omit=dev --ignore-scripts --no-audit --no-fund" },
@@ -280,18 +288,9 @@ function safeOutputsSteps(): Array<Record<string, unknown>> {
   ];
 }
 
-/** A fence longer than any run of backticks in the text. */
-function fenced(text: string, language: string): string {
-  const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map((m) => m[0].length));
-  const fence = "`".repeat(longest + 1);
-  return `${fence}${language}\n${text.replace(/\n$/, "")}\n${fence}`;
-}
-
 function withoutFrontMatter(text: string): string {
   return text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "").trim();
 }
-
-const LANGUAGES: Record<string, string> = { md: "markdown", yaml: "yaml", yml: "yaml", html: "html", json: "json", ts: "typescript" };
 
 /** The prompt: who the Agent is and where its view is, then everything it follows, inlined. */
 export function ghAwPrompt(source: Pick<GhAwSource, "definition" | "body" | "instructions" | "skills">): string {
@@ -301,7 +300,9 @@ export function ghAwPrompt(source: Pick<GhAwSource, "definition" | "body" | "ins
     "",
     withoutFrontMatter(skill.text),
     "",
-    ...skill.files.flatMap((file) => [`## \`${file.path}\` of the Skill \`${skill.name}\``, "", fenced(file.text, LANGUAGES[file.path.split(".").at(-1) ?? ""] ?? ""), ""]),
+    ...(skill.files.length > 0
+      ? [`The Skill \`${skill.name}\` links these files, which you read in your view before you use them: ${skill.files.map((file) => `\`${GH_AW_VIEW}/skills/${skill.name}/${file.path}\``).join(", ")}.`, ""]
+      : []),
   ]);
   const text = [
     `# The \`${definition.name}\` Agent`,
@@ -310,7 +311,7 @@ export function ghAwPrompt(source: Pick<GhAwSource, "definition" | "body" | "ins
     "",
     `Your Work item is described in \`${GH_AW_VIEW}/input/work.json\`. Read it first: it names your working tree, the paths you may change, your Skills, the product's scripts and where to write the pull request body. Then read \`${GH_AW_VIEW}/input/execution.md\`: it says whether this execution proposes, revises or amends, and what that asks of you.`,
     "",
-    `Your Product instructions, your job and your Skills follow. Each Skill's files are also in \`${GH_AW_VIEW}/skills/<skill>/\`, where the links of its text resolve. Read each Skill before you change anything.`,
+    `Your Product instructions, your job and your Skills follow. Each Skill's files are in \`${GH_AW_VIEW}/skills/<skill>/\`, where the links of its text resolve: read each Skill, and the templates it links, before you change anything.`,
     "",
     withoutFrontMatter(source.instructions),
     "",
@@ -390,7 +391,7 @@ export function ghAwFrontMatter(source: Pick<GhAwSource, "definition" | "environ
   const safeOutput = { "github-app": APP, "target-repo": "${{ inputs.repository }}" };
   // The body and the reply end with the adapter's own footer.
   const text = { footer: false };
-  const files = { "allowed-files": ghAwAllowedFiles(definition, code), "protected-files": { policy: "blocked", exclude: ghAwProtectedExclusions(definition) } };
+  const files = { "allowed-files": ghAwAllowedFiles(definition), "protected-files": { policy: "blocked", exclude: ghAwProtectedExclusions(definition) } };
   return {
     description: `Northwind AI-SDLC: the ${definition.name} Agent on gh-aw, generated from product/agents/${definition.name}.md for the ${environment.name} environment (ADR-0013)`,
     on: {

@@ -80,6 +80,16 @@ fixtures, and provisioning validates each Delivery repository's manifest against
 - **Agents** are checked only by the planted cases read in the
   [run report](measuring.md#the-other-sections). When a Skill changes, its Stage is run again by
   hand on the slice.
+- **The Retrospective's Agent**, the judge, is checked only by `checks / retrospective`, by its
+  Gate, and by hand on the Vertical slice against the planted cases' key, in both directions:
+  every failed planted case is a Finding, and a planted case that passed produces none. Its view
+  is tested at the core: the pack, the two diffs, the whole Product and every Target's `main`,
+  and nothing of the tooling that builds the home repository
+  ([`retrospective-work.ts`](../../product/scripts/core/retrospective-work.ts)).
+- **The workflow tree's size** is measured by the workflow invariants, but whether GitHub starts
+  a run is seen only by starting one: before a change to the home workflows is merged, a
+  throwaway repository calls the branch's stubs with every job skipped, and the change is merged
+  only if that run is not a `startup_failure`.
 - **Changes to `product/` and `.github/`** go through a pull request. The admin bypass of the
   ruleset stays for `.scratch/` and `docs/`; for the developer, green before merge on the
   Product is a discipline, since the bypass also passes the check.

@@ -148,7 +148,7 @@ jobs:
 
   # Once more at the end of a run whose Agents started, even if some failed, or whose Revision
   # published: what they published is read, and the claims of the failed ones are listed. One job
-  # for both ends: each call of `evaluate` or `agent` brings the gh-aw adapter's six lock files
+  # for both ends: each call of `evaluate` or `agent` brings the gh-aw adapter's lock files
   # into this workflow's tree once more, and GitHub refuses a run whose tree passes a size
   # (ADR-0013). The workflow invariants keep the count.
   evaluate-again:

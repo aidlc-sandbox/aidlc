@@ -2,8 +2,7 @@
 # request, or revises it. Called by start-run for Planning, by the reusable workflow `evaluate`
 # for each Work item an evaluation claims, by the `retrospective` dispatch for the Retrospective
 # of a stopped Run, and by `aidlc` for a Revision when a "Request changes" review arrives. A Stage
-# with no Agent in the adapter yet (the Retrospective's, until its Agent exists) fails in `guard`,
-# keeping its claim.
+# with no Agent in the adapter yet fails in `guard`, keeping its claim.
 #
 # - `guard` holds no secret: it reads the Agent definition and the environment file, and names
 #   the logins admitted: the operator, and for a review the Proxy reviewers.
@@ -25,6 +24,13 @@
 #   organization; the Agent gets the Gaps as `input/gaps.md`, and `publish` adds the Amendment's
 #   reach to its body. Every Revision reads with that token the merged Amendments that answer
 #   its pull request; one the evaluation starts after such a merge answers them with no review.
+# - The Retrospective (`stage: retrospective`, ADR-0018) runs on `main` of the Delivery
+#   repository. `read` builds its evidence pack with that token from the Run's pull requests and
+#   the `Improvement:` trailers (a Revision reuses the pack on its branch), writes the diffs of
+#   the Product and of the Reference material since the Run began from their full histories, and
+#   fetches `main` of every Target. The agent job adds the whole Product, the workflows, the
+#   Targets and the diffs to the view, and commits the pack locally before the Agent; `publish`
+#   commits it first, on a path the Agent may not write.
 # - `publish` runs on a fresh runner, where nothing the Agent ran can still be running: it
 #   applies the patch to a fresh checkout at the same commit, runs the path check, for Design
 #   renders every state of every mock to an image with the Devkit's static kit, and only then
@@ -175,6 +181,8 @@ jobs:
       DELIVERY: ${{ inputs.delivery }}
       DELIVERY_CHECKOUT: ${{ github.workspace }}/delivery
       ANSWERS: ${{ inputs.answers }}
+      HOME_HISTORY: ${{ github.workspace }}/home-history
+      REFERENCE_HISTORY: ${{ github.workspace }}/reference-history
     outputs:
       run_agent: ${{ steps.read.outputs.run_agent }}
       ref: ${{ steps.read.outputs.ref }}
@@ -208,6 +216,27 @@ jobs:
           path: delivery
           persist-credentials: false
 
+      # The Retrospective: the `Improvement:` trailers and the changes since the Run began.
+      - name: Check out the home repository with its history
+        if: inputs.stage == 'retrospective'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          fetch-depth: 0
+          path: home-history
+          persist-credentials: false
+
+      - name: Check out the Reference repository with its history
+        if: inputs.stage == 'retrospective'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.guard.outputs.reference_repository }}
+          ref: ${{ needs.guard.outputs.reference_tag }}
+          fetch-depth: 0
+          path: reference-history
+          persist-credentials: false
+
       - name: Name the working repository
         run: echo "REPOSITORY_NAME=${REPOSITORY#*/}" >> "$GITHUB_ENV"
 
@@ -227,9 +256,10 @@ jobs:
 
       # An Amendment reads the pull requests that reported its Gaps and the Run's open pull requests,
       # in every repository of the Run; a Revision reads the merged Amendments that answer its pull
-      # request in the Delivery repository. Read-only, and in a job where no Agent runs.
+      # request in the Delivery repository; the Retrospective reads the whole Run and every
+      # Target's main. Read-only, and in a job where no Agent runs.
       - name: Mint the agent App's read-only token for the organization
-        if: inputs.stage == 'amend' || inputs.pull_request != 0
+        if: inputs.stage == 'amend' || inputs.stage == 'retrospective' || inputs.pull_request != 0
         id: read-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
@@ -238,6 +268,7 @@ jobs:
           owner: ${{ github.repository_owner }}
           permission-contents: read
           permission-pull-requests: read
+          permission-issues: read
 
       - name: Read the reviews and decide whether an Agent runs
         id: read
@@ -248,7 +279,7 @@ jobs:
           PRODUCT_SHA: ${{ job.workflow_sha }}
         run: node product/scripts/agent-job.ts read . "$RUNNER_TEMP/revision"
 
-      - name: Keep the Revision's or the Amendment's inputs
+      - name: Keep the Revision's, the Amendment's or the Retrospective's inputs
         if: steps.read.outputs.inputs == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -256,6 +287,8 @@ jobs:
           path: ${{ runner.temp }}/revision/
           retention-days: 7
           if-no-files-found: error
+          # A Target's `main` holds `.github/`, `.mvn/` and the like.
+          include-hidden-files: true
 
   agent:
     needs: [guard, read]
@@ -300,12 +333,15 @@ jobs:
           } >> "$GITHUB_ENV"
           echo "began=true" >> "$GITHUB_OUTPUT"
 
+      # The workflows too: the Retrospective's view holds them.
       - name: Check out the product
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
-          sparse-checkout: product
+          sparse-checkout: |
+            product
+            .github/workflows
           path: home
           persist-credentials: false
 
@@ -326,7 +362,7 @@ jobs:
           path: work
           persist-credentials: false
 
-      - name: Download the Revision's or the Amendment's inputs
+      - name: Download the Revision's, the Amendment's or the Retrospective's inputs
         if: needs.read.outputs.inputs == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -600,7 +636,7 @@ jobs:
           name: ${{ needs.guard.outputs.changes }}
           path: ${{ runner.temp }}/changes
 
-      - name: Download the Revision's or the Amendment's inputs
+      - name: Download the Revision's, the Amendment's or the Retrospective's inputs
         if: needs.read.outputs.inputs == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -854,9 +890,41 @@ jobs:
       reference_tag: ${{ needs.guard.outputs.reference_tag }}
       target_kind: ${{ needs.guard.outputs.target_kind }}
 
+  gh-aw-retrospective:
+    needs: [guard, read]
+    if: needs.guard.outputs.runtime == 'gh-aw' && needs.guard.outputs.agent == 'retrospective' && needs.read.outputs.run_agent == 'true' && contains(fromJSON(needs.guard.outputs.actors), github.actor) && contains(fromJSON(needs.guard.outputs.actors), github.triggering_actor)
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+      pull-requests: write
+    concurrency:
+      group: agent-${{ inputs.repository }}-${{ needs.guard.outputs.branch }}
+      cancel-in-progress: false
+    uses: ./.github/workflows/aidlc-agent-retrospective.lock.yml
+    secrets: inherit
+    with:
+      stage: ${{ inputs.stage }}
+      subject: ${{ inputs.subject }}
+      repository: ${{ inputs.repository }}
+      repository_name: ${{ needs.guard.outputs.repository_name }}
+      branch: ${{ needs.guard.outputs.branch }}
+      delivery: ${{ inputs.delivery }}
+      trigger: ${{ inputs.trigger }}
+      pull_request: ${{ inputs.pull_request }}
+      answers: ${{ inputs.answers }}
+      ref: ${{ needs.read.outputs.ref }}
+      read_inputs: ${{ needs.read.outputs.inputs }}
+      revision_input: ${{ needs.guard.outputs.revision_input }}
+      delivery_sha: ${{ needs.guard.outputs.delivery_sha }}
+      reads: ${{ needs.guard.outputs.reads }}
+      reference_repository: ${{ needs.guard.outputs.reference_repository }}
+      reference_tag: ${{ needs.guard.outputs.reference_tag }}
+      target_kind: ${{ needs.guard.outputs.target_kind }}
+
   # What the gh-aw workflow published: the pull request it opened, or the one it replied on.
   gh-aw-published:
-    needs: [gh-aw-planning, gh-aw-architecture, gh-aw-stories, gh-aw-design, gh-aw-code-service, gh-aw-code-app]
+    needs: [gh-aw-planning, gh-aw-architecture, gh-aw-stories, gh-aw-design, gh-aw-code-service, gh-aw-code-app, gh-aw-retrospective]
     if: always() && contains(needs.*.result, 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -876,7 +944,7 @@ jobs:
           fi
 
   notify:
-    needs: [guard, read, agent, publish, gh-aw-planning, gh-aw-architecture, gh-aw-stories, gh-aw-design, gh-aw-code-service, gh-aw-code-app]
+    needs: [guard, read, agent, publish, gh-aw-planning, gh-aw-architecture, gh-aw-stories, gh-aw-design, gh-aw-code-service, gh-aw-code-app, gh-aw-retrospective]
     # Only after a job of the adapter failed or was cancelled, and only for the admitted logins:
     # the agent environment holds the App's key. `always()`, because a job killed by its
     # `timeout-minutes` ends cancelled and would skip a job that says `failure() || cancelled()`.

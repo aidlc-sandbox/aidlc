@@ -126,7 +126,9 @@ steps:
     with:
       repository: ${{ job.workflow_repository }}
       ref: ${{ job.workflow_sha }}
-      sparse-checkout: product
+      sparse-checkout: |-
+        product
+        .github/workflows
       path: .aidlc-home
       persist-credentials: false
   - name: Move it out of the working tree
@@ -351,7 +353,7 @@ You are the `architecture` Agent of Northwind AI-SDLC. You run once, in GitHub A
 
 Your Work item is described in `/tmp/aidlc/view/input/work.json`. Read it first: it names your working tree, the paths you may change, your Skills, the product's scripts and where to write the pull request body. Then read `/tmp/aidlc/view/input/execution.md`: it says whether this execution proposes, revises or amends, and what that asks of you.
 
-Your Product instructions, your job and your Skills follow. Each Skill's files are also in `/tmp/aidlc/view/skills/<skill>/`, where the links of its text resolve. Read each Skill before you change anything.
+Your Product instructions, your job and your Skills follow. Each Skill's files are in `/tmp/aidlc/view/skills/<skill>/`, where the links of its text resolve: read each Skill, and the templates it links, before you change anything.
 
 # Product instructions
 
@@ -673,8 +675,6 @@ In the commands below, `<product_scripts>` is `folders.product_scripts` of `work
 
 
 
-
-
 1. **Read.** Read the specification index, the whole specification, the Plan and every epic.
    Then the Catalog index and every entry's `capabilities.md`, the Standards index and the
    Standards files, and the Devkit index. Done when you can say, for each epic, which business
@@ -741,113 +741,7 @@ In the commands below, `<product_scripts>` is `folders.product_scripts` of `work
 - The manifest names no permission, team or ruleset, and the decisions no estimate or date.
 - You changed only decision files, Contracts and the manifest.
 
-## `templates/decision.md` of the Skill `architecture-decision`
-
-```markdown
----
-id: <code>-AD-001
-# accepted: approving the pull request accepts the decision as written. superseded: an
-# Amendment replaced it.
-status: accepted
-# The specification rules, user functions or sections this decision serves; may be empty.
-covers: [<code>-BR-012, <code>-UF-03]
-# The Targets of the repository manifest it concerns.
-targets: [<target>]
-# The Catalog and Devkit entries it relies on, by their index identifiers; empty when none.
-reuses: [<catalog-entry>, <devkit-entry>]
-# Every Standards rule that shaped the decision.
-standards: [<PREFIX>-001, <PREFIX>-014]
-# Every Standards rule it cannot follow, each argued under Consequences; empty when none.
-deviates-from: []
-# Only in the one decision that records the reuse: one row per Catalog entry. `cites` holds
-# capabilities (CAP-n) for `reused`, the reason for `rejected`, and may be empty for
-# `not-relevant`.
-consultation:
-  - entry: <catalog-entry>
-    outcome: reused
-    cites: [CAP-1, CAP-4]
-  - entry: <catalog-entry>
-    outcome: rejected
-    cites: ["When not to use: <the bullet, quoted>"]
-  - entry: <catalog-entry>
-    outcome: not-relevant
-    cites: []
----
-
-# <code>-AD-001 <title, a few words>
-
-## Context
-
-<What forces the choice: the epics and rules it serves, by identifier, the Catalog entries that
-overlap, and the Standards rules that constrain it.>
-
-## Decision
-
-<What is decided, in the active voice: "The depreciation-service owns ...". Name the Targets,
-the entries reused and how they are called.>
-
-## Considered options
-
-- **<option>.** <Why it was weighed and why it lost.>
-- **<option>.** <...>
-
-## Consequences
-
-<What follows for the Targets, the Contracts and the later Stages. For each rule in
-`deviates-from`: the rule's identifier, why it cannot be followed and what replaces it.>
-```
-
-## `templates/pull-request.md` of the Skill `architecture-decision`
-
-```markdown
-# <code> Architecture: <n> Targets, <m> decisions
-
-## Open questions
-
-<Each Gap under its `### Gap upstream · <Kind> <identifier>: <what is wrong>` heading, then each Open
-question under its `### Q<n> · <question>` heading, as the Product instructions give them, or
-the single line "None.">
-
-## What each owner checks
-
-| Role | Checks |
-| --- | --- |
-| **Architect** | The Targets and their boundaries; each decision against the options it weighed; the Catalog consultation, entry by entry; every deviation from a Standard |
-| **Security** | Authentication, authorisation and data protection in the decisions and the Contracts; each Security rule applied or argued |
-| **DevOps** | The repository manifest: each Target, its kind, its scaffolder and what it consumes. Your approval creates the repositories |
-
-## What is proposed
-
-<n> Targets and <m> decisions. The Catalog consultation: <how many entries reused, rejected and
-not relevant>.
-
-| Artifact | What it says | Targets | Open questions |
-| --- | --- | --- | --- |
-| [<code>-AD-001](blob:docs/adr/<code>-AD-001-<slug>.md) <title> | <the decision in a few words> | <its `targets`> | <Q numbers, or empty> |
-| [Contract of <target>](blob:docs/contracts/<target>/openapi.yaml) | <operations and events in a few words> | <target> | <Q numbers, or empty> |
-| [Repository manifest](blob:docs/repositories.yaml) | <the Targets and their kinds> | all | <Q numbers, or empty> |
-```
-
-## `templates/repositories.yaml` of the Skill `architecture-decision`
-
-```yaml
-# The repository manifest of this Run: the Target repositories provisioning creates once it is
-# approved. Validated by the product's repository manifest schema. Permissions, teams and
-# rulesets come from the baseline, so they never appear here.
-targets:
-  - id: <target>                 # kebab-case, after what it owns
-    kind: service                # service or app
-    repository: <target>         # the new repository's name
-    scaffolder: <devkit-entry>   # an identifier of the Devkit index, for this kind
-    consumes: []                 # the Targets whose Contracts it calls
-    decision: <code>-AD-001      # the decision that motivates it
-  - id: <target>
-    kind: app
-    repository: <target>
-    scaffolder: <devkit-entry>
-    consumes: [<target>]
-    decision: <code>-AD-001
-```
+The Skill `architecture-decision` links these files, which you read in your view before you use them: `/tmp/aidlc/view/skills/architecture-decision/templates/decision.md`, `/tmp/aidlc/view/skills/architecture-decision/templates/pull-request.md`, `/tmp/aidlc/view/skills/architecture-decision/templates/repositories.yaml`.
 
 # Skill `contract`
 
@@ -899,107 +793,7 @@ In the commands below, `<product_scripts>` is `folders.product_scripts` of `work
 - Every schema field the specification names carries the specification's name.
 - The Contract names no library, framework or class: it describes the boundary only.
 
-## `templates/asyncapi.yaml` of the Skill `contract`
-
-```yaml
-# docs/contracts/<target>/asyncapi.yaml: the events <target> publishes and consumes.
-asyncapi: 3.0.0
-info:
-  title: <Target name> events
-  version: 1.0.0
-  description: <What the events announce, citing the decision that motivates them.>
-channels:
-  <channelKey>:
-    address: <topic, named as the integration Standards name topics>
-    messages:
-      <MessageName>:
-        $ref: "#/components/messages/<MessageName>"
-operations:
-  # The key is the operation identifier, unique in the Target with the OpenAPI operationIds.
-  publish<Event>:
-    action: send
-    channel:
-      $ref: "#/channels/<channelKey>"
-    summary: <When it is published, citing the rules, as <code>-BR-nnn>
-  on<ConsumedEvent>:
-    action: receive
-    channel:
-      $ref: "#/channels/<consumedChannelKey>"
-    summary: <What the service does when it arrives>
-components:
-  messages:
-    <MessageName>:
-      payload:
-        type: object
-        required: [<field>]
-        properties:
-          <field>:
-            type: string
-            description: <The specification's meaning of the field>
-```
-
-## `templates/openapi.yaml` of the Skill `contract`
-
-```yaml
-# docs/contracts/<target>/openapi.yaml: the operations of <target>.
-openapi: 3.1.0
-info:
-  title: <Target name> API
-  version: 1.0.0
-  description: <What the service owns, in one sentence, citing the decision that motivates it.>
-servers:
-  - url: /api/v1
-paths:
-  /<resources>:
-    get:
-      operationId: list<Resources>
-      summary: <What a consumer does, in a few words>
-      description: <The rules and user functions it serves, as <code>-BR-nnn and <code>-UF-nn.>
-      parameters:
-        - name: <field>
-          in: query
-          required: false
-          schema:
-            type: string
-      responses:
-        "200":
-          description: <What comes back>
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/<Resource>"
-  /<resources>/{<resourceId>}:
-    get:
-      operationId: get<Resource>
-      summary: <...>
-      description: <...>
-      parameters:
-        - name: <resourceId>
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        "200":
-          description: <...>
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/<Resource>"
-        "404":
-          description: <When it is not found, in the error format the integration Standards give>
-components:
-  schemas:
-    <Resource>:
-      type: object
-      required: [<field>]
-      properties:
-        <field>:
-          type: string
-          description: <The specification's meaning of the field, citing its section>
-```
+The Skill `contract` links these files, which you read in your view before you use them: `/tmp/aidlc/view/skills/contract/templates/asyncapi.yaml`, `/tmp/aidlc/view/skills/contract/templates/openapi.yaml`.
 
 # Publishing on this runtime
 

@@ -219,9 +219,11 @@ in the epics and stories on `main`. Code for a changed Contract has a line of it
   reads a red draft's failed checks from the agent App's comment, which names every one.
 - A proposal that stopped and then ran again on a re-run leaves nothing on a pull request, so the
   pack holds no event for it: only a claim still stopped is one.
-- The evidence pack is built by its own dispatch for now; the Retrospective's adapter will build
-  it and commit it next to the Retrospective, as `docs/retrospective/evidence.json`, the file the
-  [Retrospective check](artifact-checks.md#the-retrospective) reads.
+- The `evidence` dispatch builds the pack to read it alone. The adapter builds the same pack, from
+  the same reading ([`run-read.ts`](../../product/scripts/run-read.ts)), for the Retrospective's
+  Agent, and commits it next to the Retrospective as `docs/retrospective/evidence.json`, the file
+  the [Retrospective check](artifact-checks.md#the-retrospective) reads
+  ([Agents and Runtimes](agents-and-runtimes.md#the-retrospective)).
 
 ## Portability
 

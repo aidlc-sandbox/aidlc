@@ -10,9 +10,8 @@
 # - `claim` (`agent`) reads again with the agent App's token for that repository alone, then
 #   creates the branch at the `main` commit read. GitHub creates a ref once, so of this dispatch
 #   and an evaluation racing for it only one starts the Agent.
-# - `retrospective` runs the adapter on the claim, as an evaluation does. Until the
-#   Retrospective's Agent exists the adapter refuses the Work item in its `guard` and the claim
-#   stays, listed by every evaluation.
+# - `retrospective` runs the adapter on the claim, as an evaluation does: the Retrospective's
+#   Agent reads the Run and opens its pull request in the Delivery repository.
 name: retrospective
 
 on:

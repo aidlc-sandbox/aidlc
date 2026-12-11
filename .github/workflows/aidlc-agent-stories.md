@@ -126,7 +126,9 @@ steps:
     with:
       repository: ${{ job.workflow_repository }}
       ref: ${{ job.workflow_sha }}
-      sparse-checkout: product
+      sparse-checkout: |-
+        product
+        .github/workflows
       path: .aidlc-home
       persist-credentials: false
   - name: Move it out of the working tree
@@ -348,7 +350,7 @@ You are the `stories` Agent of Northwind AI-SDLC. You run once, in GitHub Action
 
 Your Work item is described in `/tmp/aidlc/view/input/work.json`. Read it first: it names your working tree, the paths you may change, your Skills, the product's scripts and where to write the pull request body. Then read `/tmp/aidlc/view/input/execution.md`: it says whether this execution proposes, revises or amends, and what that asks of you.
 
-Your Product instructions, your job and your Skills follow. Each Skill's files are also in `/tmp/aidlc/view/skills/<skill>/`, where the links of its text resolve. Read each Skill before you change anything.
+Your Product instructions, your job and your Skills follow. Each Skill's files are in `/tmp/aidlc/view/skills/<skill>/`, where the links of its text resolve: read each Skill, and the templates it links, before you change anything.
 
 # Product instructions
 
@@ -640,8 +642,6 @@ absolute path, and `<epic>` is its `subject`.
 
 
 
-
-
 1. **Read the index and the epic.** Read `docs/specification.index.md`, then the epic file
    under `docs/epics/` and its row in `docs/plan.md`. Done when you have the epic's `covers`
    and know what the epics before and after it deliver.
@@ -706,104 +706,7 @@ absolute path, and `<epic>` is its `subject`.
   points at its marked line.
 - You changed only story files of this epic.
 
-## `templates/pull-request.md` of the Skill `story-with-tasks`
-
-```markdown
-# <epic> Stories: <n> stories, <m> Tasks
-
-## Open questions
-
-<Each Gap under its `### Gap upstream · <Kind> <identifier>: <what is wrong>` heading, then each Open
-question under its `### Q<n> · <question>` heading, as the Product instructions give them, or
-the single line "None.">
-
-## What each owner checks
-
-| Role | Checks |
-| --- | --- |
-| **Product Manager** | Each story usable or verifiable on its own, in the order they are numbered; every rule of the epic in a story, with an acceptance criterion that proves it; each Task on the Target that owns the behaviour |
-
-## What is proposed
-
-<n> stories of <epic>, with <m> Tasks on <the Targets>. <How the epic's rules spread over the
-stories, in one sentence.>
-
-| Artifact | What it says | Tasks | Covers | Open questions |
-| --- | --- | --- | --- | --- |
-| [<epic>-S01](blob:docs/stories/<epic>-S01-<slug>.md) <title> | <what the actor can do at its end> | <its Targets, such as "service, app"> | <the rules, as ranges for the reader> | <Q numbers, or empty> |
-```
-
-## `templates/story.md` of the Skill `story-with-tasks`
-
-```markdown
----
-id: <epic>-S01
-title: <title, a few words>
-epic: <epic>
-# Every rule of the epic this story delivers, one by one; the examples, user functions and
-# sections it realises may follow.
-covers: [<code>-BR-031, <code>-UF-04, <code>-3.2]
-# The architecture decisions the code of this story must follow; may be empty.
-decisions: [<code>-AD-001]
-# One Task per Target the story changes, numbered from T1. `operations` lists the Contract
-# operations the Task implements (its own Contract) or calls (a Contract its Target consumes),
-# as <target>#<operationId>; empty when it touches none.
-tasks:
-  - id: <epic>-S01-T1
-    target: <service>
-    operations: [<service>#<operationId>, <service>#<event operationId>]
-  - id: <epic>-S01-T2
-    target: <app>
-    operations: [<service>#<operationId>]
----
-
-# <epic>-S01 <title>
-
-## Story
-
-As a <actor, as the specification names them>, I want <what they can do>, so that <why it
-matters to them>.
-
-<One short paragraph: where this sits in the epic, citing the sections and user functions it
-realises, and what an earlier story already gives it.>
-
-## Acceptance criteria
-
-1. **<code>-BR-031.** Given <the state before>, when <the actor or the system acts>, then <what
-   is observable afterwards>.
-2. **<code>-BR-031, <code>-EX-01.** Given ..., when ..., then ...
-
-## Tasks
-
-### <epic>-S01-T1 <what changes in the service, a few words>
-
-**Target:** <service> · **Operations:** `<service>#<operationId>`, `<service>#<event operationId>`
-
-<What the Target does once the Task is done, in terms of behaviour: what it accepts and refuses,
-what it keeps, what it answers and publishes. No file, class, library or framework.>
-
-### <epic>-S01-T2 <what changes in the application, a few words>
-
-**Target:** <app> · **Operations:** `<service>#<operationId>`
-
-<What the actor sees and can do on which screen of the specification, and which operations the
-screen calls.>
-
-## Out of this story
-
-<What a reader might expect here and which story or epic delivers it instead, or "Nothing.">
-
-## Clarifications
-
-<Only once an Amendment answers a gap in the specification here; leave the section out until
-then. One entry per gap, in the order they were answered:>
-
-### <code>-BR-033 · <the question the specification leaves open, in a few words>
-
-**Answer:** <what holds for this Run, in the specification's words>
-**Asked in:** [<owner/name#n>](<the link of the pull request that reported the Gap>) ·
-**Decided by:** the Amendment on `<its branch, as work.json names it>`
-```
+The Skill `story-with-tasks` links these files, which you read in your view before you use them: `/tmp/aidlc/view/skills/story-with-tasks/templates/pull-request.md`, `/tmp/aidlc/view/skills/story-with-tasks/templates/story.md`.
 
 # Publishing on this runtime
 

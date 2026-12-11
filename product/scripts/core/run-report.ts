@@ -285,6 +285,9 @@ function typeOf(branch: string, repository: string, manifest: readonly { kind: s
       const kind = manifest.find((t) => t.repository === repository)?.kind;
       return kind === "service" ? "code-service" : kind === "app" ? "code-app" : null;
     }
+    // Not one of the Run's types: the run report counts it apart (Retrospective spec, "The run report").
+    case "retrospective":
+      return null;
   }
 }
 

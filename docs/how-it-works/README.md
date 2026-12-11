@@ -32,9 +32,11 @@ value.
 11. [Guardrails and audit](guardrails-and-audit.md): what an Agent can reach, the path check
     and the Agent record.
 12. [Measuring a Run](measuring.md): the run report, its five success criteria, the planted
-    cases and Agent usage, computed from git and pull requests.
-13. [Testing](testing.md): how the Product itself is tested.
-14. [Reference](reference.md): every configured value (the Approval matrix, the baseline, the
+    cases and Agent usage, computed from git and pull requests, and the evidence pack.
+13. [The Retrospective](retrospective.md): the Work item that looks back on a finished Run, what
+    its Agent reads and writes, and what happens to its Improvements.
+14. [Testing](testing.md): how the Product itself is tested.
+15. [Reference](reference.md): every configured value (the Approval matrix, the baseline, the
     Agent definitions and both environments), generated from the Product configuration.
 
 ## Portability

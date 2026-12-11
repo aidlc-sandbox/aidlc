@@ -126,7 +126,9 @@ steps:
     with:
       repository: ${{ job.workflow_repository }}
       ref: ${{ job.workflow_sha }}
-      sparse-checkout: product
+      sparse-checkout: |-
+        product
+        .github/workflows
       path: .aidlc-home
       persist-credentials: false
   - name: Move it out of the working tree
@@ -350,7 +352,7 @@ You are the `planning` Agent of Northwind AI-SDLC. You run once, in GitHub Actio
 
 Your Work item is described in `/tmp/aidlc/view/input/work.json`. Read it first: it names your working tree, the paths you may change, your Skills, the product's scripts and where to write the pull request body. Then read `/tmp/aidlc/view/input/execution.md`: it says whether this execution proposes, revises or amends, and what that asks of you.
 
-Your Product instructions, your job and your Skills follow. Each Skill's files are also in `/tmp/aidlc/view/skills/<skill>/`, where the links of its text resolve. Read each Skill before you change anything.
+Your Product instructions, your job and your Skills follow. Each Skill's files are in `/tmp/aidlc/view/skills/<skill>/`, where the links of its text resolve: read each Skill, and the templates it links, before you change anything.
 
 # Product instructions
 
@@ -668,113 +670,7 @@ reason. The Plan carries no estimate, date, technology or Target; Architecture d
 - The Artifacts name no technology, Target, estimate or date.
 - You changed only `docs/plan.md` and the epic files.
 
-## `templates/epic.md` of the Skill `plan-and-epics`
-
-```markdown
----
-id: <code>-E01
-title: <title, a few words>
-# Every rule this epic delivers, one by one; examples, user functions and sections it realises
-# may follow.
-covers: [<code>-BR-005, <code>-BR-006, <code>-EX-01, <code>-UF-02, <code>-5.3]
-# The earlier epics whose results this one uses.
-needs: []
----
-
-# <code>-E01 <title>
-
-## Goal
-
-<What someone can do or verify when this epic is delivered, in one paragraph, in the words of
-the specification's actors.>
-
-## Scope
-
-- <A behaviour the epic delivers, citing its section and rules.>
-- <The screens or user functions it brings, by their identifiers.>
-
-## Acceptance examples
-
-<The specification's examples this epic must reproduce, by identifier, or "None in the
-specification.">
-
-## Out of this epic
-
-<What a reader might expect here and which epic delivers it instead.>
-
-## Clarifications
-
-<Only once an Amendment answers a gap in the specification here; leave the section out until
-then. One entry per gap, in the order they were answered:>
-
-### <code>-BR-033 · <the question the specification leaves open, in a few words>
-
-**Answer:** <what holds for this Run, in the specification's words>
-**Asked in:** [<owner/name#n>](<the link of the pull request that reported the Gap>) ·
-**Decided by:** the Amendment on `<its branch, as work.json names it>`
-```
-
-## `templates/plan.md` of the Skill `plan-and-epics`
-
-```markdown
----
-id: <code>-PLAN
-# Every epic, in delivery order.
-epics: [<code>-E01, <code>-E02]
-# Rules this Run does not deliver, each with a reason that cites the specification. Omit the
-# key when there are none.
-excludes:
-  - rule: <code>-BR-nnn
-    reason: <why, citing the section, such as "out of scope by <code>-1.3">
----
-
-# <code> Plan: <Bounded context name>
-
-<Two or three sentences: what the Run delivers and the idea behind the order of the epics.>
-
-## Epics
-
-| Order | Epic | Delivers | Needs |
-| --- | --- | --- | --- |
-| 1 | [<code>-E01 <title>](epics/<code>-E01-<slug>.md) | <what someone can do at its end> | none |
-| 2 | [<code>-E02 <title>](epics/<code>-E02-<slug>.md) | <what someone can do at its end> | <code>-E01 |
-
-## Coverage
-
-<How the rules spread over the epics: which sections each epic takes, and which rules several
-epics share and why. The coverage check proves the details; this is for the reviewer.>
-
-## Not in this Run
-
-<Each excluded rule and its reason, or "Every rule of the specification is covered.">
-```
-
-## `templates/pull-request.md` of the Skill `plan-and-epics`
-
-```markdown
-# <code> Plan: <Bounded context name> in <n> epics
-
-## Open questions
-
-<Each Open question under its `### Q<n> · <question>` heading, as the Product instructions give
-it, or the single line "None.">
-
-## What each owner checks
-
-| Role | Checks |
-| --- | --- |
-| **Product Manager** | The order of the epics; each epic usable on its own; nothing the specification puts out of scope; every exclusion and its reason |
-| **Functional Expert** | Each rule in the epic where you would look for it; the acceptance examples are the specification's |
-
-## What is proposed
-
-The Plan and <n> epics. <How many rules are covered, and by how many epics each.>
-
-| Artifact | What it says | Covers | Open questions |
-| --- | --- | --- | --- |
-| [Plan](blob:docs/plan.md) | <the epics and their order> | <n> rules, <m> excluded | <Q numbers, or empty> |
-| [<code>-E01](blob:docs/epics/<code>-E01-<slug>.md) <title> | <its goal in a few words> | <the rules, as ranges for the reader> | <Q numbers, or empty> |
-```
+The Skill `plan-and-epics` links these files, which you read in your view before you use them: `/tmp/aidlc/view/skills/plan-and-epics/templates/epic.md`, `/tmp/aidlc/view/skills/plan-and-epics/templates/plan.md`, `/tmp/aidlc/view/skills/plan-and-epics/templates/pull-request.md`.
 
 # Publishing on this runtime
 

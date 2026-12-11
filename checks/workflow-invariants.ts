@@ -68,8 +68,10 @@ const PROXY_SECRET = /\bsecrets\.PROXY_REVIEWER\w*/;
  * The characters a workflow and all it calls may hold. Seen on 2026-12-09 with the lock files of
  * gh-aw v1.2.2: a tree of 4,458,814 characters starts and one of 4,874,536 does not, and the
  * sandbox's own tree stopped at about 4,660,000. The budget stays under the tree seen to start.
+ * It was 4,300,000 until the seventh Agent's lock file (2026-12-11), which left `aidlc.yml` at
+ * about 4,320,000 once the Skills' templates were no longer inlined into the prompts.
  */
-export const WORKFLOW_TREE_BUDGET = 4_300_000;
+export const WORKFLOW_TREE_BUDGET = 4_450_000;
 
 export function checkWorkflowInvariants(files: readonly FileEntry[], treeBudget: number = WORKFLOW_TREE_BUDGET): Finding[] {
   const reaching = reachingGhAw(files);

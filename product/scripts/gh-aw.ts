@@ -51,7 +51,7 @@ function definitionOf(text: string, file: string): { definition: FullAgentDefini
   return { definition: parse(match[1]!) as FullAgentDefinition, body: text.slice(match[0].length) };
 }
 
-/** A Skill's SKILL.md and its other files, templates first, in a stable order. */
+/** A Skill's SKILL.md and the paths of its other files, templates first, in a stable order. */
 function skillOf(root: string, name: string): SkillSource {
   const folder = join(root, "product/skills", name);
   if (!existsSync(join(folder, "SKILL.md"))) fail(`the Skill ${name} has no SKILL.md`);
