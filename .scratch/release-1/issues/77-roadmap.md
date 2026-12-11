@@ -21,3 +21,28 @@ the Retrospectives of other Runs and a second Retrospective of a Run (Wave 3), a
 Retrospective of a Run too large for one execution (Wave 2, with the larger Run scope). The
 register's row count in the release 1 spec no longer holds. This ticket is best run after the
 Retrospective's tickets, and is not blocked by them.
+
+**2026-12-11, from ticket 76.** The Adoption guide links `docs/roadmap.md` with no anchor, for
+Wave 0, its Early checks and its Accepted risks. Once the page exists, point those links at
+their headings: `docs/adoption/README.md` (acceptance checklist, items 1 and 8) and the steps
+that name an Early check in `prerequisites.md`, `github.md`, `jira.md`, `runtime.md` and
+`operating-a-run.md`. The guide found five items before production that are not rows of the
+register of cuts. Decide whether each becomes a Cut, and its level:
+- **The reads that private repositories need** (`github.md`, step 9). Each of these jobs reads
+  with the workflow's own token, which cannot read a private repository: the `validate` jobs of
+  start-run, provisioning, `scope` and `retrospective`; `target-checks` and the Delivery checks'
+  checkout of the Reference repository; the `coverage` jobs; the Retrospective's history
+  checkout; and the reusable workflows' checkout from a private home repository. Each needs a
+  read-only App token. This is a change to the Product, likely a Blocker once repositories are
+  private.
+- **The home repository's `test` names the sandbox's Reference pin**
+  (`checks/reference-pin.ts sandbox`) and checks it out with the workflow's token. Part of the
+  item above.
+- **One review token per Proxy reviewer,** picked by `record` by Role, once several Roles decide
+  from Jira (`jira.md`, step 4). It goes with "Only the Functional Expert decides from Jira".
+- **The `agent` environment admits the pull requests' merge refs** (ticket 64; `github.md`,
+  step 7). A Revision needs that ref, so narrowing it must be proven. Either an Accepted risk
+  signed by Security or a Blocker.
+- **`copilot-requests: write`**, which `gh-aw`'s documentation describes as billing Copilot to
+  the organization with no personal token (`runtime.md`, step 2). The generator does not use
+  it. An Improvement, unless the company forbids personal tokens.
