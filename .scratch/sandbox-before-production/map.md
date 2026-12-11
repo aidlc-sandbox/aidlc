@@ -31,9 +31,9 @@ made of the tickets the last ticket of this map orders.
 **Standing preferences**
 
 - **Zero cost.** The Claude subscription, already paid, counts as zero, as do GitHub Free and
-  Jira Free. No API credit is bought and no paid plan is started, unless
-  [Spend or not](issues/03-spend-or-not.md) decides otherwise. Check every sign-up for a
-  silent paid trial.
+  Jira Free. No API credit is bought and no paid plan is started:
+  [Spend or not](issues/03-spend-or-not.md) settled it. Check every sign-up for a silent paid
+  trial.
 - Every answer ends with a **Portability** line.
 - A ticket that takes up a Cut says so; its implementation ticket revises the Roadmap and the
   register of cuts in the same pull request.
@@ -45,26 +45,30 @@ made of the tickets the last ticket of this map orders.
 - A security analyzer of workflows (`zizmor`), as the register of cuts says.
 - DEP-I01 (refused shell forms in `product/AGENTS.md`), DEP-I04 ("skipped", not "failed") and
   DEP-I05 (the app template's test timeout), as the merged Retrospective of `depreciation` says.
+- The Agent record on `gh-aw`, built from ticket 73's run artifacts and verified in the
+  acceptance pass, and the Early checks as a procedure of the Adoption guide, as
+  [Spend or not](issues/03-spend-or-not.md) says.
 
 ## Decisions so far
 
 - [`awf` without an engine](issues/01-awf-without-an-engine.md): partly; `awf` runs alone at no cost, the generated strict profile gives the Agent no container engine, two candidate routes to probe
 - [What a small spend would buy](issues/02-what-a-small-spend-would-buy.md): 10–15 USD of API credit settles the four `gh-aw` items; Copilot only for Early check 1 (Pro has no Opus); Early check 2 stays corporate
+- [Spend or not](issues/03-spend-or-not.md): nothing is spent; the paid items go to the corporate environment, the Agent record on `gh-aw` is built from ticket 73's logs, the Early checks become a procedure, and a preflight for every environment is a new ticket
 
 ## Not yet specified
 
-- **The Agent record on `gh-aw`** (duration, turns, tokens, denials): built and verified on
-  real runs only if [Spend or not](issues/03-spend-or-not.md) buys an engine; otherwise it stays
-  with the corporate environment.
 - **How a service's build gets a container engine on `gh-aw`** (Early check 3, ticket 80):
   route A, route B or neither, once [Probe `awf` without an engine](issues/14-probe-awf-without-an-engine.md)
-  has run; confirmed on the real path only if Spend or not buys an engine.
-- **Early check 1 and the turn count on `gh-aw`:** only if Spend or not buys Copilot.
+  has run; its confirmation on the real path is the acceptance pass's.
 
 ## Out of scope
 
 - Waves 1 to 4 and the Unscheduled Cuts: an Accepted risk is signed, not built, before
   production. An Unscheduled Cut comes in only if a sandbox check promotes it.
+- What only a paid engine or plan could settle in the sandbox, ruled out by
+  [Spend or not](issues/03-spend-or-not.md): Early check 1, Early check 3 on `gh-aw`'s real path,
+  the turn count on `gh-aw`, the Agent record on a real `gh-aw` run, and the negative case of the
+  private reads.
 - The Wave 0 items only the corporate environment can settle: Early checks 2, 4 to 9 and 11;
   a real Maven archetype and scaffolder; the four **sandbox** verifications of the Devkit; the
   Vertical slice on `gh-aw` (the acceptance pass).

@@ -1,0 +1,18 @@
+# The preflight
+
+Map: [Sandbox before production map](../map.md)
+Type: grilling
+Status: open
+
+## Question
+
+What does an environment-independent preflight check before a Run, derived from the environment
+file (runtime, engine, Jira, the Apps, environments and secrets, Roles, teams and Proxy
+reviewers)? Decide how it reports what it cannot read with its own permissions (never "ok",
+always "check by hand"), whether it makes a model request to prove the engine credential, how
+it relates to the sandbox's [setup checklist](../../../product/config/environments/setup-checklist.md),
+the [Jira checklist](../../../product/config/environments/jira-checklist.md) and the Early
+checks of the [Roadmap](../../../docs/roadmap.md#early-checks), and how the sandbox proves it
+on itself at no cost before the corporate environment runs it. Raised by
+[Spend or not](03-spend-or-not.md). The Product never polls: the preflight runs when someone
+starts it.
