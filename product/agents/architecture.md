@@ -6,7 +6,7 @@ effort: high
 skills: [architecture-decision, contract]
 tools: [read, search, edit, execute]
 commands: [node]
-reads: [standards, catalog.capabilities, devkit.index]
+reads: [standards, catalog.capabilities, catalog.integration, devkit.index]
 writes:
   - docs/adr/<code>-AD-*.md
   - docs/contracts/**
