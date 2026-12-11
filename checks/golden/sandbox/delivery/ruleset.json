@@ -113,6 +113,9 @@
           },
           {
             "context": "checks / designs"
+          },
+          {
+            "context": "checks / retrospective"
           }
         ]
       }

@@ -183,7 +183,8 @@ has two:
 - **`checks`** runs the Delivery repository's required checks from the reusable workflow
   `delivery-checks`: the index-freshness check, which fails when the specification changed
   without its index, and the [Artifact checks](artifact-checks.md#where-they-run) of the Plan,
-  the architecture decisions, the manifest, the stories and the design proposals. GitHub
+  the architecture decisions, the manifest, the stories, the design proposals and the
+  Retrospective. GitHub
   names a check of a called workflow `<stub job> / <check job>`, and that is the name the
   ruleset requires; the list is on the [reference page](reference.md#baseline-per-kind-of-repository).
 

@@ -220,7 +220,8 @@ in the epics and stories on `main`. Code for a changed Contract has a line of it
 - A proposal that stopped and then ran again on a re-run leaves nothing on a pull request, so the
   pack holds no event for it: only a claim still stopped is one.
 - The evidence pack is built by its own dispatch for now; the Retrospective's adapter will build
-  it and commit it next to the Retrospective.
+  it and commit it next to the Retrospective, as `docs/retrospective/evidence.json`, the file the
+  [Retrospective check](artifact-checks.md#the-retrospective) reads.
 
 ## Portability
 

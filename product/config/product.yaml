@@ -76,6 +76,7 @@ baseline:
         - checks / repository-manifest
         - checks / stories
         - checks / designs
+        - checks / retrospective
       dismiss_stale_reviews_on_push: true
       allowed_merge_methods: [merge]
       bypass_actors: []
