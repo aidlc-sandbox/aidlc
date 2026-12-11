@@ -1,0 +1,91 @@
+# Throwaway, for ticket 81: never merged. The steps from "Install the Bash sandbox" to "Run the
+# Agent" follow agent.yml of this branch, with the guard's outputs written out.
+name: probe-81
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  agent:
+    if: github.head_ref == 'probe-81' && github.event.pull_request.head.repo.full_name == github.repository && github.actor == 'fabio-vitali'
+    runs-on: ubuntu-latest
+    environment: agent
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Name the folders
+        run: |
+          {
+            echo "VIEW=$RUNNER_TEMP/aidlc"
+            echo "RUN=$RUNNER_TEMP/aidlc-run"
+          } >> "$GITHUB_ENV"
+
+      - name: Check out the product
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          sparse-checkout: |
+            product
+            .github/probe-81
+          path: home
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        working-directory: home
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Prepare the two executions
+        run: node home/.github/probe-81/prepare.ts work "$VIEW" "$RUN"
+
+      - name: Install the Bash sandbox and the pinned Claude Code CLI
+        env:
+          CLI_VERSION: 2.1.337
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          npm install -g --no-fund --no-audit "@anthropic-ai/claude-code@$CLI_VERSION"
+          claude --version
+
+      - name: Run the Agent, twice
+        working-directory: work
+        timeout-minutes: 10
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set -uo pipefail
+          for id in stop success; do
+            (
+              dir="$RUN/$id"
+              mapfile -t args < <(jq -r '.args[]' "$dir/invocation.json")
+              while IFS='=' read -r name value; do export "$name=$value"; done < <(jq -r '.env | to_entries[] | "\(.key)=\(.value)"' "$dir/invocation.json")
+              claude -p "$(cat "$dir/prompt.md")" "${args[@]}" < /dev/null > "$dir/transcript.jsonl" 2> "$dir/stderr.txt"
+              echo "$id: the CLI exited with $?"
+            )
+          done
+
+      - name: Summarize
+        if: always()
+        run: |
+          {
+            echo "| execution | --max-turns | record's turns (requests) | tool_use blocks | user events | result num_turns | result | record outcome |"
+            echo "| --- | --- | --- | --- | --- | --- | --- | --- |"
+            node home/.github/probe-81/summarize.ts "$RUN"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the transcripts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: probe-81-transcripts
+          path: ${{ env.RUN }}
+          retention-days: 7
