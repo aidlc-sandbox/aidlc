@@ -1,8 +1,8 @@
 # Agents and Runtimes
 
-An [Agent](../../GLOSSARY.md#language) is written once, independently of the
+An [Agent](../../GLOSSARY.md#workflow) is written once, independently of the
 [Runtime](../../GLOSSARY.md#environments) that runs it, and a
-[Runtime adapter](../../GLOSSARY.md#language) turns it into what that Runtime needs
+[Runtime adapter](../../GLOSSARY.md#environments) turns it into what that Runtime needs
 ([ADR-0006](../adr/0006-agents-are-defined-once-only-the-claude-code-adapter-is-built.md)). The
 sandbox runs the Claude Code adapter, which runs the Claude Code CLI itself, in the shape of
 `gh-aw` ([ADR-0007](../adr/0007-the-claude-code-adapter-runs-the-cli-in-the-shape-of-gh-aw.md)).
@@ -21,7 +21,8 @@ Agent is made of, then how each adapter runs one.
   [reference page](reference.md#agent-definitions). Its body is the job: the inputs, what to
   deliver, and when it is done.
 - **Its Skills**, under [`product/skills/`](../../product/skills/), one per kind of
-  [Artifact](../../GLOSSARY.md#workflow): numbered steps, templates of the Artifact and of the
+  [Artifact](../../GLOSSARY.md#workflow), plus `test-first`, the method both Code Agents share:
+  numbered steps, templates of the Artifact and of the
   pull request body, and a self-check that runs the product's own scripts for whatever a script
   can check. Skills hold method and never a Standard, so they name no library, version or
   convention. Where each was read from is in
@@ -65,21 +66,25 @@ The reusable workflow `agent` of the home repository runs one Agent on one
 [Work item](../../GLOSSARY.md#workflow) and opens its pull request, or revises it. Start-run
 calls it for Planning ([The repositories of a Run](repositories.md#starting-a-run)), the
 reusable workflow `evaluate` for each Work item an evaluation claims
-([The Run and "next work"](run-and-next-work.md#the-evaluations-jobs)), and the reusable
-workflow `aidlc` for a [Revision](#a-revision). The adapter runs the Planning, Architecture,
-Stories, Design and Code Agents so far; Code runs on a service and on an app, and an
-[Amendment](#an-amendment) runs the Agent of the Stage that owns the amended Artifact. The subject of
+([The Run and "next work"](run-and-next-work.md#the-evaluations-jobs)), the reusable
+workflow `aidlc` for a [Revision](#a-revision), and the home repository's `retrospective`
+dispatch for a [Retrospective](#the-retrospective) started by hand. The adapter runs the
+Planning, Architecture, Stories, Design, Code and Retrospective Agents; Code runs on a service
+and on an app, and an [Amendment](#an-amendment) runs the Agent of the Stage that owns the
+amended Artifact. The subject of
 Planning and Architecture is the Run, named by its Bounded context code; the subject of Stories
 and Design is an epic, `aidlc/stories/<epic>` and `aidlc/design/<epic>`, which also fills
 `<epic>` in the definition's `writes`; the subject of Code is a story, `aidlc/code/<story>` in a
-Target repository ([below](#code-the-target-its-inputs-and-the-draft)).
+Target repository ([below](#code-the-target-its-inputs-and-the-draft)); the subject of the
+Retrospective is the Run again, `aidlc/retrospective/<code>`.
 It has four jobs:
 
 1. **`guard`** holds no secret. It reads the Agent definition and the environment file, and
    names the logins it admits, the limits, the pinned CLI version and the Reference
    repository. It admits the operator, and for a review also the Proxy reviewers.
-2. **`read`** decides whether an Agent runs. For a proposal it reads nothing; for a Revision
-   see [below](#a-revision), and for an Amendment [below](#an-amendment).
+2. **`read`** decides whether an Agent runs. For the proposal of a Stage it reads nothing; for
+   a Revision see [below](#a-revision), for an Amendment [below](#an-amendment), and for the
+   Retrospective [below](#the-retrospective).
 3. **`agent`** runs only for the admitted logins, in the `agent` environment:
    1. it checks out the Work item's repository as the working tree and refuses to go on if it
       holds agent configuration ([Guardrails and audit](guardrails-and-audit.md#before-the-agent-agent-configuration));
@@ -106,7 +111,7 @@ It has four jobs:
 ```mermaid
 flowchart TB
   definition[/Agent definition/] --> guard[guard: limits, CLI version, operator]
-  guard --> read[read job: for a Revision, the reviews and whether an Agent runs]
+  guard --> read[read job: whether an Agent runs, and its inputs: the reviews, the Gaps, or the Retrospective's evidence]
   read --> agentjob
   subgraph agentjob [agent job]
     tree[/working tree: the Work item's repository/]
@@ -153,7 +158,7 @@ pull request's Files tab shows the changed images as image diffs.
 ### Code: the Target, its inputs and the draft
 
 The Code Work item works in a Target repository, and its callers also name the Run's
-[Delivery repository](../../GLOSSARY.md#workflow). Each job checks out that repository's
+[Delivery repository](../../GLOSSARY.md#environments). Each job checks out that repository's
 `main` at the commit `guard` read, so all of them read the same. Their pure core is
 [`code-work.ts`](../../product/scripts/core/code-work.ts).
 
@@ -175,7 +180,8 @@ The Code Work item works in a Target repository, and its callers also name the R
   - for a service, the adapter also starts the container engine its tests use
     ([below](#what-a-code-agents-build-can-run));
   - for an app, its dependencies are installed in the working tree from its lockfile, with
-    `npm ci`. The Agent may not change `package.json` or the lockfile, so it adds none;
+    `npm ci`. The package files are not in its `writes`
+    ([reference](reference.md#agent-definitions)), so it adds no dependency;
   - the adapter brings the Target's Contract copies in line with the approved Contracts
     (`src/main/contracts/` for a service's own, `contracts/<provider>/` for each consumed one),
     and commits that locally, so the patch carries the Agent's change alone.
@@ -187,8 +193,8 @@ The Code Work item works in a Target repository, and its callers also name the R
   check, on an app a check that every template outside the design system's folder uses only
   `ds-` components, the application's own components and plain HTML for text (FDS-001 of the
   frontend Standards), as the Design's mocks are checked. No check of the CI overlay runs that
-  one: the Devkit's lint rejects Angular Material, and the Tech Lead sees the rest. An app's
-  `writes` leave out the design system's folder, so its wrappers cannot change. The Agent
+  one: the Devkit's lint rejects Angular Material, and the Tech Lead sees the rest. The design
+  system's folder is not in an app's `writes`, so its wrappers cannot change. The Agent
   reviews its change against the Standards, the story and, on an app, the Design before it
   writes the body.
 - **`publish`** brings the Contract copies in line again on the fresh checkout, runs the path
@@ -206,6 +212,10 @@ one variable: the CLI runs every command of the Agent in a sandbox of its own. T
 its own process list, so it cannot read the token from the CLI's process. It cannot write the
 CLI's configuration, the folders on the `PATH` or some files of the working tree's `.git`. And
 it does not see the runner's container sockets, since a Docker socket is root on the runner.
+The sandbox also leaves files at the root of the working tree that the Agent's user cannot
+read, such as `.bashrc` and `.gitconfig`: a tool that reads every file of the tree, like an
+app's `prettier --check .`, fails on them with `EACCES`, so in the Vertical slice an app's
+`npm run lint` never passed in the Agent's own run, only in CI.
 Two things a build needs are therefore the adapter's to give
 ([ADR-0012](../adr/0012-guardrails-limit-what-an-agent-can-reach-not-what-it-can-run.md)).
 
@@ -294,11 +304,11 @@ the reviewer sees is on [What happens at a Gate](gate.md#a-revision). In the ada
   `revision` entry to `work.json`. The prompt says which Revision it is before the
   definition's body. The Agent writes the reply file next to the body file.
 - **`publish`** commits even an empty change, dated when the reviews were read, as the App;
-  pushes it onto the branch, which fails if anyone pushed in between; posts the reply; and
-  rewrites the body.
+  pushes it onto the branch, which fails if anyone pushed in between; rewrites the title and
+  the body; then posts the reply, which wakes `review` once the body is already new.
 
 Every Revision also mints a read-only token for the organization and reads, in the Delivery
-repository, the merged Amendments whose body answers its pull request, with their changes; it
+repository, the Amendments merged into `main` whose body answers its pull request, with their changes; it
 keeps those merged after the pull request's last commit, whether an evaluation or a review
 started it. They reach the Agent in `review.md` as `A1`, `A2`, ..., each with its patch, and the
 reply has one table per Amendment. With no review and no such Amendment, no Agent runs. A
@@ -337,7 +347,8 @@ repository.
 The evaluation, or the home repository's `retrospective` dispatch, calls the adapter with the
 Stage `retrospective` and the Bounded context code
 ([The Retrospective](retrospective.md)). The working tree is `main` of the Delivery repository,
-and the Agent may write `docs/retrospective.md` alone.
+and the Agent may write only what its `writes` allow
+([reference](reference.md#agent-definitions)).
 
 - **`read`** mints the agent App's read-only token for the organization and checks out, with
   their full history, the home repository at the commit the adapter runs from and the Reference
@@ -356,7 +367,8 @@ and the Agent may write `docs/retrospective.md` alone.
   marks present ([Transcripts](retrospective.md#transcripts)). It uploads it all as the
   execution's inputs ([`retrospective-work.ts`](../../product/scripts/core/retrospective-work.ts)).
 - **`agent`** checks that the Delivery repository is the Run of the code, then adds to the view
-  `home/` (everything under `product/` and the home repository's workflows), `targets/<id>/`
+  `home/` (everything under `product/` and the home repository's workflows but the generated
+  `gh-aw` ones), `targets/<id>/`
   (each Target's `main`, without agent configuration), the two diffs and `transcripts/<run>/<artifact>/`
   (the two files kept of each transcript), and a `retrospective` entry to `work.json` naming
   them. For a proposal it writes the pack into the working tree as
@@ -400,21 +412,24 @@ review gestures and `notify` are the same jobs, so switching `runtime` is the wh
 ```mermaid
 flowchart TB
   definition[/Agent definition, Skills, Product instruction file/] --> generate[generation: one source per Agent, gh aw compile]
+  definition --> guard
   generate --> locks[/committed sources and lock files/]
-  guard[guard: the Agent, the runtime, the logins admitted] --> read[read: for a Revision, the reviews; for an Amendment, the Gaps]
+  guard[guard: the Agent, the runtime, the logins admitted] --> read[read: for a Revision, the reviews; for an Amendment, the Gaps; for the Retrospective, its evidence]
   read --> runtime{runtime in the environment file}
-  runtime -- claude-code --> agentjob[agent job: view, claude -p, patch]
+  runtime -- claude-code --> agentjob[agent job: view, claude -p with the flags built from the definition, patch]
   agentjob --> publish[publish: path check, Design images, App token, pull request]
-  runtime -- gh-aw --> call[gh-aw-agent job: calls the Agent's lock file]
-  locks --> call
+  runtime -- gh-aw --> ghawjob[gh-aw-AGENT job: calls the Agent's lock file]
+  locks --> ghawjob
   subgraph ghaw [the Agent's gh-aw workflow]
     steps[agent job's own steps: the same view, execution.md, the publication frame] --> engine[engine claude or copilot, in gh-aw's sandbox]
-    engine --> detection[threat detection]
+    engine --> detection[threat detection, unless the environment file turns it off]
     detection --> check[safe_outputs: the same path check]
     check --> outputs[safe outputs with the App's credentials: pull request, push, body, reply]
   end
-  call --> steps
-  publish --> notify[notify: Work item stopped, after a failure]
+  ghawjob --> steps
+  read --> notify[notify: Work item stopped, after any failed or cancelled job]
+  agentjob --> notify
+  publish --> notify
   outputs --> notify
 ```
 
@@ -477,8 +492,8 @@ is unchanged, where `publish` writes it out of the Agent's reach. Each is a row 
 table.
 
 **Grants.** A called workflow may not ask for more than its caller grants, even in a job it
-skips. The generated jobs that publish ask for write on contents, issues and pull requests, so
-every caller up to the [stub](repositories.md#stubs) grants that; the workflow invariants refuse
+skips. The generated jobs that publish ask for write on contents, issues and pull requests, and
+read on Actions, so every caller up to the [stub](repositories.md#stubs) grants that; the workflow invariants refuse
 write on the run's token in any other job ([Guardrails and audit](guardrails-and-audit.md)).
 
 **Size.** GitHub reads a workflow together with every workflow it calls, each as often as it
@@ -506,7 +521,7 @@ every one is required by the Target's ruleset; the list is on the
   checks and coverage threshold. They are the company's checks, and they change with the
   Devkit, never with the product.
 - **The product's checks** say what no Standard can, from the
-  [Delivery repository](../../GLOSSARY.md#workflow) that the Target's `aidlc` stub names at the
+  [Delivery repository](../../GLOSSARY.md#environments) that the Target's `aidlc` stub names at the
   pull request's base, so that a pull request cannot point them elsewhere. Their pure core is
   [`target-checks.ts`](../../product/scripts/core/target-checks.ts):
   - **`contracts`** (both kinds): `src/main/contracts/` holds exactly the service's own approved

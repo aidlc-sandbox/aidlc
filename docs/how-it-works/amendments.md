@@ -75,7 +75,7 @@ The evaluation claims the branch and calls the adapter with the Stage `amend`, t
 | Gesture of the owners | What happens |
 | --- | --- |
 | **Request changes** | A Revision of the Amendment, as for any pull request ([What happens at a Gate](gate.md#a-revision)) |
-| **Approve** and merge | The push to `main` wakes an evaluation, which starts a Revision of each pull request the Amendment answers that is still open and whose last commit is older than the merge |
+| **Approve** and merge | The push to `main` wakes an evaluation, which starts a Revision of each pull request the Amendment answers that is still open, whose last commit is older than the merge, that is not stopped and that waits for no other open Amendment it asked for; at `revision_limit` none runs |
 | **Close** | The correction is refused: each assumption the Gaps state stands, and the Gaps count as answered. The close wakes an evaluation, which starts what waited on the Artifact |
 
 A Revision after an Amendment merged into `main` is started by the evaluation, not by a review;
@@ -116,7 +116,7 @@ sequenceDiagram
   alt approved and merged
     Owners->>Main: merge
     Main->>Eval: the push wakes an evaluation
-    Eval->>Adapter: a Revision of each open pull request it answers, older than the merge
+    Eval->>Adapter: a Revision of each open pull request it answers, older than the merge, not stopped
     Adapter->>Down: the Agent brings its work in line, marks the Gap answered, replies under A1
   else closed
     Owners->>Amend: close

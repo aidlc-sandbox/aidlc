@@ -18,9 +18,10 @@ flowchart LR
   subgraph home [Home repository]
     startrun[start-run]
     reusable[aidlc reusable workflow]
+    evaluate[evaluate and agent reusable workflows]
     checks[delivery-checks reusable workflow]
     tchecks[target-checks reusable workflow]
-    receivers[provisioning, Jira mirror, review]
+    receivers[provisioning, Jira mirror, review, report]
   end
   subgraph reference [Reference repository, pinned tag]
     specs[/Functional specifications/]
@@ -44,7 +45,11 @@ flowchart LR
   dstub -- "calls at main" --> checks
   tstub -- "calls at main, secrets: inherit" --> reusable
   tstub -- "calls at main" --> tchecks
+  reusable -- "calls" --> evaluate
+  evaluate -- "claims branches, opens Work item pull requests, agent App" --> artifacts
+  evaluate -- "claims branches, opens Work item pull requests, agent App" --> code
   reusable -- "repository dispatches, agent App" --> receivers
+  evaluate -- "report dispatch, agent App" --> receivers
   receivers -- "provisioning creates, provisioning App" --> targets
   devkit -- "template renamed, without its example" --> code
   artifacts -- "approved Contracts copied" --> code
@@ -70,7 +75,9 @@ the Run, listing every reason it finds and creating nothing, when:
 - the code is not upper-case letters and digits, or equals the prefix of a Standards file in
   the Reference repository's Standards index, so that `<code>-…` could name both a rule of
   the Standards and an Artifact of the Run;
-- the specification path leaves the Reference repository, or holds no file at the pinned tag;
+- the environment file has no value yet for a `github` setting the Run needs;
+- the specification path leaves the Reference repository, does not name a Markdown file, or
+  holds no file at the pinned tag;
 - the specification breaks the [format contract](specification.md#the-format-contract): each
   problem is reported with its line. The contract is checked under an accepted code only,
   because under a refused one every rule would be refused too;
@@ -100,7 +107,8 @@ because the first Work item of a Run follows no Gate: every later one is started
 evaluation of the Run after a merge ([The Run and "next work"](run-and-next-work.md)).
 **`evaluate`** ends start-run with one such evaluation, as every run that publishes does.
 
-Both commits are pushed before the ruleset exists, because the ruleset has no bypass. The
+Both commits are pushed before the ruleset exists, because the baseline's ruleset admits no
+bypass actor. The
 values the baseline applies are on the [reference page](reference.md#baseline-per-kind-of-repository). If `create`
 fails after creating the repository, the repository stays as it is: delete it and dispatch
 again.
@@ -110,8 +118,9 @@ again.
 The repository manifest, `docs/repositories.yaml`, is an Artifact of the Architecture pull
 request: it names each Target, its kind (`service` or `app`), its repository, the Devkit
 scaffolder it starts from, the Targets whose Contracts it consumes and the decision that
-motivates it ([Artifact checks](artifact-checks.md)). DevOps owns it
-([Who approves what](ownership.md)), so no Target repository exists that DevOps did not
+motivates it ([Artifact checks](artifact-checks.md)). The Roles that own it in the Approval
+matrix approve it ([reference](reference.md#approval-matrix),
+[Who approves what](ownership.md)), so no Target repository exists that they did not
 approve. When the merge reaches `main`, the Delivery repository's stub sends the `provisioning`
 dispatch (below), and the home repository's `provisioning` workflow creates every Target
 repository that does not exist yet. The script is `product/scripts/provisioning.ts`, a pure core
@@ -155,8 +164,7 @@ when there is something to create. It plans again with the provisioning App's to
 private repositories too, creates each repository, pushes its first commit, then applies the
 baseline of its kind as start-run does for a Delivery repository: team access, the derived
 ruleset, the `agent` environment with its branch policy and secrets, and Actions retention.
-Nothing starts when it finishes. No pull request is opened, so the Tech Lead never reviews a
-skeleton, and Code finds the repository when its story's Gate has passed
+Nothing starts when it finishes. No pull request is opened, so nobody reviews a skeleton, and Code finds the repository when its story's Gate has passed
 ([The Run and "next work"](run-and-next-work.md)). If `create` fails after creating a
 repository, delete it and send the dispatch again.
 
@@ -178,12 +186,13 @@ that adapter granted read only, and were changed once when it landed. The Delive
 has two:
 
 - **`aidlc`** passes every event that can concern the Run to the reusable workflow `aidlc`: a
-  push to `main` and a dispatch with no inputs, which wake an
-  [evaluation of the Run](run-and-next-work.md), pull request events, reviews and comments.
+  push to `main`, a dispatch with no inputs and an Amendment's pull request closed without a
+  merge, which wake an [evaluation of the Run](run-and-next-work.md#what-wakes-an-evaluation),
+  pull request events, reviews and comments.
 - **`checks`** runs the Delivery repository's required checks from the reusable workflow
   `delivery-checks`: the index-freshness check, which fails when the specification changed
   without its index, and the [Artifact checks](artifact-checks.md#where-they-run) of the Plan,
-  the architecture decisions, the manifest, the stories, the design proposals and the
+  the Catalog consultation, the architecture decisions, the manifest, the stories, the design proposals and the
   Retrospective. GitHub
   names a check of a called workflow `<stub job> / <check job>`, and that is the name the
   ruleset requires; the list is on the [reference page](reference.md#baseline-per-kind-of-repository).
@@ -249,9 +258,9 @@ request's merge ref, which is why that environment admits merge refs
 
 ## Portability
 
-In the corporate environment Run repositories are private and one organization ruleset,
-targeted by a custom property, replaces the ruleset that start-run creates in each repository;
-the visibility comes from the corporate environment file. A private caller needs the home
+In the corporate environment one organization ruleset, targeted by a custom property, replaces
+the ruleset that start-run creates in each repository, and the Run repositories' visibility
+comes from the corporate environment file. When they are private, a private caller needs the home
 repository's Actions access setting opened to the organization before its stubs can call the
 reusable workflows, and a private home repository must also be readable by the callers' tokens
 for the reusable workflows to check out the product's scripts; `validate` must check out a

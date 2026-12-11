@@ -3,7 +3,7 @@
 A Run starts from one functional specification. It stays one file, `docs/specification.md` of
 the Delivery repository, never split and never summarised
 ([ADR-0009](../adr/0009-a-stage-sees-only-the-reference-material-it-is-entitled-to.md)).
-Next to it sits its [Specification index](../../GLOSSARY.md#language),
+Next to it sits its [Specification index](../../GLOSSARY.md#the-product-and-its-first-use),
 `docs/specification.index.md`: a list derived mechanically from the specification, which
 Stages read to find the sections they need and which the
 [coverage check](artifact-checks.md#coverage) reads to know every rule. One
@@ -38,7 +38,7 @@ problem with its line. People normalise a real specification before its Run; no 
 - **User functions** are a list item `- UF-nn Title`.
 - Rules, examples and user functions sit inside numbered sections, and each identifier is
   defined once.
-- Every rule cited in the numbered sections exists.
+- At least one rule is defined, and every rule cited in the numbered sections exists.
 
 ## What the index holds
 

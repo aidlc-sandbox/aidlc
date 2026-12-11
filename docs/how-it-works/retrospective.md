@@ -11,9 +11,9 @@ with into the home or Reference repository with an ordinary pull request.
 
 ```mermaid
 flowchart LR
-  over([the Run's code is approved]) --> claim[evaluation claims aidlc/retrospective/CODE]
-  dispatch([retrospective dispatch:<br>a stopped or unfinished Run]) --> claim
-  claim --> read[read: the evidence pack, the diffs<br>since the Run began, every Target's main]
+  over([the Run's code is approved]) -- "an evaluation claims" --> claim[aidlc/retrospective/CODE]
+  dispatch([retrospective dispatch:<br>a stopped or unfinished Run]) -- "its claim job" --> claim
+  claim --> read[read: the evidence pack, the diffs<br>since the Run began, every Target's main,<br>the transcripts behind its events]
   read --> agent[the retrospective Agent:<br>Findings and Improvements]
   agent --> pr[pull request: the adapter's commit of the pack,<br>then the Agent's Retrospective]
   pr --> check[checks / retrospective]
@@ -34,7 +34,7 @@ dispatch. A Run has one Retrospective: a merged one never starts again. Both are
 ## What its Agent reads
 
 The Agent is the `retrospective` definition
-([reference](reference.md#agent-definitions)), with one Skill,
+([reference](reference.md#agent-definitions)), with its Skill,
 [`retrospective`](../../product/skills/retrospective/SKILL.md). Its working tree is `main` of
 the Delivery repository, and its view holds, besides what every Agent gets:
 
@@ -46,7 +46,7 @@ the Delivery repository, and its view holds, besides what every Agent gets:
   home repository's workflows, and nothing of the tooling that builds the home repository nor
   the generated `gh-aw` workflows, which follow the definitions and Skills. The other Agents'
   Skills are material to read there, not methods to follow;
-- **every kind of Reference material** at the pin the environment file names now;
+- **the Reference material its definition reads** at the pin the environment file names now;
 - **the changes since the Run began**: the diff of the Product and its workflows from the
   earliest Product commit among the Run's Agent records, and the diff of the Reference material
   from the pin the environment file named at that commit. A file a later change already

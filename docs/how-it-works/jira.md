@@ -1,18 +1,18 @@
 # Jira
 
-Some holders of a [Role](../../GLOSSARY.md#language) have no GitHub account. They decide in
-Jira, on a [Review issue](../../GLOSSARY.md#language), and the
-[Proxy reviewer](../../GLOSSARY.md#language) records their
-[Jira decision](../../GLOSSARY.md#language) on the pull request as an ordinary review
+Some holders of a [Role](../../GLOSSARY.md#workflow) have no GitHub account. They decide in
+Jira, on a [Review issue](../../GLOSSARY.md#workflow), and the
+[Proxy reviewer](../../GLOSSARY.md#workflow) records their
+[Jira decision](../../GLOSSARY.md#workflow) on the pull request as an ordinary review
 ([ADR-0014](../adr/0014-a-gate-decided-in-jira-is-recorded-as-a-review-by-a-proxy-reviewer.md)).
 Jira is a second place where a decision is given; the pull request stays the only place where a
-[Gate](../../GLOSSARY.md#language) is recorded. Nothing that comes from Jira is believed on its
+[Gate](../../GLOSSARY.md#workflow) is recorded. Nothing that comes from Jira is believed on its
 own word: a transition only wakes a workflow of the home repository, which reads Jira and
 GitHub again ([ADR-0015](../adr/0015-what-comes-from-jira-only-wakes-the-workflow.md)).
 
 This page says what the Jira site holds and how it gets there, what a Review issue shows, how
 the `review` workflow keeps it in line with its pull request, how it records a holder's
-decision there, and how the [Jira mirror](../../GLOSSARY.md#language) copies the approved
+decision there, and how the [Jira mirror](../../GLOSSARY.md#workflow) copies the approved
 epics, stories and Tasks into Jira for planning.
 
 ## What the Jira site holds
@@ -193,10 +193,10 @@ sequenceDiagram
   Note over Home: record, in the gate environment, in the queue of the pull request
   Home->>Jira: the issue, its changelog and its comments
   Home->>PR: the head, the author and the reviews
-  alt check 7: a review already carries this decision
+  alt check 7 or check 1 fails, or the head moved since read
     Home-->>Home: nothing
   else another check fails
-    Home->>Jira: a comment with the reason, then Back to review
+    Home->>Jira: Back to review, then a comment with the reason
   else the eight checks pass
     Home->>PR: a review by the Proxy reviewer, at the commit shown
     Home->>Jira: a confirmation comment
@@ -271,8 +271,9 @@ refuses a review whose `commit_id` is no longer the head ("This pull request has
 since you started reviewing"), so `record` fails, the issue stays decided, and the wake of the
 push that moved the head refuses the decision by check 6.
 
-A recorded approval counts like anyone's: the `functional-expert` team holds only the Proxy
-reviewer, so the merge waits for it, and a later push dismisses it. A recorded Request changes
+A recorded approval counts like anyone's: the team of a Role decided in Jira holds only its
+Proxy reviewer (`roles.<role>.proxy_reviewer`, [reference](reference.md#environments)), so the
+merge waits for it, and a later push dismisses it. A recorded Request changes
 starts a [Revision](gate.md#a-revision) like any review, since the reusable workflow `aidlc`
 admits the Proxy reviewer for a review; the Revision's push and reply then reach the issue as
 the table above says.
@@ -285,7 +286,7 @@ The core (`product/scripts/core/jira-decision.ts`) is tested without GitHub or J
 
 ## The Jira mirror
 
-Approved epics, stories and [Tasks](../../GLOSSARY.md#language) are copied into the project as
+Approved epics, stories and [Tasks](../../GLOSSARY.md#workflow) are copied into the project as
 Epic, Story and Sub-task issues, so that sprints can be planned in Jira. The mirror is never a
 source of approval: it writes what `main` of the Run's repositories says, and reads nothing back
 from Jira but what it needs to write only what differs. It keeps no state
@@ -423,7 +424,8 @@ from its identity provider. The issue type, statuses and transitions are matched
 recorded by id, so a site with other types and workflows of its own is left alone. The rule is
 made by hand there too, owned by whoever operates the Product. The step and email limits of
 Jira Free do not apply on Standard or Premium. The `review` workflow needs nothing but the
-environment file and two environments: `jira` with the scripts' Jira token, and `gate` with
+environment file and three environments: `jira` with the scripts' Jira token, `agent` with the
+agent App's key that `read` uses to read the pull request, and `gate` with
 the same Jira token and the Proxy reviewer's token, which can review pull requests in the
 organization and do nothing else. `gate` holds one such token, and `record` refuses it when its
 account is not the Proxy reviewer of the Role decided: a company with holders in Jira for
