@@ -121,6 +121,7 @@ import { improvementCommits, readRunSnapshot } from "./run-read.ts";
 import { evidencePack, type EvidencePack } from "./core/evidence-pack.ts";
 import {
   EVIDENCE_PACK,
+  PRODUCT_DIFF_PATHS,
   REFERENCE_FOLDERS,
   RETROSPECTIVE_INPUTS,
   earliestProductSha,
@@ -1267,12 +1268,13 @@ async function readRetrospectiveInputs(c: ReturnType<typeof context>, out: strin
   }
   const diff = (checkout: string, from: string | null, to: string, paths: readonly string[]) =>
     from === null ? "" : git(checkout, ["diff", "--no-color", "--no-ext-diff", "--no-textconv", from, to, "--", ...paths]);
-  writeFileSync(join(out, RETROSPECTIVE_INPUTS.productDiff), diff(homeHistory, sinceProduct, productSha, ["product", ".github/workflows"]));
+  writeFileSync(join(out, RETROSPECTIVE_INPUTS.productDiff), diff(homeHistory, sinceProduct, productSha, PRODUCT_DIFF_PATHS));
   writeFileSync(join(out, RETROSPECTIVE_INPUTS.referenceDiff), diff(referenceHistory, sinceReference, "HEAD", REFERENCE_FOLDERS));
 
   // `main` of every Target that exists, as a plain tree.
   const owner = delivery.split("/")[0]!;
-  const manifest = (await github(token, "GET", `/repos/${delivery}/contents/${MANIFEST}?ref=main`));
+  const manifest = await github(token, "GET", `/repos/${delivery}/contents/${MANIFEST}?ref=main`);
+  if (manifest.status !== 200 && manifest.status !== 404) fail(`reading ${MANIFEST} on main of ${delivery} answered ${manifest.status}`);
   const manifestText = manifest.status === 200 ? Buffer.from((manifest.body as { content?: string }).content ?? "", "base64").toString("utf8") : "";
   const server = process.env["GITHUB_SERVER_URL"] ?? "https://github.com";
   const basic = Buffer.from(`x-access-token:${token}`).toString("base64");
@@ -1283,8 +1285,10 @@ async function readRetrospectiveInputs(c: ReturnType<typeof context>, out: strin
     if (ref.status === 404 || ref.status === 409) continue;
     if (ref.status !== 200) fail(`reading main of ${target.repository} answered ${ref.status}`);
     const folder = join(out, RETROSPECTIVE_INPUTS.targets, target.id);
-    git(out, ["clone", "--quiet", "--depth", "1", "--branch", "main", `${server}/${target.repository}.git`, folder], {
-      env: { ...process.env, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: `http.${server}/.extraheader`, GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${basic}`, GIT_TERMINAL_PROMPT: "0" },
+    // A link becomes a plain file holding its target's path: the upload follows links, and one to
+    // a file of the runner would carry that file into the Agent's view. No LFS content either.
+    git(out, ["clone", "--quiet", "--depth", "1", "--branch", "main", "--config", "core.symlinks=false", `${server}/${target.repository}.git`, folder], {
+      env: { ...process.env, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: `http.${server}/.extraheader`, GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${basic}`, GIT_TERMINAL_PROMPT: "0", GIT_LFS_SKIP_SMUDGE: "1" },
     });
     const sha = git(folder, ["rev-parse", "HEAD"]).trim();
     rmSync(join(folder, ".git"), { recursive: true, force: true });

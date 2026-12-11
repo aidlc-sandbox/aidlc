@@ -8,6 +8,7 @@ import {
   evidencePackCommitMessage,
   homeFilesOfView,
   manifestTargets,
+  PRODUCT_DIFF_PATHS,
   referenceTagOf,
   retrospectiveBodyProblem,
   retrospectiveCopies,
@@ -131,10 +132,9 @@ test("the Agent record lists the pack, each Target's main, the Product and the c
   );
 });
 
-test("the view holds the whole Product and the workflows, and nothing of the tooling that builds the repository", () => {
+test("the view holds the whole Product and the workflows, and nothing of the tooling that builds the repository nor the generated gh-aw workflows", () => {
   assert.deepEqual(homeFilesOfView(homeCheckout), [
     ".github/workflows/agent.yml",
-    ".github/workflows/aidlc-agent-retrospective.lock.yml",
     ".github/workflows/test.yml",
     "product/AGENTS.md",
     "product/agents/retrospective.md",
@@ -213,11 +213,21 @@ test("the Reference pin at that commit is the one its environment file for the o
   assert.equal(referenceTagOf([{ name: "sandbox", value: { github: { organization: "aidlc-sandbox", reference_tag: null } } }], "aidlc-sandbox"), null);
 });
 
-test("the Targets come from the manifest, as owner/name", () => {
-  assert.deepEqual(manifestTargets({ targets: [{ id: "depreciation-service", kind: "service", repository: "depreciation-service" }, { id: "x" }] }, "aidlc-sandbox"), [
+test("the Targets come from the manifest, as owner/name; a Target whose id or name could leave its folder is refused", () => {
+  assert.deepEqual(manifestTargets({ targets: [{ id: "depreciation-service", kind: "service", repository: "depreciation-service" }] }, "aidlc-sandbox"), [
     { id: "depreciation-service", kind: "service", repository: "aidlc-sandbox/depreciation-service" },
   ]);
   assert.deepEqual(manifestTargets(null, "aidlc-sandbox"), []);
+  assert.deepEqual(manifestTargets({ targets: null }, "aidlc-sandbox"), []);
+  assert.throws(() => manifestTargets({ targets: [{ id: "../x", kind: "service", repository: "x" }] }, "aidlc-sandbox"), /Target 1 has no `id`/);
+  assert.throws(() => manifestTargets({ targets: [{ id: "x", kind: "service", repository: "../other/x" }] }, "aidlc-sandbox"), /`x` has no `repository`/);
+  assert.throws(() => manifestTargets({ targets: [{ id: "x", kind: "service", repository: ".." }] }, "aidlc-sandbox"), /`x` has no `repository`/);
+  assert.throws(() => manifestTargets({ targets: [{ id: "x", repository: "x" }] }, "aidlc-sandbox"), /`x` has no `kind`/);
+  assert.throws(() => manifestTargets({ targets: "x" }, "aidlc-sandbox"), /not a list/);
+});
+
+test("the Product's diff leaves out the generated gh-aw workflows, as the view does", () => {
+  assert.deepEqual([...PRODUCT_DIFF_PATHS], ["product", ".github/workflows", ":(exclude,glob).github/workflows/aidlc-agent-*"]);
 });
 
 test("the adapter's commit of the pack says what it holds and that the Agent may not change it", () => {

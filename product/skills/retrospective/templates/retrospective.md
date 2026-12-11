@@ -64,7 +64,7 @@ Skill, the definition, the Standard ... asked or failed to ask>. <Where the caus
 **Supported by:** <code>-F01 (a single Finding). **Cause:** Skill. **Changes:**
 `<owner>/<home repository>`, `product/skills/<skill>/SKILL.md`.
 
-```diff
+````diff
 --- a/product/skills/<skill>/SKILL.md
 +++ b/product/skills/<skill>/SKILL.md
 @@ -<line>,<count> +<line>,<count> @@
@@ -72,7 +72,7 @@ Skill, the definition, the Standard ... asked or failed to ask>. <Where the caus
 -<line removed>
 +<line added>
  <context line>
-```
+````
 
 Commit message:
 

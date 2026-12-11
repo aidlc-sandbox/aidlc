@@ -25,6 +25,16 @@ export { EVIDENCE_PACK, RETROSPECTIVE };
 /** The Home repository's folders a Retrospective reads: the Product and its workflows. */
 export const HOME_VIEW = ["product/", ".github/workflows/"] as const;
 
+/**
+ * The `gh-aw` sources and lock files, generated from the Agent definitions, the Skills and the
+ * Product instruction file (ADR-0013): no Improvement lands on them, and they would fill the view
+ * and the diff with copies of what the view already holds.
+ */
+const GENERATED_WORKFLOW = /^\.github\/workflows\/aidlc-agent-[^/]+\.(md|lock\.yml)$/;
+
+/** The pathspecs of the Product's diff since the Run began: the view's folders, without the generated workflows. */
+export const PRODUCT_DIFF_PATHS = ["product", ".github/workflows", ":(exclude,glob).github/workflows/aidlc-agent-*"] as const;
+
 /** The folders of the Reference repository whose change since the Run began the Agent reads. */
 export const REFERENCE_FOLDERS = ["standards", "catalog", "devkit"] as const;
 
@@ -60,7 +70,9 @@ export type RetrospectiveFacts = {
  * dependencies.
  */
 export function homeFilesOfView(paths: readonly string[]): string[] {
-  return paths.filter((path) => HOME_VIEW.some((folder) => path.startsWith(folder)) && !path.split("/").includes("node_modules")).sort();
+  return paths
+    .filter((path) => HOME_VIEW.some((folder) => path.startsWith(folder)) && !path.split("/").includes("node_modules") && !GENERATED_WORKFLOW.test(path))
+    .sort();
 }
 
 /** The files of a Target's `main` that the view holds: all but git's own and any agent configuration. */
@@ -68,14 +80,26 @@ export function targetFilesOfView(paths: readonly string[]): string[] {
   return paths.filter((path) => !path.split("/").includes(".git") && !isAgentConfiguration(path)).sort();
 }
 
-/** The Targets of the Delivery repository's manifest, as `owner/name`. */
+/** A Target's identifier, which names its folder in the view. */
+const TARGET_ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+/** A repository's name, without its owner. */
+const REPOSITORY_NAME = /^[A-Za-z0-9_.-]+$/;
+
+/**
+ * The Targets of the Delivery repository's manifest, as `owner/name`. The `id` becomes a folder
+ * the adapter clones into and the name a repository it reads with the organization's token, so a
+ * Target of any other shape is refused rather than left out.
+ */
 export function manifestTargets(manifest: unknown, owner: string): Array<{ id: string; kind: string; repository: string }> {
   const targets = typeof manifest === "object" && manifest !== null ? (manifest as { targets?: unknown }).targets : undefined;
-  if (!Array.isArray(targets)) return [];
-  return targets.flatMap((t: unknown) => {
-    const target = typeof t === "object" && t !== null ? (t as Record<string, unknown>) : {};
-    const { id, kind, repository } = target;
-    return typeof id === "string" && typeof kind === "string" && typeof repository === "string" ? [{ id, kind, repository: `${owner}/${repository}` }] : [];
+  if (targets === undefined || targets === null) return [];
+  if (!Array.isArray(targets)) throw new Error("the manifest's `targets` is not a list");
+  return targets.map((t: unknown, n) => {
+    const { id, kind, repository } = typeof t === "object" && t !== null ? (t as Record<string, unknown>) : {};
+    if (typeof id !== "string" || !TARGET_ID.test(id)) throw new Error(`the manifest's Target ${n + 1} has no \`id\` of lowercase words joined by hyphens`);
+    if (typeof kind !== "string" || kind === "") throw new Error(`the manifest's Target \`${id}\` has no \`kind\``);
+    if (typeof repository !== "string" || !REPOSITORY_NAME.test(repository) || repository === "." || repository === "..") throw new Error(`the manifest's Target \`${id}\` has no \`repository\` that is a repository's name`);
+    return { id, kind, repository: `${owner}/${repository}` };
   });
 }
 

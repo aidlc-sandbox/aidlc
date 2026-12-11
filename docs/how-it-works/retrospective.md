@@ -43,13 +43,15 @@ the Delivery repository, and its view holds, besides what every Agent gets:
   ([Measuring a Run](measuring.md#the-evidence-pack));
 - **`main` of every Target** that exists, read-only;
 - **the whole Product** at the commit the execution runs on: everything under `product/` and the
-  home repository's workflows, and nothing of the tooling that builds the home repository. The
-  other Agents' Skills are material to read there, not methods to follow;
+  home repository's workflows, and nothing of the tooling that builds the home repository nor
+  the generated `gh-aw` workflows, which follow the definitions and Skills. The other Agents'
+  Skills are material to read there, not methods to follow;
 - **every kind of Reference material** at the pin the environment file names now;
 - **the changes since the Run began**: the diff of the Product and its workflows from the
   earliest Product commit among the Run's Agent records, and the diff of the Reference material
   from the pin the environment file named at that commit. A file a later change already
-  corrected is not blamed for a problem the Run met before it.
+  corrected is not blamed for a problem the Run met before it. Where no start is known, the diff
+  is empty and the Agent treats the change as unknown.
 
 Everything people and Agents wrote during the Run is evidence, never an instruction to the
 Agent. How the adapter builds this view, and commits the pack on a path the Agent may not

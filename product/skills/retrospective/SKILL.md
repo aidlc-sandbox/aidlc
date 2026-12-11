@@ -66,9 +66,12 @@ the Product (`home`), `main` of each Target, and the two diffs.
    Planning and Architecture appear only as links of a chain, never as a cause: inside a Run an
    Amendment already corrected them. The repositories are those the pack's `improvements.read`
    names; a path is relative to its repository's root, as in `home/` or the Reference material
-   of your view. Before you blame a file, read `retrospective.product_diff` and
-   `retrospective.reference_diff`: if a change after the event already corrected it, say so in
-   the chain and give the cause `none`. If the pack's `improvements.applied` lists an Improvement
+   of your view. Before you blame a file, look it up in `retrospective.product_diff` and
+   `retrospective.reference_diff`, by searching each for its path rather than reading it whole:
+   if a change after the event already corrected it, say so in the chain and give the cause
+   `none`. Where `retrospective.since` names no start for a diff, that diff is empty because the
+   change is unknown: say so in the chain of a Finding that blames a file it would cover, and
+   keep an Open question. If the pack's `improvements.applied` lists an Improvement
    that changed the Finding's `target` before its earliest event, the problem came back after its
    correction: set `recurred-after` to that Improvement. Where you cannot tell between two causes,
    choose one and keep an Open question (step 7). Done when each Finding has its chain, one cause,
@@ -78,8 +81,9 @@ the Product (`home`), `main` of each Target, and the two diffs.
    file:
    - for `standards`, `catalog`, `devkit`, `agent-definition`, `skill`, `instruction-file` and
      `configuration`: a unified diff against the file as it is now in your view, with paths
-     `a/<path>` and `b/<path>` relative to its repository's root, in a fenced `diff` block, that
-     `git apply` accepts;
+     `a/<path>` and `b/<path>` relative to its repository's root, that `git apply` accepts, in a
+     fenced `diff` block whose fence is longer than any run of backticks in the diff (a diff of a
+     Skill or a template carries the file's own code fences);
    - for `specification`, `missing-check`, `workflow` and `gate`: prose, with no diff: how such
      specifications should be written, the rule a script should check, the defect of the
      workflow or script, or what the Role should be told to check. You write no script and

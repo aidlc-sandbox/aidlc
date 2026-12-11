@@ -347,8 +347,11 @@ and the Agent may write `docs/retrospective.md` alone.
   pack its branch holds instead. From the pack's Agent records it takes the earliest Product
   commit, and the Reference pin the environment file named at that commit, and writes the diff
   of `product/` and `.github/workflows/` and the diff of the Standards, the Catalog and the Devkit
-  since then. It fetches `main` of every Target of the manifest that exists, and uploads it all
-  as the execution's inputs ([`retrospective-work.ts`](../../product/scripts/core/retrospective-work.ts)).
+  since then, leaving out the generated `gh-aw` workflows. It fetches `main` of every Target of
+  the manifest that exists, with links checked out as plain files holding their target's path,
+  since the upload follows links, and refuses a manifest whose Target identifier or repository
+  name could leave its folder. It uploads it all as the execution's inputs
+  ([`retrospective-work.ts`](../../product/scripts/core/retrospective-work.ts)).
 - **`agent`** checks that the Delivery repository is the Run of the code, then adds to the view
   `home/` (everything under `product/` and the home repository's workflows), `targets/<id>/`
   (each Target's `main`, without agent configuration) and the two diffs, and a `retrospective`
