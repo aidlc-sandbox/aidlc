@@ -73,5 +73,14 @@ made of the tickets the last ticket of this map orders.
 - The Wave 0 items only the corporate environment can settle: Early checks 2, 4 to 9 and 11;
   a real Maven archetype and scaffolder; the four **sandbox** verifications of the Devkit; the
   Vertical slice on `gh-aw` (the acceptance pass).
+- **A setup assistant, for the company and for a developer trying the Product** (the next
+  effort, a map of its own once this one ends): a generator of the environment file from a
+  questionnaire, scripts that apply what GitHub's and Jira's APIs allow, guided manual steps
+  each checked by [The preflight](issues/15-the-preflight.md)'s checks, per-owner checklists for
+  the company's segregated administrators, and a minimal trial profile (Claude Code, no Jira, no
+  Proxy reviewer, one team), which is a product decision. It starts with a research ticket on
+  what the APIs allow (GitHub Apps, fine-grained tokens, Jira Automation rules). Out of scope
+  here because it reshapes adoption rather than readying the sandbox for production; only the
+  preflight, its verifying core, stays on this map.
 - A network allow-list on the Claude Code adapter: the corporate runtime is `gh-aw`, whose
   firewall is the Blocker; the Claude Code adapter stays the sandbox's test bench.

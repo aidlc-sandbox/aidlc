@@ -16,3 +16,8 @@ checks of the [Roadmap](../../../docs/roadmap.md#early-checks), and how the sand
 on itself at no cost before the corporate environment runs it. Raised by
 [Spend or not](03-spend-or-not.md). The Product never polls: the preflight runs when someone
 starts it.
+
+Design it as the verifying core of a later setup assistant (see the map's Out of scope): its
+checks must be callable one at a time, so that a guided step, manual or applied through an API,
+can be checked right after it is done, by whoever owns it. Decide the check's unit and its
+report with that use in mind; the assistant itself is not decided here.
