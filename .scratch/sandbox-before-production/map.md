@@ -60,6 +60,7 @@ made of the tickets the last ticket of this map orders.
 - [Reads of private repositories](issues/07-reads-of-private-repositories.md): the agent App's token narrowed per read in `environment: agent`; a job that runs the Run's code holds no secret (an artifact from a preceding job); `test` reads its environment's pin; a static check; proven by making the Reference repository private for the proof only
 - [Recount the slice's model requests](issues/08-recount-the-slices-model-requests.md): in model requests, the most per Agent is planning 17, architecture 43, stories 16, design 35, code-service 115, code-app 130, retrospective 81, all under the old limits of 100 and 200; the highest is 65% of its limit, and `num_turns` ran 1.4 to 2.4 times the requests ([table](assets/08-model-requests-of-the-slice.md))
 - [`max_turns`](issues/09-max-turns.md): Code back to 200 and Architecture to 100, the others unchanged; `max_turns` stops a fast loop, the `timeout` slow work; one rule in `measuring.md` retunes both after each corporate Run (2× the most requests, 1.5× the longest duration); no new warning
+- [Prettier under the scrub](issues/10-prettier-under-the-scrub.md): fixed in the Devkit: the app template's `.prettierignore` lists the names the CLI's sandbox plants, proven by a probe of the pinned CLI (`npm run lint` and `npm run format` exit 0, a badly formatted file still fails); not in the adapter (Prettier reads no environment variable) nor in the Skill
 
 ## Not yet specified
 
