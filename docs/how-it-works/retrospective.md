@@ -89,7 +89,9 @@ The pull request opens like every product pull request, with its owners and what
 steward checks ([What happens at a Gate](gate.md)). "Request changes" starts a Revision that
 reuses the committed pack, so the Findings and the check stay on the same evidence: a
 Retrospective explains the Run up to its pack. Merging it starts no Agent; it wakes the
-evaluation that sends the last run report ([Measuring a Run](measuring.md)).
+evaluation that sends the last run report, which counts the Retrospective as the seventh type of
+First-pass approval, with its Revisions, and its Agent's usage, outside the lead time
+([Measuring a Run](measuring.md#the-five-criteria)).
 
 ## Portability
 

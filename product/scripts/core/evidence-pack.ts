@@ -28,12 +28,13 @@
 //   repository up to its pin whose trailers name an `Improvement:`, with its date and files.
 //
 // Nothing about the planted cases, and no metric that needs a build or the code: the report keeps
-// those.
+// those. Nothing about the Retrospective's own Work item either: the pack is what it judges, and the
+// report measures the judge.
 
 import { readAnswers, readGaps, gapSections, kindOf, refName, type Gap, type GapKind } from "./gaps.ts";
 import { WORK_ITEM_STOPPED_MARKER } from "./next-work.ts";
 import { CHECKS_MARKER } from "./code-work.ts";
-import { firstPassOf, WORK_ITEM_TYPES, workOfRun, type RunReport, type RunWorkItem, type WorkSnapshot } from "./run-report.ts";
+import { firstPassOf, RUN_WORK_ITEM_TYPES, workOfRun, type RunReport, type RunWorkItem, type WorkSnapshot } from "./run-report.ts";
 import { recordsIn, recordsOf, type HistoryPullRequest, type ReadRecord } from "./run-history.ts";
 import { deliveryMain, frontMatter } from "./run-snapshot.ts";
 import { agentInputsOf } from "./work-items.ts";
@@ -48,7 +49,7 @@ type EventBase = {
   workItem: string;
   /** null for a claim with no pull request. */
   pullRequest: number | null;
-  /** The Stage of its branch: planning, architecture, stories, design, code, amend or retrospective. */
+  /** The Stage of its branch: planning, architecture, stories, design, code or amend. */
   stage: string;
   at: string;
   /** The short SHA of the Product of the execution it follows; null when none preceded it. */
@@ -124,7 +125,8 @@ export function evidencePack(snapshot: WorkSnapshot, histories: readonly Reposit
   const app = history.appLogin;
   const owner = history.delivery.split("/")[0]!;
   const { code } = deliveryMain(owner, snapshot.delivery.files);
-  const { work, items } = workOfRun(snapshot);
+  const { work, items: all } = workOfRun(snapshot);
+  const items = all.filter((i) => i.type !== "retrospective");
   const server = serverOf(history.pullRequests);
 
   const events: EvidenceEvent[] = [];
@@ -251,7 +253,7 @@ export function evidencePack(snapshot: WorkSnapshot, histories: readonly Reposit
     workItems: items
       .map(({ pulls, records, ...row }) => ({ ...row, stage: stageOf(row.branch), urls: pulls.map((p) => p.url), questions: pulls.flatMap((p) => openQuestionsOf(p, app)), records }))
       .sort((a, b) => a.start.localeCompare(b.start) || a.branch.localeCompare(b.branch)),
-    firstPassApproval: WORK_ITEM_TYPES.map((type) => firstPassOf(type, items)),
+    firstPassApproval: RUN_WORK_ITEM_TYPES.map((type) => firstPassOf(type, items)),
     improvements: { read: histories.map((h) => ({ repository: h.repository, ref: h.ref })), applied: appliedImprovements(histories) },
   };
 }
