@@ -58,6 +58,7 @@ made of the tickets the last ticket of this map orders.
 - [Closing the review window](issues/05-closing-the-review-window.md): no dismissal by the Product; the ruleset's stale dismissal closes it, the preflight verifies the parameter, `record` ends green on a 422 for a moved head, a stale Request changes is accepted (fails closed)
 - [A dedicated repository for the call from Jira](issues/06-a-dedicated-repository-for-the-call-from-jira.md): not built in the sandbox; the design (a Relay repository with one Stub that wakes `review` through the agent App) is kept ready, built only if Security finds that others than the operators can edit the rule; the Cut becomes an Accepted risk with an Early check
 - [Reads of private repositories](issues/07-reads-of-private-repositories.md): the agent App's token narrowed per read in `environment: agent`; a job that runs the Run's code holds no secret (an artifact from a preceding job); `test` reads its environment's pin; a static check; proven by making the Reference repository private for the proof only
+- [Recount the slice's model requests](issues/08-recount-the-slices-model-requests.md): in model requests, the most per Agent is planning 17, architecture 43, stories 16, design 35, code-service 115, code-app 130, retrospective 81, all under the old limits of 100 and 200; the highest is 65% of its limit, and `num_turns` ran 1.4 to 2.4 times the requests ([table](assets/08-model-requests-of-the-slice.md))
 
 ## Not yet specified
 
