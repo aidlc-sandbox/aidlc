@@ -44,7 +44,7 @@ are private or internal; the corporate environment file already asks for private
 - **Done when:** the seats are assigned, the Copilot token's account shows an active Copilot
   licence, and the organization's Copilot model policy lists models for both aliases.
 - **Corporate only.** Whether both aliases resolve is Early check 2 of the
-  [Roadmap](../roadmap.md).
+  [Roadmap](../roadmap.md#early-checks).
 
 ### 3. A Jira Cloud site with Automation
 
@@ -57,7 +57,7 @@ step 8).
   named for [Jira](jira.md), and the company's Jira policy allows a rule to call
   `https://api.github.com`.
 - **Corporate only.** That the call is allowed, and the quota of the company's plan, are Early
-  check 6 of the [Roadmap](../roadmap.md).
+  check 6 of the [Roadmap](../roadmap.md#early-checks).
 
 ### 4. Machine accounts and fine-grained tokens allowed
 
@@ -70,7 +70,7 @@ the organization ([Tokens](#tokens)).
   approved.
 - **Unverified.** Under Enterprise Managed Users a machine account must come from the identity
   provider. If the policy forbids such accounts, ADR-0014 names the fallback, a gate App; this
-  is Early check 4 of the [Roadmap](../roadmap.md).
+  is Early check 4 of the [Roadmap](../roadmap.md#early-checks).
 
 ### 5. The accounts of the Product
 

@@ -12,7 +12,8 @@ the sandbox's free accounts) are marked **sandbox**: they return in the corporat
 environment, with its Devkit or its paid seats.
 
 The level of relevance of each cut and the order in which cuts are taken up are in the
-[Roadmap](issues/41-enterprise-roadmap-from-the-cuts.md), never here.
+[Roadmap](../../docs/roadmap.md), never here; its classification was decided in
+[Enterprise roadmap from the cuts](issues/41-enterprise-roadmap-from-the-cuts.md).
 
 ## Scope of the vertical slice
 
@@ -38,6 +39,9 @@ The level of relevance of each cut and the order in which cuts are taken up are 
 | The optional Actions actor policy of the sandbox (step A5) | [Provision the GitHub sandbox](issues/05-provision-the-github-sandbox.md) | Set the policy in the organization's Actions settings. |
 | A network allow-list for the agent's Bash | [Guardrails and audit](issues/16-guardrails-and-audit.md) | `sandbox.enabled` with `enableWeakerNestedSandbox` and the allowed domains (Maven, npm, registry), after verifying Docker for Dev Services under it. |
 | A drift check of the public-repository settings | [Guardrails and audit](issues/16-guardrails-and-audit.md) | A manually dispatched workflow comparing every repository of the organization with the baseline in `product.yaml`. |
+| The reads that private repositories need: every job that reads another repository with the workflow's own token, the home repository's `test` included | [Adoption guide](issues/76-adoption-guide.md) | A read-only App token minted in each such job, as `advance` and `scope`'s `open` already do, and a `test` that reads the Reference pin of the environment it checks. The list of jobs is in the Adoption guide's GitHub page, step 9. |
+| An `agent` environment that admits only the refs the Product's events need: it admits the pull requests' merge refs | [Stopped Work items and the "Work item stopped" comment](issues/64-stopped-work-items-and-the-work-item-stopped-comment.md) | Narrow the baseline's branch policy in `product.yaml`, or require the operator's approval on the environment, and prove that a "Request changes" still starts a Revision. |
+| Copilot billed to the organization with no personal token (`copilot-requests: write`) | [Adoption guide](issues/76-adoption-guide.md) | Check that the pinned `gh-aw` supports the permission, and let the generator write it instead of reading `COPILOT_GITHUB_TOKEN`. |
 
 ## Specification and reference material
 
@@ -102,7 +106,7 @@ The level of relevance of each cut and the order in which cuts are taken up are 
 
 | Cut | Decided in | To take it up again |
 | --- | --- | --- |
-| Only the Functional Expert decides from Jira, and only at Planning | [Gate with Jira approvals](issues/30-gate-with-jira-approvals.md) | A form of the review issue for that kind of Artifact, and a Proxy reviewer in that Role's team. The Gate itself does not change. |
+| Only the Functional Expert decides from Jira, and only at Planning | [Gate with Jira approvals](issues/30-gate-with-jira-approvals.md) | A form of the review issue for that kind of Artifact, and a Proxy reviewer in that Role's team, with its own review token, which `record` picks by Role ([Adoption guide](issues/76-adoption-guide.md)). The Gate itself does not change. |
 | A merge started from Jira | [Gate with Jira approvals](issues/30-gate-with-jira-approvals.md) | The Proxy reviewer merges when its approval makes the pull request mergeable, and the actor guard admits its push. See also "Auto-merge". |
 | Line comments from Jira | [Gate with Jira approvals](issues/30-gate-with-jira-approvals.md) | A review issue that addresses single epics or lines, and a review with line comments submitted by the Proxy reviewer. |
 | A second Role deciding from Jira in the sandbox (**sandbox**) | [Gate with Jira approvals](issues/30-gate-with-jira-approvals.md) | One machine account per Role. The Terms allow one free account per person, so it returns with the corporate seats. |

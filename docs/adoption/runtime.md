@@ -52,7 +52,9 @@ or put the Copilot token in each such repository's `agent` environment by hand.
   active Copilot licence.
 - **Corporate only.** `gh-aw`'s documentation also describes a workflow permission,
   `copilot-requests: write`, that bills Copilot to the organization with no personal token. The
-  generator does not use it; whether the pinned `gh-aw` supports it is not known.
+  generator does not use it; whether the pinned `gh-aw` supports it is not known. It is an
+  [Unscheduled](../roadmap.md#unscheduled) Cut of the Roadmap, promoted before production if the
+  company forbids personal tokens.
 
 ### 3. Generate the `gh-aw` workflows and commit them
 
@@ -94,7 +96,7 @@ from the Agent record ([Measuring](../how-it-works/measuring.md#portability)).
 
 - **Done when:** a proposal of each of the two models runs on Copilot with the model its record
   names, and the tuning's pull request is merged.
-- **Unverified.** Early check 2 of the [Roadmap](../roadmap.md) for the aliases; the effort
+- **Unverified.** Early check 2 of the [Roadmap](../roadmap.md#early-checks) for the aliases; the effort
   suffix, `max_turns` and the message of the premium-request limit are "unverified on Copilot"
   rows of the [mapping table](../../product/runtime-mapping.md).
 
@@ -138,7 +140,7 @@ Compare the home repository at the move's last commit with the released tag it s
 The Claude Code adapter stays on `main` as the sandbox's test bench and is not ported. The
 `copilot -p` fallback is a row of the mapping table and a Cut, promoted before production only
 if the gate loop on `gh-aw` with `engine: copilot` fails (Early check 1 of the
-[Roadmap](../roadmap.md)).
+[Roadmap](../roadmap.md#early-checks)).
 
 [slice]: ../../.scratch/release-1/issues/74-run-the-vertical-slice.md
 [proof]: ../../.scratch/release-1/issues/73-gh-aw-proof-loop-on-engine-claude.md

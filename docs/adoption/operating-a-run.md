@@ -31,7 +31,7 @@ request of the home repository.
 - **Done when:** the script writes the index, and the environment file pins a tag that holds
   the specification.
 - **Unverified** for a real specification: its size against a model's context window, and its
-  conformance, are Early check 9 of the [Roadmap](../roadmap.md). The slice's synthetic
+  conformance, are Early check 9 of the [Roadmap](../roadmap.md#early-checks). The slice's synthetic
   specification passed the same script at start-run ([slice][slice]).
 
 ### 2. Start the Run
