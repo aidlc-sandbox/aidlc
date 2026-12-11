@@ -87,7 +87,8 @@ on the agent App ([Guardrails and audit](guardrails-and-audit.md#the-transcripts
 ## What it writes
 
 The Skill's method follows the pack: explain every event; audit each approved Artifact against
-the self-check of the Skill that produced it and the Standards it cites, and nothing else; give
+the self-check of the Skill that produced it and the Standards it cites, a rule on another
+service checked against that service's own integration specification, and nothing else; give
 each Finding its chain of causes and one cause; write the Improvements.
 
 - A **Finding** is either `friction`, citing the events of the pack it explains, or
