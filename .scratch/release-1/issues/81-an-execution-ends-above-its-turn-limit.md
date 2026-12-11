@@ -8,7 +8,7 @@
 
 **Blocked by:** none
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 
 - [ ] The ticket says what the pinned CLI counts for `--max-turns`, from its documentation or code and from a probe run with a small limit
 - [ ] The Agent record compares like with like, or names the two numbers apart

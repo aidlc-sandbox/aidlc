@@ -60,7 +60,10 @@ into the arguments of `claude -p`, in
   leading or trailing space) is refused, by the static check of the definitions and again by
   the adapter;
 - `model`, `effort` and `max_turns` become their flags, and `timeout` the job's
-  `timeout-minutes`;
+  `timeout-minutes`. `--max-turns` counts the model's requests, not the tools they call: once
+  the Agent has made that many requests and the last one called tools, the CLI runs those tools
+  and ends the execution `error_max_turns` before the next request. A session of the CLI
+  therefore never makes more requests than its `max_turns`;
 - some arguments are the same for every Agent, and no definition can change them: `dontAsk`
   mode, the denial of MCP, subagents, web fetch and web search, an empty MCP configuration, no
   Skill or slash command of the CLI's own, the Product instruction file appended to the system
@@ -146,11 +149,21 @@ each Revision reply. Its measured part is read from the transcript in
 [`agent-record.ts`](../../product/scripts/core/agent-record.ts): the model, how the execution ended,
 duration, turns, tokens, the permission denials, and the subscription's five-hour and seven-day
 utilization with their reset times from the last `rate_limit_event`. That event is not
-documented: when the CLI writes none the utilization stays empty and nothing fails. A
-transcript cut short by the timeout keeps what it holds. When a command the Agent ran in the
-background ends after its answer, the CLI resumes the session for one more turn and writes a
-second result: the record adds up the turns, duration, tokens and denials of every result, and
-takes the first outcome that is not a success. The adapter adds what it knew before
+documented: when the CLI writes none the utilization stays empty and nothing fails.
+
+**Turns** are the model's requests in the Agent's own session, what `max_turns` limits, so
+"N of M turns" compares like with like. The record counts them from the transcript, one per
+message id of the Agent's `assistant` events. It does not take the result's `num_turns`, which
+is another measure: one more than the tool results, so a request that calls three tools in
+parallel adds three to it. In the Vertical slice two executions ended `success` with a
+`num_turns` of 214 and 207, above their limit, after 115 and 130 requests.
+
+A transcript cut short by the timeout keeps what it holds, its requests included. When a
+command the Agent ran in the background ends after its answer, the CLI resumes the session for
+one more request, under a turn limit of its own, and writes a second result: the record adds up
+the turns, duration, tokens and denials of the whole session, and takes the first outcome that
+is not a success. Only there can the turns exceed the limit, by the requests of the resumed
+part. The adapter adds what it knew before
 the Agent started: the Product SHA, every input with its origin and the transcript link.
 
 The record is rendered in

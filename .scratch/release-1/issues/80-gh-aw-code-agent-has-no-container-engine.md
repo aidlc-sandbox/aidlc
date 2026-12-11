@@ -10,10 +10,15 @@ A run on `gh-aw` needs an engine credential in the `agent` environment, which th
 
 **Blocked by:** none
 
-**Status:** needs-triage
+**Status:** wontfix
 
 - [ ] A Code run on `gh-aw` shows whether the tests on Dev Services start, and the result is recorded here
 - [ ] If they do not: the generated workflow gives the build an engine that is no more than another unprivileged user, and a probe run records it
 - [ ] Product documentation: `agents-and-runtimes.md` says what the Agent can run for a service on `gh-aw`
 
 ## Comments
+
+- **Triage, 2026-12-11: not built in the sandbox.** A run on `gh-aw` needs a credential of its
+  engine, which is paid, and the sandbox must cost nothing. Whether the `gh-aw` agent sandbox can
+  give the build a container engine is Early check 3 of the [Roadmap](../../../docs/roadmap.md#early-checks),
+  made in the corporate environment before the first corporate Run.

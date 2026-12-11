@@ -383,9 +383,11 @@ and the Agent may write only what its `writes` allow
 ### When a job fails
 
 Every step of the adapter that fails writes its cause as a step output before it exits: the
-Agent's `max_turns`, the usage limit with its reset, the Agent's `timeout`, an error of its
-session, the path check with the files, a working tree holding agent configuration. The Agent
-record reads a usage-limit stop from the transcript: the CLI ends it as a result of subtype
+Agent's `max_turns`, which the CLI applies to its requests to the model, however many tools each
+one calls
+([the definition becomes the command line](guardrails-and-audit.md#the-definition-becomes-the-command-line)),
+the usage limit with its reset, the Agent's `timeout`, an error of its session, the path check
+with the files, a working tree holding agent configuration. The Agent record reads a usage-limit stop from the transcript: the CLI ends it as a result of subtype
 `success` that is an error, which never counts as a success. Then **`notify`**, a job that runs
 no Agent, turns the cause into the App's "Work item stopped" comment on the pull request, or into
 the run's summary for a proposal
@@ -610,7 +612,7 @@ needs them installed, or another engine that is no more than an unprivileged use
 `DOCKER_HOST` before the Agent starts. The `gh-aw` adapter has none yet, on either engine: its
 place is a step before the Agent, as Copilot's
 [setup steps](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/customize-the-agent-environment)
-are, and it is unverified there.
+are, and it is unverified there: Early check 3 of the [Roadmap](../roadmap.md#early-checks).
 
 The Code Agent on an app installs nothing: the adapter runs `npm ci` before it, from the public
 npm registry. A corporate runner reaches the company's npm mirror instead, with its address in
