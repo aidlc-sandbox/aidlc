@@ -1,0 +1,58 @@
+name: probe-transcripts
+on:
+  pull_request:
+    types: [opened, synchronize]
+permissions:
+  contents: read
+jobs:
+  probe:
+    if: github.head_ref == 'probe-transcripts' && github.actor == 'fabio-vitali'
+    runs-on: ubuntu-latest
+    environment: agent
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --omit=dev --ignore-scripts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: aidlc-sandbox/reference
+          ref: v0.6.0
+          path: reference
+          persist-credentials: false
+      - id: read-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-contents: read
+          permission-pull-requests: read
+          permission-issues: read
+      - id: actions-token
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-actions: read
+      - name: Without the Actions token
+        env:
+          GH_READ_TOKEN: ${{ steps.read-token.outputs.token }}
+          REFERENCE: ${{ github.workspace }}/reference
+        run: node probe/transcripts.ts "$RUNNER_TEMP/none" | tail -3
+      - name: With the Actions token
+        env:
+          GH_READ_TOKEN: ${{ steps.read-token.outputs.token }}
+          GH_ACTIONS_TOKEN: ${{ steps.actions-token.outputs.token }}
+          REFERENCE: ${{ github.workspace }}/reference
+        run: |
+          node probe/transcripts.ts "$RUNNER_TEMP/inputs"
+          du -sh "$RUNNER_TEMP/inputs/transcripts" || true
+          find "$RUNNER_TEMP/inputs/transcripts" -type f | head -50
+          find "$RUNNER_TEMP/inputs/transcripts" ! -type f ! -type d | head
