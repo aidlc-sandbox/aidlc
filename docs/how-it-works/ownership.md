@@ -53,7 +53,9 @@ closed team in the organization; in the sandbox one person holds it with every o
 
 A Delivery repository created before the Role existed keeps the CODEOWNERS and the team access
 it was created with, as below: there the Retrospective falls to the default owner, the
-operator. In the sandbox that is the same person, so nothing is migrated by hand.
+operator. In the sandbox that is the same person, so nothing is migrated by hand. Its ruleset
+does not require the [Retrospective check](artifact-checks.md#the-retrospective) either, which
+runs there without being required; in the sandbox it is added by hand when needed.
 
 ## What is not derived
 

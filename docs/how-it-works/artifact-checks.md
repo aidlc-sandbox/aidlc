@@ -1,11 +1,13 @@
-# Artifact checks: coverage, the Catalog consultation, Architecture, stories and designs
+# Artifact checks: coverage, the Catalog consultation, Architecture, stories, designs and the Retrospective
 
 These checks read the Artifacts of a Delivery repository and fail a pull request that silently
 drops a rule of the specification, skips a Catalog entry, cites a Standards rule that does not
 exist, proposes a Target that cannot be created, gives a Task an operation no Contract has or
-leaves a state of a screen undrawn
+leaves a state of a screen undrawn, and a Retrospective that leaves a recorded problem
+unexplained
 ([ADR-0009](../adr/0009-a-stage-sees-only-the-reference-material-it-is-entitled-to.md),
-[ADR-0010](../adr/0010-the-product-configuration-is-the-single-source.md)). Each
+[ADR-0010](../adr/0010-the-product-configuration-is-the-single-source.md),
+[ADR-0018](../adr/0018-a-run-is-followed-by-a-retrospective-that-changes-nothing-outside-its-delivery-repository.md)). Each
 is a pure core over the parsed front matter, with a thin executor run from the root of the
 Delivery repository. The Skills' self-checks call the same executors, so an Agent sees the
 same verdict the Gate will.
@@ -31,6 +33,8 @@ flowchart LR
   stories --> designsCheck[Designs check]
   manifest --> designsCheck
   designs[/Design proposals: design.md, mocks, screens/] --> designsCheck
+  retrospective[/Retrospective: findings/] --> retrospectiveCheck[Retrospective check]
+  pack[/Evidence pack: events, applied Improvements/] --> retrospectiveCheck
 ```
 
 ## Coverage
@@ -167,6 +171,45 @@ Which `ds-` tags exist is the static kit's knowledge: the
 [renderer](agents-and-runtimes.md#design-the-rendered-images) fails on a tag the kit does not
 draw.
 
+## The Retrospective
+
+`product/scripts/retrospective-check.ts` reads the front matter of `docs/retrospective.md` and
+the [evidence pack](measuring.md#the-evidence-pack) committed next to it as
+`docs/retrospective/evidence.json`. Its core is
+[`core/retrospective-check.ts`](../../product/scripts/core/retrospective-check.ts). Without a
+Retrospective it has nothing to check and passes. It never judges whether a cause is right:
+that is the Gate's, where the [Product steward](ownership.md#the-product-steward) asks for
+changes when a Finding is wrong.
+
+It fails on:
+
+- an event of the pack that no Finding cites in its `evidence`;
+- a missing or malformed pack, which the Retrospective cannot explain;
+- `findings` missing or not a list, a Finding that is not a mapping, and a duplicate `id`;
+- an `id` of the Retrospective that is not `<code>-RETRO`, and a Finding's `id` or an
+  `improvement` that is not `<code>-Fnn` or `<code>-Inn` with that code;
+- an unknown `kind`, which is `friction` or `missed-by-gate`, and a `cause` that is not one of
+  the core's `CAUSES`. Planning and Architecture are never a cause: inside a Run an Amendment
+  already corrected them;
+- a `friction` Finding with no `evidence`, and `evidence` that names an event the pack does not
+  hold;
+- a `missed-by-gate` Finding whose `breaks` does not name the approved `artifact` and the
+  self-check item or Standards `rule` it breaks;
+- a cause that lands on one file (`standards`, `catalog`, `devkit`, `agent-definition`, `skill`,
+  `instruction-file`, `configuration`) with no `target`; a `target` that is not a `repository`
+  and a `path`, or names a repository other than the Home and the Reference repository whose
+  Improvements the pack read;
+- an `improvement` on a Finding whose cause is `none`;
+- Findings that share an `improvement` with a different `cause` or `target`;
+- a `recurred-after` that names no applied Improvement of the pack, or one that did not change
+  the Finding's `target` before its earliest event;
+- a `friction` Finding with no `recurred-after` whose `target` an applied Improvement changed
+  before the Finding's earliest event.
+
+Dates compare as instants: a commit's date carries its offset, an event's is UTC. Every orphan
+event is named with its kind and link, and every malformed Finding with each of its problems,
+so the Revision knows all there is to fix.
+
 ## Where they run
 
 The executors print one line per problem, as a GitHub annotation inside Actions, and exit
@@ -194,6 +237,12 @@ non-zero. They need the Product's dependencies installed, because they parse YAM
   on every pull request, and on a Design pull request, `aidlc/design/<epic>`, or an Amendment
   of a design proposal, `aidlc/amend/design/<epic>-<n>`, also `<epic> --rendered`.
 - The Skill `design-proposal` runs `design.ts <epic>` in its self-check.
+- The Retrospective check is the required check `retrospective` of every Delivery repository,
+  run on every pull request with no token. Without a Retrospective it passes, except on the
+  Retrospective's own pull request, `aidlc/retrospective/<code>`, which fails without one. A
+  Delivery repository created before the check existed runs it from the same reusable workflow,
+  but its ruleset does not require it: nothing migrates a created repository
+  ([Who approves what](ownership.md#the-product-steward)).
 
 ## Portability
 
@@ -201,4 +250,5 @@ The checks read files only, with no call to GitHub, so they run the same on GitH
 Cloud. There the Reference repository is private, and the checkout of it in the Delivery
 repository's checks needs a token that can read it. When Catalog entries move to their own repositories, only the executor changes: it
 follows the Catalog index to each entry's `capabilities.md` wherever that lives, and the core
-is untouched.
+is untouched. The Retrospective check reads only the Delivery repository, so it needs no token
+anywhere; on `gh-aw` the Retrospective and its pack are the same files.
