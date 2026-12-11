@@ -5,7 +5,8 @@ A [Gate](../../GLOSSARY.md#workflow) is an ordinary pull request review
 owning [Roles](../../GLOSSARY.md#workflow) review with native gestures, and a person merges.
 This page follows the loop from the reviewer's side: the proposal and the body of the pull
 request, then what a review starts. A decision taken in Jira reaches the pull request as a
-review by a Proxy reviewer ([Jira](jira.md#how-a-decision-is-recorded)).
+review by a Proxy reviewer ([Jira](jira.md#how-a-decision-is-recorded)). What each Role does at
+its Gate at Northwind Lending is in the Adoption guide's [Roles](../adoption/roles.md).
 
 ## The Gate loop
 
