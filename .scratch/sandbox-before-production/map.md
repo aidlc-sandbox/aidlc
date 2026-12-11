@@ -1,0 +1,72 @@
+# Sandbox before production map
+
+Label: wayfinder:map
+
+## Destination
+
+Nothing is left to decide about what the sandbox still builds or verifies, at no cost, before
+the Product moves to the corporate environment. The map ends with an ordered list of
+implementation tickets, each ready for an agent, and with the decision on the `max_turns` tuned
+on 2026-12-10. Every Wave 0 item of the [Roadmap](../../docs/roadmap.md#wave-0-before-production)
+that stays with the corporate environment says why, once.
+
+## Notes
+
+**Read first:** the [Roadmap](../../docs/roadmap.md) (Wave 0), the
+[register of cuts](../release-1/cuts.md), the closed tickets
+[Run the Vertical slice](../release-1/issues/74-run-the-vertical-slice.md),
+[The Code Agent builds a service inside the Bash sandbox](../release-1/issues/79-code-agent-builds-the-service-inside-the-sandbox.md),
+[The `gh-aw` Code Agent's build has no container engine](../release-1/issues/80-gh-aw-code-agent-has-no-container-engine.md),
+[An execution ends `success` above its turn limit](../release-1/issues/81-an-execution-ends-above-its-turn-limit.md),
+[The Retrospective of the Vertical slice](../evaluation-stage/issues/08-the-retrospective-of-the-vertical-slice.md),
+and the merged Retrospective `docs/retrospective.md` of `aidlc-sandbox/depreciation`
+(Improvements DEP-I01 to DEP-I05). Use `GLOSSARY.md`'s terms.
+
+**Skills:** grilling tickets call `grilling` and `domain-modeling`; research tickets call
+`research`; task tickets that hand the developer a checklist can use `wizard`.
+
+**This map plans, it does not build.** Each answer decides; the building is a later effort
+made of the tickets the last ticket of this map orders.
+
+**Standing preferences**
+
+- **Zero cost.** The Claude subscription, already paid, counts as zero, as do GitHub Free and
+  Jira Free. No API credit is bought and no paid plan is started, unless
+  [Spend or not](issues/03-spend-or-not.md) decides otherwise. Check every sign-up for a
+  silent paid trial.
+- Every answer ends with a **Portability** line.
+- A ticket that takes up a Cut says so; its implementation ticket revises the Roadmap and the
+  register of cuts in the same pull request.
+- All repository content is in English; the company is Northwind Lending. The Product never
+  polls.
+
+**Ready to hand off** (decided elsewhere, no decision ticket; the last ticket only orders them)
+
+- A security analyzer of workflows (`zizmor`), as the register of cuts says.
+- DEP-I01 (refused shell forms in `product/AGENTS.md`), DEP-I04 ("skipped", not "failed") and
+  DEP-I05 (the app template's test timeout), as the merged Retrospective of `depreciation` says.
+
+## Decisions so far
+
+- [`awf` without an engine](issues/01-awf-without-an-engine.md): partly; `awf` runs alone at no cost, the generated strict profile gives the Agent no container engine, two candidate routes to probe
+- [What a small spend would buy](issues/02-what-a-small-spend-would-buy.md): 10–15 USD of API credit settles the four `gh-aw` items; Copilot only for Early check 1 (Pro has no Opus); Early check 2 stays corporate
+
+## Not yet specified
+
+- **The Agent record on `gh-aw`** (duration, turns, tokens, denials): built and verified on
+  real runs only if [Spend or not](issues/03-spend-or-not.md) buys an engine; otherwise it stays
+  with the corporate environment.
+- **How a service's build gets a container engine on `gh-aw`** (Early check 3, ticket 80):
+  route A, route B or neither, once [Probe `awf` without an engine](issues/14-probe-awf-without-an-engine.md)
+  has run; confirmed on the real path only if Spend or not buys an engine.
+- **Early check 1 and the turn count on `gh-aw`:** only if Spend or not buys Copilot.
+
+## Out of scope
+
+- Waves 1 to 4 and the Unscheduled Cuts: an Accepted risk is signed, not built, before
+  production. An Unscheduled Cut comes in only if a sandbox check promotes it.
+- The Wave 0 items only the corporate environment can settle: Early checks 2, 4 to 9 and 11;
+  a real Maven archetype and scaffolder; the four **sandbox** verifications of the Devkit; the
+  Vertical slice on `gh-aw` (the acceptance pass).
+- A network allow-list on the Claude Code adapter: the corporate runtime is `gh-aw`, whose
+  firewall is the Blocker; the Claude Code adapter stays the sandbox's test bench.
