@@ -55,6 +55,7 @@ made of the tickets the last ticket of this map orders.
 - [What a small spend would buy](issues/02-what-a-small-spend-would-buy.md): 10–15 USD of API credit settles the four `gh-aw` items; Copilot only for Early check 1 (Pro has no Opus); Early check 2 stays corporate
 - [Spend or not](issues/03-spend-or-not.md): nothing is spent; the paid items go to the corporate environment, the Agent record on `gh-aw` is built from ticket 73's logs, the Early checks become a procedure, and a preflight for every environment is a new ticket
 - [Early check 10 in the sandbox](issues/04-early-check-10-in-the-sandbox.md): passes; under the ruleset GitHub refuses (422) an approval for a superseded commit, because of `dismiss_stale_reviews_on_push`, and the Proxy reviewer can dismiss its own review (200)
+- [Closing the review window](issues/05-closing-the-review-window.md): no dismissal by the Product; the ruleset's stale dismissal closes it, the preflight verifies the parameter, `record` ends green on a 422 for a moved head, a stale Request changes is accepted (fails closed)
 
 ## Not yet specified
 
