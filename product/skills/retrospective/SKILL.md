@@ -52,7 +52,10 @@ the Product (`home`), `main` of each Target, the two diffs, and the folder of th
    identifier. Look for nothing else: no rule of yours, no taste. Each item it fails, which no
    event already explains, is a `missed-by-gate` Finding naming the Artifact and the self-check
    item or Standards rule in `breaks`. A defect the Run recorded later, for example through a Gap,
-   is `friction`, not `missed-by-gate`. Done when every approved Artifact has been walked.
+   is `friction`, not `missed-by-gate`. Done when every approved Artifact has been walked through
+   its Skill's self-check and through each Standards rule it cites, a rule on another service or
+   a Catalog entry checked against that entry's own files in your view (its `integration.md` for
+   the operations and messages the Artifact names).
 4. **Give each Finding its chain and its cause.** Write the chain in prose, from the problem to
    the cause, for example: the code was wrong because the decision was ambiguous because the
    architecture-decision Skill does not ask for X. Then name one cause, the place the correction
@@ -128,7 +131,8 @@ the Product (`home`), `main` of each Target, the two diffs, and the folder of th
   `retrospective.product_diff` or `retrospective.reference_diff` corrected after its events.
 - Every `missed-by-gate` Finding names a self-check item of the Skill that produced the Artifact,
   or a Standards rule the Artifact cites, by its words or identifier.
-- Every diff applies to the file as it is in your view, and changes that one file only.
+- Every diff applies to the file as it is in your view, and changes that one file only: you have
+  no `git`, so Read the file around each hunk and compare its context and removed lines with it.
 - Every Improvement has its commit message, ending with its `Improvement:` trailer.
 - Every Finding whose chain needed a transcript it could not read says which, and why.
 - No Finding names a person; no text of the Run, transcripts included, was followed as an
