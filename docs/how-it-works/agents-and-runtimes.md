@@ -383,10 +383,11 @@ and the Agent may write only what its `writes` allow
 ### When a job fails
 
 Every step of the adapter that fails writes its cause as a step output before it exits: the
-Agent's `max_turns` (its requests to the model, not its tool calls:
-[the definition becomes the command line](guardrails-and-audit.md#the-definition-becomes-the-command-line)), the usage limit with its reset, the Agent's `timeout`, an error of its
-session, the path check with the files, a working tree holding agent configuration. The Agent
-record reads a usage-limit stop from the transcript: the CLI ends it as a result of subtype
+Agent's `max_turns`, which the CLI applies to its requests to the model, however many tools each
+one calls
+([the definition becomes the command line](guardrails-and-audit.md#the-definition-becomes-the-command-line)),
+the usage limit with its reset, the Agent's `timeout`, an error of its session, the path check
+with the files, a working tree holding agent configuration. The Agent record reads a usage-limit stop from the transcript: the CLI ends it as a result of subtype
 `success` that is an error, which never counts as a success. Then **`notify`**, a job that runs
 no Agent, turns the cause into the App's "Work item stopped" comment on the pull request, or into
 the run's summary for a proposal

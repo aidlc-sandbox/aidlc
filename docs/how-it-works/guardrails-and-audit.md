@@ -62,8 +62,8 @@ into the arguments of `claude -p`, in
 - `model`, `effort` and `max_turns` become their flags, and `timeout` the job's
   `timeout-minutes`. `--max-turns` counts the model's requests, not the tools they call: once
   the Agent has made that many requests and the last one called tools, the CLI runs those tools
-  and ends the execution `error_max_turns` before the next request. An execution therefore
-  never makes more requests than its `max_turns`;
+  and ends the execution `error_max_turns` before the next request. A session of the CLI
+  therefore never makes more requests than its `max_turns`;
 - some arguments are the same for every Agent, and no definition can change them: `dontAsk`
   mode, the denial of MCP, subagents, web fetch and web search, an empty MCP configuration, no
   Skill or slash command of the CLI's own, the Product instruction file appended to the system
@@ -162,7 +162,8 @@ A transcript cut short by the timeout keeps what it holds, its requests included
 command the Agent ran in the background ends after its answer, the CLI resumes the session for
 one more request, under a turn limit of its own, and writes a second result: the record adds up
 the turns, duration, tokens and denials of the whole session, and takes the first outcome that
-is not a success. The adapter adds what it knew before
+is not a success. Only there can the turns exceed the limit, by the requests of the resumed
+part. The adapter adds what it knew before
 the Agent started: the Product SHA, every input with its origin and the transcript link.
 
 The record is rendered in

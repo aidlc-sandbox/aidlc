@@ -205,8 +205,9 @@ itself is in the developer's notes, never where an Agent reads.
 - **Cases 3 and 5** are marked to check by hand.
 
 **Agent usage per Stage.** Per Agent, the Retrospective's included: executions, duration, turns
-(the model's requests, which `max_turns` limits: [the Agent record](guardrails-and-audit.md#the-agent-record))
-and tokens, summed from the Agent records, and the subscription's five-hour and seven-day **utilization deltas**. A delta is
+(the model's requests, which `max_turns` limits:
+[the Agent record](guardrails-and-audit.md#the-agent-record)) and tokens, summed from the Agent
+records, and the subscription's five-hour and seven-day **utilization deltas**. A delta is
 what an execution's window showed at its end less what the previous execution showed in the same
 window, or the whole value in a window that reset since. Any other use of the subscription in
 between counts too, so a delta is an upper bound.

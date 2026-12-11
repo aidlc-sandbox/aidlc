@@ -51,6 +51,8 @@ export type AgentRecord = {
 };
 
 const USAGE_LIMIT = "usage_limit_reached";
+/** The model the CLI gives a message it wrote itself, such as an API error. */
+const SYNTHETIC_MODEL = "<synthetic>";
 
 type Json = Record<string, unknown>;
 
@@ -87,7 +89,7 @@ export function agentRecord(transcript: string): AgentRecord {
     model: text(init?.["model"]) ?? (result ? (Object.keys(asObject(result["modelUsage"]))[0] ?? null) : null),
     outcome: text(result?.["subtype"]),
     durationMs: sum(results.map((r) => r["duration_ms"])),
-    turns: events.length === 0 ? null : requests(events),
+    turns: events.length === 0 ? null : modelRequests(events),
     tokens:
       results.length > 0
         ? {
@@ -116,13 +118,13 @@ export function agentRecord(transcript: string): AgentRecord {
 }
 
 /** The model's requests in the Agent's own session: distinct message ids of its `assistant` events. */
-function requests(events: readonly Json[]): number {
+function modelRequests(events: readonly Json[]): number {
   const ids = new Set<string>();
   for (const event of events) {
     if (event["type"] !== "assistant" || typeof event["parent_tool_use_id"] === "string") continue;
     const message = asObject(event["message"]);
     const id = text(message["id"]);
-    if (id !== null && message["model"] !== "<synthetic>") ids.add(id);
+    if (id !== null && message["model"] !== SYNTHETIC_MODEL) ids.add(id);
   }
   return ids.size;
 }
