@@ -171,3 +171,10 @@ stay; `max_turns` goes from 200 to 300 for `code-service` and `code-app`, and fr
 passed `test`, and was merged (`02b1550`); the stub tree of its branch was probed first from
 `aidlc-sandbox/probe-79` (run 48664422806, skipped, no startup failure). That an execution ended
 `success` above its limit is ticket 81, `needs-triage`. The four criteria are met.
+
+**2026-12-11, after ticket 81.** The turn counts above are the CLI's `num_turns`, one more than
+the tool results, not the model's requests that `max_turns` limits. Read again as requests, the
+two code executions made 115 (`depreciation-service#3`) and 130 (`depreciation-app#3`), well
+under 200, so the limit never failed. Architecture's 86 was the same measure, so its real count
+is lower. The tuning stays as merged until a decision revisits it
+([ticket 81](81-an-execution-ends-above-its-turn-limit.md)).
