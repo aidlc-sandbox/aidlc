@@ -9,7 +9,8 @@
 //   of it to the agent job as files (`RETROSPECTIVE_INPUTS`).
 // - The agent job copies into the Agent's view the whole Product at the execution's SHA (`home/`:
 //   everything under `product/` and the Home repository's workflows, nothing of the tooling that
-//   builds the repository), `main` of every Target (`targets/<id>/`) and the two diffs (`input/`).
+//   builds the repository), `main` of every Target (`targets/<id>/`), the two diffs (`input/`)
+//   and the transcripts `read` downloaded (`transcripts/<run>/<artifact>/`, transcripts.ts).
 //   For a proposal it commits the pack into the working tree before the Agent starts, on a path
 //   the Agent may not write; a Revision finds it on its branch and reuses it.
 // - `publish` commits the pack first, as the adapter's own commit, then the Agent's change.
@@ -19,6 +20,7 @@ import type { EvidencePack } from "./evidence-pack.ts";
 import { readGaps } from "./gaps.ts";
 import { EVIDENCE_PACK, RETROSPECTIVE } from "./retrospective-check.ts";
 import { environmentForOrganization } from "./stub-dispatches.ts";
+import { TRANSCRIPT_FILES, TRANSCRIPTS_FOLDER } from "./transcripts.ts";
 
 export { EVIDENCE_PACK, RETROSPECTIVE };
 
@@ -45,7 +47,11 @@ export const RETROSPECTIVE_INPUTS = {
   productDiff: "product.diff",
   referenceDiff: "reference.diff",
   targets: "targets",
+  transcripts: TRANSCRIPTS_FOLDER,
 } as const;
+
+/** A transcript's file in the inputs: `transcripts/<run id>/<artifact>/<file>`, its artifact named `transcript-...`. */
+const TRANSCRIPT_FILE = new RegExp(`^${TRANSCRIPTS_FOLDER}/\\d+/transcript-[A-Za-z0-9._-]+/(${TRANSCRIPT_FILES.map((f) => f.replace(".", "\\.")).join("|")})$`);
 
 /** A Target of the Run whose `main` the Agent reads. */
 export type RetrospectiveTarget = { id: string; kind: string; repository: string; sha: string };
@@ -61,6 +67,8 @@ export type RetrospectiveFacts = {
   reference: string;
   /** The Targets that exist, each at the `main` commit read. */
   targets: RetrospectiveTarget[];
+  /** How many transcripts `read` downloaded, of the executions behind the pack's events. */
+  transcripts: number;
 };
 
 /**
@@ -132,7 +140,8 @@ export type RetrospectiveCopy = { from: "home" | "inputs"; path: string; to: { v
  * Every copy that fills a Retrospective's view and working tree, from the files of the home
  * checkout and of the inputs folder `read` wrote, both relative: the whole Product and the
  * workflows under `home/`, the two diffs under `input/`, each Target's `main` under
- * `targets/<id>/`, and for a proposal the evidence pack into the working tree. A Revision finds
+ * `targets/<id>/`, the transcript files `read` downloaded under `transcripts/` and nothing else
+ * of that folder, and for a proposal the evidence pack into the working tree. A Revision finds
  * the pack on its branch.
  */
 export function retrospectiveCopies(input: {
@@ -155,6 +164,7 @@ export function retrospectiveCopies(input: {
     const files = targetFilesOfView(input.inputFiles.filter((path) => path.startsWith(prefix)).map((path) => path.slice(prefix.length)));
     for (const path of files) copies.push({ from: "inputs", path: `${prefix}${path}`, to: { view: `targets/${target.id}/${path}` } });
   }
+  for (const path of input.inputFiles.filter((p) => TRANSCRIPT_FILE.test(p)).sort()) copies.push({ from: "inputs", path, to: { view: path } });
   if (input.proposal) copies.push({ from: "inputs", path: RETROSPECTIVE_INPUTS.pack, to: { tree: EVIDENCE_PACK } });
   return copies;
 }

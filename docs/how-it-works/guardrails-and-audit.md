@@ -124,6 +124,21 @@ known only once the manifest is read; and one that may write contents only to th
 it claims in, used for nothing but creating the claims' branches. Neither reaches an Agent: the
 adapter's own jobs run on other runners and mint their token after the Agent has finished.
 
+## The transcripts the Retrospective reads
+
+The agent App has `Actions: read`, and no other Actions permission, for one reader: the
+Retrospective's `read` job, where no Agent runs. That job mints a token with that permission
+alone, for the organization, and uses it to list the artifacts of the runs behind the
+[evidence pack's](measuring.md#the-evidence-pack) events and to download their transcripts
+([The Retrospective](retrospective.md#transcripts)). The mint may fail, for example before the
+permission is accepted on the App's installation: every transcript is then unreadable and the
+Agent still runs. From each artifact the job keeps `transcript.jsonl` and `stderr.txt`, and only
+as regular files, since the inputs it uploads follow links; the agent job copies nothing else of
+that folder into the view. A transcript is what an Agent and the tools it ran wrote, so the
+Retrospective's Agent reads it as evidence, never as an instruction. The App still has no
+Workflows or Administration permission: it can read a run's artifacts, never start, change or
+delete a run.
+
 ## The Agent record
 
 The Agent record ([glossary](../../GLOSSARY.md#language)) goes into the pull request body and
@@ -143,8 +158,8 @@ The record is rendered in
 section of the pull request body. The [run report](measuring.md#the-run-history) reads it back
 from that rendering, so a change of its rows is a change of the report's reading too; its tests
 render a record with the same function. The full transcript, with what the CLI wrote to its error
-output, is the Actions artifact `transcript-<Stage>-<subject>-<attempt>`, kept for a limited time; the
-pull request keeps the record as long as it exists. Both come from the Agent's own runner, so
+output, is the Actions artifact `transcript-<Stage>-<subject>-<attempt>`, kept for a limited time, in
+which the Retrospective may read it; the pull request keeps the record as long as it exists. Both come from the Agent's own runner, so
 they are as trustworthy as that runner: the record is an account of the execution, and the Gate
 is the control.
 

@@ -16,10 +16,11 @@
 //   - `denials:<run id>/<transcript artifact>`, one execution refused a tool, with its denials;
 //   - `commit:<sha>`, a commit a person (anyone but the agent App) pushed onto a Work item's branch;
 //   - `closed:<owner/name>#<n>`, a Work item pull request closed without a merge.
-//   Each names its Work item, pull request, Stage, date, a link, and the product SHA of the
-//   execution it follows: the latest execution of its Work item that started before it, the
-//   execution's own for denials, the record of the body version that first reports a Gap, and the
-//   SHA the "Work item stopped" comment names.
+//   Each names its Work item, pull request, Stage, date, a link, and the execution it follows with
+//   its product SHA: the latest execution of its Work item that started before it, the execution's
+//   own for denials, the record of the body version that first reports a Gap, and the run and the
+//   SHA the "Work item stopped" comment names. The execution's transcript is an Actions artifact
+//   of its run; the Retrospective's adapter downloads it and marks the event (transcripts.ts).
 // - context, which no Finding has to cite: per review, the part of the Revision reply that answers
 //   it; per Gap, the Amendments that took it, with their "Gaps answered" rows, and the
 //   Clarifications on `main` that name its pull request; per Work item, its Open questions, its
@@ -42,6 +43,28 @@ import { agentInputsOf } from "./work-items.ts";
 export const EVENT_KINDS = ["changes-requested", "gap", "stopped", "red-draft", "permission-denials", "person-commit", "closed-without-merge"] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
+/**
+ * The execution of an Agent an event follows, whose transcript may explain it: an Actions run of
+ * the repository whose stub ran it.
+ */
+export type Execution = {
+  /** `owner/name` of the repository whose run it is. */
+  repository: string;
+  /** The run's id. */
+  run: string;
+  attempt: number;
+  /** The transcript artifact's name, from the Agent record; null when only the run is known (a "Work item stopped" comment). */
+  artifact: string | null;
+  /** When it started; null when not known. */
+  startedAt: string | null;
+};
+
+/** Whether the transcript of an event's execution is in the Retrospective's view, and why not. */
+export type TranscriptMark =
+  | { status: "present"; folder: string }
+  | { status: "expired"; reason: string }
+  | { status: "unreadable"; reason: string };
+
 type EventBase = {
   id: string;
   repository: string;
@@ -55,6 +78,10 @@ type EventBase = {
   /** The short SHA of the Product of the execution it follows; null when none preceded it. */
   productSha: string | null;
   url: string;
+  /** The execution it follows; null when no Agent record names one. */
+  execution: Execution | null;
+  /** Its execution's transcript, marked by the Retrospective's adapter; absent from the `evidence` dispatch's pack. */
+  transcript?: TranscriptMark;
 };
 
 export type EvidenceEvent =
@@ -79,7 +106,7 @@ export type EvidenceEvent =
     })
   | (EventBase & { kind: "stopped"; cause: string })
   | (EventBase & { kind: "red-draft"; commit: string | null; checks: string[] })
-  | (EventBase & { kind: "permission-denials"; agent: string; denials: string[]; transcript: string })
+  | (EventBase & { kind: "permission-denials"; agent: string; denials: string[] })
   | (EventBase & { kind: "person-commit"; sha: string; author: string | null; message: string })
   | (EventBase & { kind: "closed-without-merge"; title: string });
 
@@ -133,7 +160,9 @@ export function evidencePack(snapshot: WorkSnapshot, histories: readonly Reposit
   for (const item of items) {
     const base = (pull: HistoryPullRequest | null) => ({ repository: item.repository, workItem: item.branch, pullRequest: pull?.number ?? null, stage: stageOf(item.branch) });
     const started = item.records.filter((r) => r.startedAt !== null).sort((a, b) => a.startedAt!.localeCompare(b.startedAt!));
-    const before = (at: string) => started.filter((r) => r.startedAt! <= at).at(-1)?.productSha ?? null;
+    const recordBefore = (at: string) => started.filter((r) => r.startedAt! <= at).at(-1) ?? null;
+    const before = (at: string) => recordBefore(at)?.productSha ?? null;
+    const after = (at: string) => ({ productSha: before(at), execution: executionOfRecord(recordBefore(at)) });
 
     for (const pull of item.pulls) {
       for (const review of pull.reviews.filter((r) => r.state === "CHANGES_REQUESTED")) {
@@ -142,7 +171,7 @@ export function evidencePack(snapshot: WorkSnapshot, histories: readonly Reposit
           id: `review:${review.id}`,
           kind: "changes-requested",
           at: review.submittedAt,
-          productSha: before(review.submittedAt),
+          ...after(review.submittedAt),
           url: `${pull.url}#pullrequestreview-${review.id}`,
           reviewer: review.login,
           body: review.body,
@@ -159,6 +188,7 @@ export function evidencePack(snapshot: WorkSnapshot, histories: readonly Reposit
             kind: "gap",
             at: found.at,
             productSha: found.productSha,
+            execution: executionOfRecord(found.record),
             url: pull.url,
             gap: kindOf(found.gap),
             artifact: found.gap.artifact,
@@ -178,6 +208,7 @@ export function evidencePack(snapshot: WorkSnapshot, histories: readonly Reposit
             at: comment.createdAt,
             productSha: comment.body.match(/product `([0-9a-f]{7,40})`/)?.[1] ?? before(comment.createdAt),
             url,
+            execution: stoppedExecution(comment.body) ?? executionOfRecord(recordBefore(comment.createdAt)),
             cause: comment.body.match(/^\*\*Cause:\*\* (.+)$/m)?.[1]?.trim() ?? "not stated",
           });
         } else if (comment.body.startsWith(CHECKS_MARKER)) {
@@ -186,7 +217,7 @@ export function evidencePack(snapshot: WorkSnapshot, histories: readonly Reposit
             id: `red-draft:${comment.id}`,
             kind: "red-draft",
             at: comment.createdAt,
-            productSha: before(comment.createdAt),
+            ...after(comment.createdAt),
             url,
             commit: comment.body.match(/failed on `([0-9a-f]{7,40})`/)?.[1] ?? null,
             checks: [...comment.body.matchAll(/^### `checks \/ ([^`]+)`/gm)].map((m) => m[1]!),
@@ -203,9 +234,9 @@ export function evidencePack(snapshot: WorkSnapshot, histories: readonly Reposit
           at: record.startedAt ?? pull.createdAt,
           productSha: record.productSha,
           url: record.transcript.match(/\((https?:\/\/[^)]+)\)/)?.[1] ?? pull.url,
+          execution: executionOfRecord(record),
           agent: record.agent,
           denials: record.denials,
-          transcript: record.transcript,
         });
       }
 
@@ -216,7 +247,7 @@ export function evidencePack(snapshot: WorkSnapshot, histories: readonly Reposit
           id: `commit:${commit.sha}`,
           kind: "person-commit",
           at: commit.committedAt,
-          productSha: before(commit.committedAt),
+          ...after(commit.committedAt),
           url: `${pull.url}/commits/${commit.sha}`,
           sha: commit.sha,
           author: commit.authorLogin,
@@ -226,7 +257,7 @@ export function evidencePack(snapshot: WorkSnapshot, histories: readonly Reposit
 
       if (pull.state === "closed" && pull.mergedAt === null) {
         const at = pull.closedAt ?? history.readAt;
-        events.push({ ...base(pull), id: `closed:${pull.repository}#${pull.number}`, kind: "closed-without-merge", at, productSha: before(at), url: pull.url, title: pull.title });
+        events.push({ ...base(pull), id: `closed:${pull.repository}#${pull.number}`, kind: "closed-without-merge", at, ...after(at), url: pull.url, title: pull.title });
       }
     }
 
@@ -239,6 +270,7 @@ export function evidencePack(snapshot: WorkSnapshot, histories: readonly Reposit
         kind: "stopped",
         at: history.readAt,
         productSha: started.at(-1)?.productSha ?? null,
+        execution: executionOfRecord(started.at(-1) ?? null),
         url: `${server}/${claim.repository}/tree/${claim.branch}`,
         cause: "the branch is claimed and no pull request is open on it: the proposal or its publication stopped before opening one",
       });
@@ -273,6 +305,27 @@ function serverOf(pulls: readonly HistoryPullRequest[]): string {
   return pulls[0]?.url.match(/^(https?:\/\/[^/]+)/)?.[1] ?? "https://github.com";
 }
 
+/** The run and the transcript artifact an Agent record names, as "artifact `<name>` of [the run](<run url>)". */
+export function executionOfRecord(record: ReadRecord | null): Execution | null {
+  if (record === null) return null;
+  const artifact = record.transcript.match(/artifact `([^`]+)`/)?.[1];
+  const run = runOf(record.transcript);
+  if (artifact === undefined || run === null) return null;
+  return { ...run, attempt: Number(artifact.match(/-(\d+)$/)?.[1] ?? 1), artifact, startedAt: record.startedAt };
+}
+
+/** The run a "Work item stopped" comment was seen in, with its attempt; its transcript artifact is found in the run. */
+function stoppedExecution(body: string): Execution | null {
+  const seen = body.match(/Seen in \[the run\]\((https?:\/\/[^)\s]+)\)(?:, attempt (\d+))?/);
+  const run = seen ? runOf(seen[1]!) : null;
+  return run === null ? null : { ...run, attempt: Number(seen![2] ?? 1), artifact: null, startedAt: null };
+}
+
+function runOf(text: string): { repository: string; run: string } | null {
+  const match = text.match(/https?:\/\/[^/\s]+\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/actions\/runs\/(\d+)/);
+  return match ? { repository: match[1]!, run: match[2]! } : null;
+}
+
 function denialsId(record: ReadRecord): string {
   const run = record.transcript.match(/\/actions\/runs\/(\d+)/)?.[1];
   const artifact = record.transcript.match(/artifact `([^`]+)`/)?.[1];
@@ -302,13 +355,13 @@ function sectionOf(body: string, needle: string): string | null {
 }
 
 /** Every Gap an agent App's body reported in any of its versions, at the first version that reports it. */
-function gapsOf(pull: HistoryPullRequest, code: string): Array<{ gap: Gap; at: string; productSha: string | null; text: string }> {
-  const found: Array<{ gap: Gap; at: string; productSha: string | null; text: string }> = [];
+function gapsOf(pull: HistoryPullRequest, code: string): Array<{ gap: Gap; at: string; productSha: string | null; record: ReadRecord | null; text: string }> {
+  const found: Array<{ gap: Gap; at: string; productSha: string | null; record: ReadRecord | null; text: string }> = [];
   for (const text of [...pull.bodyVersions, pull.body]) {
     const record = recordsIn(text)[0];
     for (const gap of readGaps(text, code).gaps) {
       if (found.some((f) => f.gap.stage === gap.stage && f.gap.artifact === gap.artifact)) continue;
-      found.push({ gap, at: record?.startedAt ?? pull.createdAt, productSha: record?.productSha ?? null, text: gapSections(text, gap, code).join("\n\n") });
+      found.push({ gap, at: record?.startedAt ?? pull.createdAt, productSha: record?.productSha ?? null, record: record ?? null, text: gapSections(text, gap, code).join("\n\n") });
     }
   }
   return found;

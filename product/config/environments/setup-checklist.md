@@ -47,8 +47,9 @@ Each line gives the setting, its value and how to read it back. All of them were
 ## GitHub Apps
 
 10. **Agent App** `aidlc-sandbox-agent`, installed on all repositories: Contents, Issues and
-    Pull requests write, Metadata read, organization Members read; never Workflows, Actions or
-    Administration. Check:
+    Pull requests write, Actions and Metadata read, organization Members read; never Workflows
+    or Administration. Actions read is for the Retrospective's transcripts, accepted on
+    2026-12-11. Check:
     `gh api orgs/aidlc-sandbox/installations -q '.installations[] | {app_slug, permissions}'`.
     A new permission is accepted on the organization's installation, which needs sudo mode.
 11. **Provisioning App** `aidlc-sandbox-provisioning`, installed on all repositories:

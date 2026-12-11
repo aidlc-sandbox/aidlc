@@ -32,7 +32,10 @@
 //     (a Revision reuses the one on its branch), the diffs of the Product and of the Reference
 //     material since the Run began, from full-history checkouts of the home repository
 //     (HOME_HISTORY) and of the Reference repository (REFERENCE_HISTORY), and `main` of every
-//     Target. It prints `inputs=true` when it wrote <out>.
+//     Target. With the agent App's `Actions: read` token (GH_ACTIONS_TOKEN, which may be empty)
+//     it downloads the transcripts of the executions behind the pack's events and marks each
+//     event's transcript in a proposal's pack; a Revision downloads again those its pack marks
+//     present. It prints `inputs=true` when it wrote <out>.
 // In the `agent` job, which runs the Agent:
 //   prepare <home> <tree> <view> <run> [<reference>]
 //     Refuses a working tree that holds agent configuration. Builds the Agent's view from the
@@ -42,7 +45,7 @@
 //     red draft, and starts the body file from the pull request's current body. For Code it
 //     copies the Delivery repository's files the Agent reads into the view. For an Amendment
 //     (INPUTS names that folder) it adds gaps.md. For the Retrospective it adds the Product, the
-//     workflows, every Target's `main` and the two diffs, and for a proposal commits the evidence
+//     workflows, every Target's `main`, the two diffs and the transcripts, and for a proposal commits the evidence
 //     pack in the working tree, locally, so that the patch carries the Agent's change alone.
 //   align <home> <tree>
 //     Code only, after `prepare`: brings the Target's Contract copies in line with the approved
@@ -119,6 +122,8 @@ import { DESIGNS } from "./core/design.ts";
 import { call, github, paged } from "./github.ts";
 import { improvementCommits, readRunSnapshot } from "./run-read.ts";
 import { evidencePack, type EvidencePack } from "./core/evidence-pack.ts";
+import { executionsToRead, executionsToReadAgain, markTranscripts, TRANSCRIPT_RETENTION_DAYS, transcriptCounts } from "./core/transcripts.ts";
+import { readTranscripts } from "./transcript-download.ts";
 import {
   EVIDENCE_PACK,
   PRODUCT_DIFF_PATHS,
@@ -136,7 +141,6 @@ import {
 import type { GhAwFrame } from "./core/gh-aw-publication.ts";
 import { GH_AW_AGENT_OUTPUT, bundleChange, ghAwRequestsProblem, ghAwTransport } from "./core/gh-aw-workflow.ts";
 
-const TRANSCRIPT_RETENTION_DAYS = 30;
 const RUN_FILES = { prompt: "prompt.md", invocation: "invocation.json", transcript: "transcript.jsonl", record: "record.json", canary: "canary.json" };
 const CHANGES_FILES = { patch: "changes.patch", body: "pull-request.md", reply: "revision-reply.md", record: "record.json" };
 const REVISION_FILES = { facts: "revision.json", review: "review.md", body: "pull-request.md", checks: "checks.md", contract: "contract.diff" };
@@ -505,6 +509,7 @@ function prepare(home: string, tree: string, view: string, run: string, referenc
         ? [
             `- the evidence pack \`${work.retrospective.pack}\`${current ? " on the branch" : ", committed locally by the adapter"}; \`main\` of ${work.retrospective.targets.map((t) => `\`${t.repository}\` at \`${t.sha.slice(0, 7)}\``).join(", ") || "no Target"}`,
             `- the changes since the Run began: the Product since ${work.retrospective.since.product ? `\`${work.retrospective.since.product}\`` : "an unknown commit (none)"}, the Reference material since ${work.retrospective.since.reference ? `\`${work.retrospective.since.reference}\`` : "an unknown pin (none)"}`,
+            `- the transcripts of ${work.retrospective.transcript_count} execution${work.retrospective.transcript_count === 1 ? "" : "s"} behind the pack's events`,
           ]
         : []),
       `- Skills: ${c.definition.skills.map((s) => `\`${s}\``).join(", ")}`,
@@ -1226,9 +1231,12 @@ async function readRetrospectiveInputs(c: ReturnType<typeof context>, out: strin
   const productRepository = required("PRODUCT_REPOSITORY");
   const productSha = required("PRODUCT_SHA");
   const delivery = c.repository;
+  // Minted only for the Retrospective, and allowed to fail: without it, every transcript is unreadable.
+  const actionsToken = process.env["GH_ACTIONS_TOKEN"] || null;
   mkdirSync(out, { recursive: true });
 
   let pack: EvidencePack;
+  let transcripts = { count: 0, bytes: 0 };
   if (head === null) {
     const slug = c.environment.github.agent_app;
     if (!slug) fail("the environment file has no value for github.agent_app, whose pull requests the evidence pack reads");
@@ -1237,6 +1245,10 @@ async function readRetrospectiveInputs(c: ReturnType<typeof context>, out: strin
       { repository: productRepository, ref: "main", commits: improvementCommits(homeHistory, "refs/remotes/origin/main") },
       { repository: c.reference.repository, ref: c.reference.tag, commits: improvementCommits(referenceHistory, "HEAD") },
     ]);
+    // The transcripts behind the events, marked on each event before the pack is committed.
+    const read = await readTranscripts(actionsToken, executionsToRead(pack), out, snapshot.history.readAt);
+    transcripts = { count: [...read.marks.values()].filter((m) => m.status === "present").length, bytes: read.bytes };
+    pack = markTranscripts(pack, read.marks);
     writeFileSync(join(out, RETROSPECTIVE_INPUTS.pack), `${JSON.stringify(pack, null, 2)}\n`);
   } else {
     const answer = await github(token, "GET", `/repos/${delivery}/contents/${EVIDENCE_PACK}?ref=${head}`);
@@ -1245,6 +1257,9 @@ async function readRetrospectiveInputs(c: ReturnType<typeof context>, out: strin
     const file = answer.body as { content?: string; download_url?: string | null };
     const text = file.content ? Buffer.from(file.content, "base64").toString("utf8") : await (await fetch(file.download_url!)).text();
     pack = JSON.parse(text) as EvidencePack;
+    // A Revision reuses the pack and its marks: it reads again the transcripts marked present.
+    const read = await readTranscripts(actionsToken, executionsToReadAgain(pack), out, new Date().toISOString());
+    transcripts = { count: [...read.marks.values()].filter((m) => m.status === "present").length, bytes: read.bytes };
   }
 
   // Where the Run began: the Product commit of its first Agent record, and the pin it named.
@@ -1295,7 +1310,8 @@ async function readRetrospectiveInputs(c: ReturnType<typeof context>, out: strin
     targets.push({ ...target, sha });
   }
 
-  const facts: RetrospectiveFacts = { since: { product: sinceProduct, reference: sinceReference }, reference: c.reference.tag, targets };
+  const facts: RetrospectiveFacts = { since: { product: sinceProduct, reference: sinceReference }, reference: c.reference.tag, targets, transcripts: transcripts.count };
+  const marked = transcriptCounts(pack);
   writeFileSync(join(out, RETROSPECTIVE_INPUTS.facts), `${JSON.stringify(facts, null, 2)}\n`);
   summary(
     [
@@ -1304,6 +1320,7 @@ async function readRetrospectiveInputs(c: ReturnType<typeof context>, out: strin
       head === null ? `- the evidence pack: ${pack.events.length} events over ${pack.workItems.length} Work items, ${pack.improvements.applied.length} applied Improvements` : `- the evidence pack of the branch at \`${head.slice(0, 7)}\`, reused`,
       `- the Product since ${sinceProduct ? `\`${sinceProduct}\`` : `nothing: ${first === null ? "no Agent record names a Product commit" : `\`${first}\` is not in the history of \`main\``}`}; the Reference material since ${sinceReference ? `\`${sinceReference}\`` : "nothing"}`,
       `- \`main\` of ${targets.map((t) => `\`${t.repository}\` at \`${t.sha.slice(0, 7)}\``).join(", ") || "no Target"}`,
+      `- ${transcripts.count} transcript${transcripts.count === 1 ? "" : "s"} downloaded (${(transcripts.bytes / (1024 * 1024)).toFixed(1)} MB as artifacts)${actionsToken === null ? ", with no token that may read Actions" : ""}; the pack's events: ${marked.present} present, ${marked.expired} expired, ${marked.unreadable} unreadable`,
     ].join("\n"),
   );
 }

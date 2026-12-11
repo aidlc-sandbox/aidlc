@@ -276,6 +276,7 @@ test("a review that requests changes is an event, with its text and its own line
       stage: "architecture",
       at: "2026-12-07T19:00:00Z",
       productSha: "bbbbbbb",
+      execution: { repository: DELIVERY, run: "2", attempt: 2, artifact: "transcript-architecture-2", startedAt: "2026-12-07T17:50:00Z" },
       url: `https://github.com/${DELIVERY}/pull/2#pullrequestreview-501`,
       reviewer: PERSON,
       body: "Name the events in the past tense.",
@@ -317,6 +318,23 @@ test("a Work item stopped is an event with the cause its comment states and the 
   assert.equal(event.productSha, "ddddddd");
   assert.equal(event.url, `https://github.com/${DELIVERY}/pull/6#issuecomment-602`);
   assert.equal(event.stage, "design");
+});
+
+test("each event names the execution it follows, whose transcript may explain it", () => {
+  const events = evidencePack(snapshot(), HISTORIES).events;
+  const execution = (id: string) => events.find((e) => e.id === id)?.execution;
+  // A review: the latest execution of its Work item that started before it.
+  assert.deepEqual(execution("review:501"), { repository: DELIVERY, run: "2", attempt: 2, artifact: "transcript-architecture-2", startedAt: "2026-12-07T17:50:00Z" });
+  // A stop: the run and the attempt its comment names; the run holds the artifact.
+  assert.deepEqual(execution("stopped:602"), { repository: DELIVERY, run: "66", attempt: 1, artifact: null, startedAt: null });
+  // Denials: the execution's own, in the repository whose stub ran it.
+  assert.deepEqual(execution("denials:7/transcript-code-service-7"), { repository: DELIVERY, run: "7", attempt: 7, artifact: "transcript-code-service-7", startedAt: "2026-12-08T15:40:00Z" });
+  // A Gap: the execution whose body first reported it.
+  assert.equal(execution(`gap:${DELIVERY}#2:planning:DEP-E01`)?.artifact, "transcript-architecture-2");
+  // A claim with no pull request has no Agent record.
+  assert.equal(execution(`stopped:${DELIVERY}:aidlc/stories/DEP-E02`), null);
+  // The `evidence` dispatch's pack marks no transcript.
+  assert.ok(events.every((e) => e.transcript === undefined));
 });
 
 test("a claim with no pull request is a stopped Work item, keyed by its branch", () => {

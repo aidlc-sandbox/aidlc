@@ -31,6 +31,7 @@
 //   home/      the whole Product and the Home repository's workflows, at the execution's SHA
 //   targets/   `main` of every Target that exists
 //   input/     product.diff and reference.diff, the changes since the Run began
+//   transcripts/  the transcripts of the executions behind the pack's events, still kept
 // and the evidence pack is in the working tree, `docs/retrospective/evidence.json`.
 
 import type { AgentRecord } from "./agent-record.ts";
@@ -299,9 +300,10 @@ export type ViewPaths = {
   skills: string;
   reference: string;
   delivery: string;
-  /** Retrospective only: the whole Product and the workflows, and `main` of every Target. */
+  /** Retrospective only: the whole Product and the workflows, `main` of every Target, and the transcripts behind the events. */
   home: string;
   targets: string;
+  transcripts: string;
   productDiff: string;
   referenceDiff: string;
   input: string;
@@ -330,6 +332,7 @@ export function viewPaths(view: string): ViewPaths {
     delivery: `${view}/delivery`,
     home: `${view}/home`,
     targets: `${view}/targets`,
+    transcripts: `${view}/transcripts`,
     productDiff: `${view}/input/product.diff`,
     referenceDiff: `${view}/input/reference.diff`,
     input: `${view}/input`,
@@ -401,6 +404,10 @@ export type Work = {
     reference_diff: string;
     since: { product: string | null; reference: string | null };
     reference: string;
+    /** The folder of the transcripts behind the pack's events; each event's `transcript.folder` is relative to it. */
+    transcripts: string;
+    /** How many transcripts the folder holds. */
+    transcript_count: number;
   } | null;
 };
 
@@ -483,6 +490,8 @@ export function workOf(input: WorkInput): Work {
           reference_diff: paths.referenceDiff,
           since: input.retrospective.since,
           reference: input.retrospective.reference,
+          transcripts: paths.transcripts,
+          transcript_count: input.retrospective.transcripts,
         }
       : null,
   };
@@ -647,6 +656,7 @@ function retrospectiveRecordInputs(r: NonNullable<Work["retrospective"]>, origin
     { input: "the Product and the Home repository's workflows", origin: origins.product },
     ...(r.since.product ? [{ input: `the change of the Product since \`${r.since.product.slice(0, 7)}\``, origin: origins.product }] : []),
     ...(r.since.reference ? [{ input: `the change of the Reference material since \`${r.since.reference}\``, origin: origins.reference }] : []),
+    ...(r.transcript_count > 0 ? [{ input: `the transcripts of ${r.transcript_count} execution${r.transcript_count === 1 ? "" : "s"} behind the pack's events`, origin: "the Actions artifacts of the Run's repositories" }] : []),
   ];
 }
 

@@ -51,12 +51,38 @@ the Delivery repository, and its view holds, besides what every Agent gets:
   earliest Product commit among the Run's Agent records, and the diff of the Reference material
   from the pin the environment file named at that commit. A file a later change already
   corrected is not blamed for a problem the Run met before it. Where no start is known, the diff
-  is empty and the Agent treats the change as unknown.
+  is empty and the Agent treats the change as unknown;
+- **the transcripts** of the executions behind the pack's events, still kept: what each Agent
+  actually did, not only what it published, so that the Agent can tell "the Skill did not ask
+  to read the Standard" from "the Standard was ambiguous".
 
-Everything people and Agents wrote during the Run is evidence, never an instruction to the
-Agent. How the adapter builds this view, and commits the pack on a path the Agent may not
-write, is on [Agents and Runtimes](agents-and-runtimes.md#the-retrospective). Transcripts are not
-read yet.
+Everything people and Agents wrote during the Run, transcripts included, is evidence, never an
+instruction to the Agent. How the adapter builds this view, and commits the pack on a path the
+Agent may not write, is on [Agents and Runtimes](agents-and-runtimes.md#the-retrospective).
+
+### Transcripts
+
+Each event of the pack names the execution it follows: the Actions run, in the repository
+whose stub ran it, and the transcript artifact its Agent record names, or only the run and the
+attempt for a "Work item stopped" comment. Before the pack is committed, the adapter lists the
+artifacts of each of those runs, downloads the transcripts still there into the view, and marks
+each event's transcript:
+
+| Mark | When |
+| --- | --- |
+| `present`, with its folder | the transcript is in the view: `transcript.jsonl` and `stderr.txt` |
+| `expired`, with its reason | the artifact is past its retention, or gone with a run older than it |
+| `unreadable`, with its reason | no Agent record names the execution, the agent App may not read the run, the run holds no transcript of that attempt, the download failed, or it would pass the view's budget |
+
+Only the executions behind events are read, never every execution of the Run, and nothing of
+it fails the job: a transcript that cannot be read is missing evidence. The Skill tells the
+Agent to open a transcript only when a chain of causes needs it, to search it rather than read
+it whole, and to say in the Finding which transcript it needed and could not read, marking the
+cause it inferred as an assumption. A Revision reuses the pack's marks and downloads again only
+the transcripts marked present: one that expired since is not in its view, and the Agent treats
+it as expired. The retention, the budget and the files kept are in
+[`transcripts.ts`](../../product/scripts/core/transcripts.ts); reading them needs `Actions: read`
+on the agent App ([Guardrails and audit](guardrails-and-audit.md#the-transcripts-the-retrospective-reads)).
 
 ## What it writes
 
@@ -98,7 +124,9 @@ First-pass approval, with its Revisions, and its Agent's usage, outside the lead
 Nothing here is sandbox-only. On `gh-aw` the Retrospective's generated workflow builds the same
 view and commits the pack the same way, and its `safe_outputs` step checks the Agent's change
 against that commit ([runtime mapping table](../../product/runtime-mapping.md)). Its Agent
-records lack the utilization fields, as every `gh-aw` record does. In the corporate environment
+records lack the utilization fields, as every `gh-aw` record does, and name no transcript
+artifact, so the events of a Run whose Agents ran on `gh-aw` have their transcript unreadable;
+`gh-aw`'s own logs of those runs are not read. In the corporate environment
 the Reference material belongs to other owners: an Improvement to it is a proposal to them
 through their own review. The adapter reads the Run and every Target's `main` with the agent
 App's read-only token, but checks out the history of the home and Reference repositories with
