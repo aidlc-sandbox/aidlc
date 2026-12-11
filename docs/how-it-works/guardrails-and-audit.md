@@ -1,15 +1,15 @@
 # Guardrails and audit
 
-An [Agent](../../GLOSSARY.md#language) runs build tools that run code it wrote itself, so no
+An [Agent](../../GLOSSARY.md#workflow) runs build tools that run code it wrote itself, so no
 list of allowed commands can hold it. The Product therefore limits what an Agent can reach,
 not what it can run ([ADR-0012](../adr/0012-guardrails-limit-what-an-agent-can-reach-not-what-it-can-run.md)):
 no secret in its process, its inputs and the Product as read-only folders outside the working
 tree, a check of every path it changed before anything is published, and the Gate. The
-[Agent definition](../../GLOSSARY.md#language) keeps the Agent on its task and makes it
+[Agent definition](../../GLOSSARY.md#environments) keeps the Agent on its task and makes it
 portable; it is not the sandbox.
 
 This page describes what the Claude Code
-[Runtime adapter](../../GLOSSARY.md#language)
+[Runtime adapter](../../GLOSSARY.md#environments)
 ([ADR-0007](../adr/0007-the-claude-code-adapter-runs-the-cli-in-the-shape-of-gh-aw.md))
 decides from a definition, a checkout, a diff and a transcript, and where it does it. The
 reusable workflow `agent` that runs it, and what the Agent is given, are on
@@ -158,7 +158,7 @@ The record is rendered in
 section of the pull request body. The [run report](measuring.md#the-run-history) reads it back
 from that rendering, so a change of its rows is a change of the report's reading too; its tests
 render a record with the same function. The full transcript, with what the CLI wrote to its error
-output, is the Actions artifact `transcript-<Stage>-<subject>-<attempt>`, kept for a limited time, in
+output, is the Actions artifact `transcript-<Work item kind>-<subject>-<attempt>`, kept for a limited time, in
 which the Retrospective may read it; the pull request keeps the record as long as it exists. Both come from the Agent's own runner, so
 they are as trustworthy as that runner: the record is an account of the execution, and the Gate
 is the control.

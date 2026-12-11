@@ -9,7 +9,7 @@ value.
 
 ## Reading order
 
-1. [Overview](overview.md): a Run, the five Stages, Artifacts, Roles and Gates.
+1. [Overview](overview.md): a Run, the five Stages, Artifacts, Roles, Gates and the Retrospective.
 2. [The repositories of a Run](repositories.md): the four kinds of repository, starting a Run,
    stubs and their repository dispatches.
 3. [The Run and "next work"](run-and-next-work.md): what wakes an evaluation, what starts each

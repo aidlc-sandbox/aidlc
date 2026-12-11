@@ -213,36 +213,39 @@ so the Revision knows all there is to fix.
 ## Where they run
 
 The executors print one line per problem, as a GitHub annotation inside Actions, and exit
-non-zero. They need the Product's dependencies installed, because they parse YAML.
+non-zero. They need the Product's dependencies installed, because they parse YAML. Which of
+them a Delivery repository's ruleset requires is its baseline
+([reference](reference.md#baseline-per-kind-of-repository)).
 
-- The Plan's coverage is the required check `plan-coverage` of every Delivery repository, run by
+- The Plan's coverage is the check `plan-coverage` of every Delivery repository, run by
   its `checks` stub from the reusable workflow `delivery-checks` on every pull request and push
   to `main`. Until the Plan exists it has nothing to check and passes, except on a Planning
   pull request, which fails without one.
 - The Skill `plan-and-epics` runs the same command in its self-check, so the Planning Agent
   finds an uncovered rule before its pull request opens.
-- The Architecture checks are the required checks `architecture-decisions`,
+- The Architecture checks are the checks `architecture-decisions`,
   `catalog-consultation` and `repository-manifest` of every Delivery repository, from the same
   workflow. Each first checks out the Reference repository at the tag the environment file of
   the organization pins. Before the decisions or the manifest exist they pass, except on an
   Architecture pull request, which fails without them.
 - The Skills `architecture-decision` and `contract` run the same three commands in their
   self-checks, with the Agent's own copy of the Reference material.
-- The stories check is the required check `stories` of every Delivery repository, from the
+- The stories check is the check `stories` of every Delivery repository, from the
   same workflow. It runs `all` on every pull request. On a Stories pull request,
   `aidlc/stories/<epic>`, it also runs the form for that epic, which fails until the epic has
   stories that cover it.
 - The Skill `story-with-tasks` runs `stories.ts <epic>` in its self-check.
-- The designs check is the required check `designs` of every Delivery repository. It runs `all`
+- The designs check is the check `designs` of every Delivery repository. It runs `all`
   on every pull request, and on a Design pull request, `aidlc/design/<epic>`, or an Amendment
   of a design proposal, `aidlc/amend/design/<epic>-<n>`, also `<epic> --rendered`.
 - The Skill `design-proposal` runs `design.ts <epic>` in its self-check.
-- The Retrospective check is the required check `retrospective` of every Delivery repository,
+- The Retrospective check is the check `retrospective` of every Delivery repository,
   run on every pull request with no token. Without a Retrospective it passes, except on the
   Retrospective's own pull request, `aidlc/retrospective/<code>`, which fails without one. A
   Delivery repository created before the check existed runs it from the same reusable workflow,
   but its ruleset does not require it: nothing migrates a created repository
-  ([Who approves what](ownership.md#the-product-steward)).
+  ([Who approves what](ownership.md#the-product-steward)). It was added by hand to the ruleset
+  of the Vertical slice's Delivery repository.
 
 ## Portability
 

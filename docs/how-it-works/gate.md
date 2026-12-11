@@ -1,8 +1,8 @@
 # What happens at a Gate
 
-A [Gate](../../GLOSSARY.md#language) is an ordinary pull request review
+A [Gate](../../GLOSSARY.md#workflow) is an ordinary pull request review
 ([ADR-0001](../adr/0001-pr-review-is-the-only-approval-gate.md)): an Agent proposes, the
-owning [Roles](../../GLOSSARY.md#language) review with native gestures, and a person merges.
+owning [Roles](../../GLOSSARY.md#workflow) review with native gestures, and a person merges.
 This page follows the loop from the reviewer's side: the proposal and the body of the pull
 request, then what a review starts. A decision taken in Jira reaches the pull request as a
 review by a Proxy reviewer ([Jira](jira.md#how-a-decision-is-recorded)).
@@ -48,7 +48,7 @@ the adapter writes the rest ([`pull-request-body.ts`](../../product/scripts/core
 
 1. **The head line**: the Stage, its subject, the Agent and the owning Roles of the paths it
    changed. A Role with a holder who decides in Jira says so, and names the
-   [Proxy reviewer](../../GLOSSARY.md#language) whose review records that decision.
+   [Proxy reviewer](../../GLOSSARY.md#workflow) whose review records that decision.
 2. **A warning**, only when the Agent reported a [Gap](../../GLOSSARY.md#workflow) or an
    [Open question](../../GLOSSARY.md#workflow): how many, and what to do about them. A second
    callout names each Gap whose heading names no Artifact the workflow can amend, since it
@@ -124,7 +124,7 @@ sequenceDiagram
    [Work item](../../GLOSSARY.md#workflow) branch. The stub passes the review to the reusable
    workflow `aidlc` of the home repository, whose `revise` job calls the
    [Claude Code adapter](agents-and-runtimes.md#a-revision) with the pull request's number. It
-   admits the operator, and a [Proxy reviewer](../../GLOSSARY.md#language) for a review only,
+   admits the operator, and a [Proxy reviewer](../../GLOSSARY.md#workflow) for a review only,
    since that is how a decision taken in Jira arrives.
 2. **Reviews close together are answered together.** Revisions of one pull request take turns:
    one runs and at most one waits, and a newer one that arrives replaces the one waiting,
@@ -164,8 +164,9 @@ sequenceDiagram
    warning becomes a `NOTE`. A Gap a merged Amendment answered reads "**Answered** by …" and is
    no longer counted. The head line's owners are those of every file of the pull
    request, and the Agent record and footer are the Revision's. History stays in the replies.
-7. **Approvals lapse.** The ruleset dismisses stale approvals on every push, so nobody's
-   approval covers a commit they have not seen. A "Request changes" review is not dismissed:
+7. **Approvals lapse.** The baseline's ruleset dismisses stale approvals on a push
+   ([reference](reference.md#baseline-per-kind-of-repository)), so nobody's approval covers a
+   commit they have not seen. A "Request changes" review is not dismissed:
    it stays until its reviewer approves.
 
 ### When the Revisions run out
@@ -173,10 +174,11 @@ sequenceDiagram
 A Work item has at most [`revision_limit`](reference.md#other-settings) Revisions, counted from
 the agent App's reply comments on the pull request. At the limit the Work item is stopped: no
 Agent runs, and each new "Request changes" review is answered once with the App's "Work item
-stopped" comment, which names the limit as its cause and gives the ways on. The ways on are a
-push by hand to the branch followed by an approval, or closing the pull request, deleting its
-branch and dispatching the repository's `aidlc` workflow to start the Work item again from
-nothing. A Revision whose job fails gets the same comment with its own cause
+stopped" comment, which names the limit as its cause and gives the ways on: a push by hand to
+the branch followed by an approval; closing the pull request, deleting its branch and
+dispatching the repository's `aidlc` workflow to start the Work item again from nothing, or for
+an Amendment only the close, which refuses it; and, on any Work item but the Retrospective
+itself, the home repository's `retrospective` dispatch, which leaves the Run stopped and looks back on it. A Revision whose job fails gets the same comment with its own cause
 ([Stopped Work items](run-and-next-work.md#stopped-work-items-and-the-ways-on)).
 
 ## Portability

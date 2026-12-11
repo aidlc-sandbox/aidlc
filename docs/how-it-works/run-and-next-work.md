@@ -143,11 +143,12 @@ with one dispatch of the home repository's `scope` workflow, naming the Bounded 
 [`core/scope.ts`](../../product/scripts/core/scope.ts)).
 
 The dispatch opens a pull request on `aidlc/scope/<code>` in the Delivery repository, authored
-by the agent App, that changes only `docs/run.yaml`. The operator owns that path
-([Who approves what](ownership.md)), approves and merges it like any other, and the merge wakes
-the evaluation that starts Stories of each epic now in the Run scope. It is no Work item: no
-Agent runs and nothing claims the branch. The file is a protected path, so no Agent writes it
-either ([Guardrails and audit](guardrails-and-audit.md)).
+by the agent App, that changes only `docs/run.yaml`. The Roles the Approval matrix names for
+that path ([reference](reference.md#approval-matrix), [Who approves what](ownership.md))
+approve it and merge it like any other, and the merge wakes the evaluation that starts Stories
+of each epic now in the Run scope. It is no Work item: no Agent runs and nothing claims the
+branch. The file is among the protected paths ([reference](reference.md#protected-paths)), so
+no Agent writes it either ([Guardrails and audit](guardrails-and-audit.md)).
 
 **`validate`** holds no secret, and refuses, opening nothing, when:
 
@@ -211,8 +212,7 @@ event wakes an evaluation, and calls the reusable workflow `evaluate`
    alone.
 3. **`agent`** runs the Claude Code adapter once per Work item
    ([Agents and Runtimes](agents-and-runtimes.md)). The Agent's commit goes onto the claimed
-   branch. A Stage whose Agent the adapter does not have yet fails in the adapter's `guard`,
-   and its claim stays. An Amendment also receives the pull requests whose Gaps it takes, and a
+   branch. An Amendment also receives the pull requests whose Gaps it takes, and a
    Revision after merged Amendments their numbers; that Revision waits in the queue of its pull
    request, as one started by a review does.
 
@@ -223,27 +223,30 @@ The adapter mints its own token only after its Agent has finished, as for Planni
 A Work item is stopped when its Agent will not start again until a person acts outside the
 review: its last job failed or was cancelled, or its pull request had `revision_limit`
 Revisions ([reference](reference.md)). Waiting for a Role is not stopped, and neither is a red
-draft. Nothing is stored: each state is read back from GitHub.
+draft. Nothing is stored: each state is read back from GitHub. Planning is the one Work item
+that nobody claims: start-run runs it, and its `publish` pushes the branch.
 
 ```mermaid
 stateDiagram-v2
   direction LR
-  [*] --> Claimed: an evaluation creates the branch
+  [*] --> Claimed: an evaluation, or the retrospective dispatch, creates the branch
   Claimed --> Open: the Agent's pull request opens (Code as a draft)
-  Claimed --> ProposalFailed: the agent or publish job fails or is cancelled
+  Claimed --> ProposalFailed: a job of the adapter fails or is cancelled
   ProposalFailed --> Claimed: re-run the failed jobs
-  Open --> Revising: "Request changes"
+  Open --> Revising: "Request changes", or a merged Amendment it asked for
   Revising --> Open: the Revision pushes and replies
   Revising --> Open: nothing newer to answer
   Revising --> RevisionFailed: a job fails or is cancelled, "Work item stopped"
   RevisionFailed --> Revising: re-run the failed jobs, or a new "Request changes"
-  Open --> AtLimit: "Request changes" after revision_limit Revisions, "Work item stopped"
-  AtLimit --> Open: a push by hand
+  Revising --> AtLimit: the Revision that reaches revision_limit replies
+  AtLimit --> AtLimit: "Request changes", "Work item stopped"
   Open --> Merged: approved and merged into main
+  AtLimit --> Merged: a push by hand, approved and merged
+  Open --> ProposalFailed: closed without a merge, its branch kept
   Merged --> [*]
   ProposalFailed --> [*]: delete the branch and dispatch
-  RevisionFailed --> [*]: close, delete the branch and dispatch
-  AtLimit --> [*]: close, delete the branch and dispatch
+  RevisionFailed --> [*]: close (an Amendment), or close, delete the branch and dispatch
+  AtLimit --> [*]: close (an Amendment), or close, delete the branch and dispatch
 ```
 
 | State | Read from | Who says so |
@@ -280,7 +283,9 @@ The ways on are native gestures:
 - **push by hand and approve**, on a pull request;
 - **close the pull request, delete the branch and dispatch the stub with no inputs.** The Work
   item can start again from nothing, with no Revision counted, and the dispatch starts whatever
-  is missing. An Amendment or Code for a changed Contract takes its next number instead;
+  is missing. Code for a changed Contract takes its next number instead;
+- **close an Amendment's pull request**, which refuses the Amendment: the Gaps it takes count as
+  answered, so no Amendment starts again for them, and the assumptions they state stand;
 - **leave the Run stopped and look back on it**: the `retrospective` dispatch of the home
   repository starts its Retrospective
   ([Starting a Retrospective by dispatch](#starting-a-retrospective-by-dispatch)). The
@@ -288,15 +293,17 @@ The ways on are native gestures:
 
 ## Portability
 
-`guard`, `advance` and "next work" are shared by both Runtime adapters: on `gh-aw` only the
-`agent` job changes, to the compiled workflow of the Agent
+`guard`, `advance` and "next work" are shared by both Runtime adapters: on `gh-aw` the `agent`
+and `publish` jobs give way to one job that calls the compiled workflow of the Agent
 ([ADR-0013](../adr/0013-release-1-builds-both-runtime-adapters.md)). The "Work item stopped" comment
-and the stopped states move unchanged. On `gh-aw`, `notify` is a plain job after the compiled
-workflow's agent job, and the causes have to be read from that workflow's own failures; with
-Copilot as the engine, its premium-request limit replaces the usage limit and has its own
-message to recognise. In the corporate environment someone must own stopped Work items, likely
+and the stopped states move unchanged, and `notify` is the same job, after that one. A called
+workflow passes no step's cause, so on `gh-aw` the comment says that the compiled workflow
+failed or was cancelled and points to the run and to `gh aw audit`. With Copilot as the
+engine, its premium-request limit replaces the usage limit and has its own message to
+recognise. In the corporate environment someone must own stopped Work items, likely
 the Tech Lead, and mentioning that Role's team in the comment is a small addition. In the
-corporate environment the repositories are private: the read-only token for the organization
+corporate environment, when its environment file makes the repositories private, the read-only
+token for the organization
 reads them as it reads public ones, but the adapter's checkout of a Target repository from a
 run of another repository needs a token that can read it. The `scope` dispatch has no Agent and
 is the same on both Runtimes; its `validate` reads the Delivery repository with the home

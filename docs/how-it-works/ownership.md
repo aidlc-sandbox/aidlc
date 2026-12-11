@@ -1,7 +1,7 @@
 # Who approves what in a new repository
 
 Every Delivery and Target repository gets its ownership when it is created, derived from the
-[Approval matrix](../../GLOSSARY.md#language) of its kind and the environment's Role-to-team
+[Approval matrix](../../GLOSSARY.md#workflow) of its kind and the environment's Role-to-team
 mapping ([ADR-0010](../adr/0010-the-product-configuration-is-the-single-source.md)). Nobody
 writes a repository's CODEOWNERS or ruleset by hand. [Start-run](repositories.md#starting-a-run)
 derives them for the Delivery repository, and provisioning for each Target repository.
@@ -22,14 +22,18 @@ flowchart LR
   team's handle in the organization; `operator` becomes the operator's login. A path glob
   becomes a pattern anchored at the root, and a folder glob becomes the folder. A glob that
   CODEOWNERS cannot express stops the derivation instead of being changed silently.
-- **The `main` ruleset.** It takes the kind's baseline: code-owner review, stale approvals
-  dismissed, the allowed merge methods, no bypass actor and the kind's required checks, if
-  any. It also forbids deleting `main` and force-pushing to it.
+- **The `main` ruleset.** It takes the kind's baseline: its code-owner review, stale-review
+  dismissal, merge methods, bypass actors and required checks
+  ([reference](reference.md#baseline-per-kind-of-repository)). It also asks for one approval,
+  and forbids deleting `main` and force-pushing to it.
+- **Team access.** Every Role that owns a path of the kind, or is its default owner, gets its
+  team's access on the repository, so that the team counts as a code owner there. Start-run
+  grants it when it creates a Delivery repository, and provisioning when it creates a Target
+  repository.
 - **One `required_reviewers` entry per Role** of the rows that ask for it. A CODEOWNERS line
   with several teams is satisfied by one of them; the entry makes each Role approve. GitHub
   refuses the same team twice in one ruleset, so a Role that owns several such rows gets one
-  entry with all their paths. A row with a single owner Role, such as the repository manifest,
-  keeps its own CODEOWNERS line, and its paths sit in that Role's entry.
+  entry with all their paths. A row with a single owner Role keeps its own CODEOWNERS line, and its paths sit in that Role's entry.
 
 The ruleset names teams by slug. The executor reads each team's id from GitHub and puts it in
 place of the slug just before it creates the ruleset. A Role that has no team in the
@@ -42,7 +46,7 @@ matrix, the baseline or the mapping shows there what every new repository will g
 
 ## The Product steward
 
-The [Product steward](../../GLOSSARY.md#language) is the Role that looks after the Product
+The [Product steward](../../GLOSSARY.md#workflow) is the Role that looks after the Product
 itself. In the Approval matrix of the delivery kind it owns the
 [Retrospective](../../GLOSSARY.md#workflow) and its evidence, and nothing else, so the
 Retrospective passes a Gate like every Artifact
@@ -55,14 +59,12 @@ A Delivery repository created before the Role existed keeps the CODEOWNERS and t
 it was created with, as below: there the Retrospective falls to the default owner, the
 operator. In the sandbox that is the same person, so nothing is migrated by hand. Its ruleset
 does not require the [Retrospective check](artifact-checks.md#the-retrospective) either, which
-runs there without being required; in the sandbox it is added by hand when needed.
+runs there without being required, unless a person adds it to the ruleset by hand, as was done
+for the Vertical slice's Delivery repository.
 
 ## What is not derived
 
 - Changing the matrix does not reach repositories that already exist (a Cut).
-- Team access on the repository is part of the baseline: every Role that owns a path of the
-  kind gets it, so that its team counts as a code owner there. Start-run grants it from the
-  same matrix when it creates the repository.
 
 ## Portability
 
