@@ -28,8 +28,11 @@
 #   repository. `read` builds its evidence pack with that token from the Run's pull requests and
 #   the `Improvement:` trailers (a Revision reuses the pack on its branch), writes the diffs of
 #   the Product and of the Reference material since the Run began from their full histories, and
-#   fetches `main` of every Target. The agent job adds the whole Product, the workflows, the
-#   Targets and the diffs to the view, and commits the pack locally before the Agent; `publish`
+#   fetches `main` of every Target. With its own `actions: read` token it downloads the
+#   transcripts of the executions behind the pack's events, from the Actions artifacts of the
+#   Run's repositories, and marks each event's transcript present, expired or unreadable. The
+#   agent job adds the whole Product, the workflows, the Targets, the diffs and the transcripts
+#   to the view, and commits the pack locally before the Agent; `publish`
 #   commits it first, on a path the Agent may not write.
 # - `publish` runs on a fresh runner, where nothing the Agent ran can still be running: it
 #   applies the patch to a fresh checkout at the same commit, runs the path check, for Design
@@ -270,12 +273,27 @@ jobs:
           permission-pull-requests: read
           permission-issues: read
 
+      # The Retrospective reads the transcripts behind its pack's events, the Actions artifacts of
+      # the Run's repositories. Read-only, its own token, and allowed to fail: without it, `read`
+      # marks every transcript unreadable and the Agent still runs.
+      - name: Mint the agent App's token to read the Run's transcripts
+        if: inputs.stage == 'retrospective'
+        id: actions-token
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-actions: read
+
       - name: Read the reviews and decide whether an Agent runs
         id: read
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
           GH_READ_TOKEN: ${{ steps.read-token.outputs.token }}
+          GH_ACTIONS_TOKEN: ${{ steps.actions-token.outputs.token }}
           # The Retrospective's pack reads the Improvements of the home repository's main.
           PRODUCT_REPOSITORY: ${{ job.workflow_repository }}
           PRODUCT_SHA: ${{ job.workflow_sha }}

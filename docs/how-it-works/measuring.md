@@ -89,7 +89,10 @@ It holds three parts.
 **Events**, the friction a Finding must explain. Each has an identifier that stays the same when
 the history is read again, built on GitHub's own identifiers, so a new review adds one event and
 changes no other. Each also names its Work item, pull request, Stage, date and link, and the
-product SHA of the execution it follows.
+execution it follows, with its product SHA: the Actions run and its transcript artifact, or only
+the run and its attempt for a stopped Work item. The Retrospective's adapter adds to each event
+whether that transcript is present, expired or unreadable
+([Transcripts](retrospective.md#transcripts)); the `evidence` dispatch's pack has no such mark.
 
 | Event | Identifier | Read from |
 | --- | --- | --- |
@@ -102,9 +105,9 @@ product SHA of the execution it follows.
 | A commit a person pushed onto a Work item's branch | `commit:<sha>` | the commits of a Work item's pull request not by the agent App |
 | A Work item pull request closed without a merge | `closed:<owner/name>#<n>` | its state |
 
-The product SHA an event follows comes from the latest execution of its Work item that started
-before it. A Gap's comes from the record in the body version that first reports it, a denial's
-from its own record, and a stopped Work item's from the SHA its comment names.
+The execution an event follows is the latest execution of its Work item that started before it.
+A Gap's is the record in the body version that first reports it, a denial's its own record, and a
+stopped Work item's the run and the SHA its comment names.
 
 **Context**, which no Finding has to cite:
 - for a review, the part of the Revision reply that answers it;

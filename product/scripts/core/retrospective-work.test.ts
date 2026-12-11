@@ -37,6 +37,7 @@ const facts: RetrospectiveFacts = {
     { id: "depreciation-service", kind: "service", repository: "aidlc-sandbox/depreciation-service", sha: "1111111aaaaaaa" },
     { id: "depreciation-app", kind: "app", repository: "aidlc-sandbox/depreciation-app", sha: "2222222bbbbbbb" },
   ],
+  transcripts: 2,
 };
 
 const input = {
@@ -105,6 +106,8 @@ test("work.json names the evidence pack in the working tree, the Product, every 
     reference_diff: "/home/runner/work/_temp/aidlc/input/reference.diff",
     since: { product: "b071733", reference: "v0.1.0" },
     reference: "v0.6.0",
+    transcripts: "/home/runner/work/_temp/aidlc/transcripts",
+    transcript_count: 2,
   });
   // Only the Retrospective reads the Run's evidence.
   assert.throws(() => workOf({ ...input, retrospective: undefined }), /only the Retrospective reads the Run's evidence/);
@@ -125,6 +128,7 @@ test("the Agent record lists the pack, each Target's main, the Product and the c
       "the Product and the Home repository's workflows | product at `0123456`",
       "the change of the Product since `b071733` | product at `0123456`",
       "the change of the Reference material since `v0.1.0` | `aidlc-sandbox/reference` at `v0.6.0`",
+      "the transcripts of 2 executions behind the pack's events | the Actions artifacts of the Run's repositories",
       "`standards/index.yaml` | `aidlc-sandbox/reference` at `v0.6.0`",
       "the `retrospective` Agent definition and the Product instruction file | product at `0123456`",
       "Skill `retrospective` | product at `0123456`",
@@ -181,6 +185,27 @@ test("a proposal's view holds the pack, the two diffs, the whole Product and eve
   // Every copy into the view lands inside it.
   const view = viewPaths(input.view);
   for (const copy of copies) if ("view" in copy.to) assert.ok(`${view.view}/${copy.to.view}`.startsWith(`${view.view}/`));
+});
+
+test("the view holds the transcript files read downloaded, and nothing else of their folder", () => {
+  const inputFiles = [
+    "evidence.json",
+    "product.diff",
+    "reference.diff",
+    "transcripts/48757696748/transcript-planning-DEP-1/transcript.jsonl",
+    "transcripts/48757696748/transcript-planning-DEP-1/stderr.txt",
+    "transcripts/48757696748/transcript-planning-DEP-1/notes.md",
+    "transcripts/48757696748/changes-planning-DEP-1/transcript.jsonl",
+    "transcripts/../transcript-x-1/transcript.jsonl",
+    "transcripts/run/transcript-x-1/transcript.jsonl",
+  ];
+  const copies = retrospectiveCopies({ homeFiles: [], inputFiles, targets: [], proposal: true }).filter((c) => c.path.startsWith("transcripts/"));
+  assert.deepEqual(
+    copies.map((c) => ("view" in c.to ? c.to.view : null)),
+    ["transcripts/48757696748/transcript-planning-DEP-1/stderr.txt", "transcripts/48757696748/transcript-planning-DEP-1/transcript.jsonl"],
+  );
+  assert.equal(workOf(input).retrospective?.transcripts, `${input.view}/transcripts`);
+  assert.equal(workOf(input).retrospective?.transcript_count, 2);
 });
 
 test("a Revision reuses the pack on its branch; inputs without the diffs, or a proposal without its pack, are refused", () => {

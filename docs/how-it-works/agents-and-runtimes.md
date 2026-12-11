@@ -350,12 +350,16 @@ and the Agent may write `docs/retrospective.md` alone.
   since then, leaving out the generated `gh-aw` workflows. It fetches `main` of every Target of
   the manifest that exists, with links checked out as plain files holding their target's path,
   since the upload follows links, and refuses a manifest whose Target identifier or repository
-  name could leave its folder. It uploads it all as the execution's inputs
-  ([`retrospective-work.ts`](../../product/scripts/core/retrospective-work.ts)).
+  name could leave its folder. With a token that may only read Actions, minted for this alone and
+  allowed to fail, it downloads the transcripts of the executions behind the pack's events and
+  marks each event's transcript in a proposal's pack; a Revision downloads again those its pack
+  marks present ([Transcripts](retrospective.md#transcripts)). It uploads it all as the
+  execution's inputs ([`retrospective-work.ts`](../../product/scripts/core/retrospective-work.ts)).
 - **`agent`** checks that the Delivery repository is the Run of the code, then adds to the view
   `home/` (everything under `product/` and the home repository's workflows), `targets/<id>/`
-  (each Target's `main`, without agent configuration) and the two diffs, and a `retrospective`
-  entry to `work.json` naming them. For a proposal it writes the pack into the working tree as
+  (each Target's `main`, without agent configuration), the two diffs and `transcripts/<run>/<artifact>/`
+  (the two files kept of each transcript), and a `retrospective` entry to `work.json` naming
+  them. For a proposal it writes the pack into the working tree as
   `docs/retrospective/evidence.json` and commits it locally before the Agent starts, so that the
   patch carries the Agent's change alone.
 - **`publish`** stages the pack again and takes the Agent's change against it, so the
