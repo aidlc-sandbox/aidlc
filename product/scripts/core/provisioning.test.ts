@@ -36,6 +36,8 @@ const deliveryStub = renderSkeleton(readFolder(join(ROOT, "product/skeletons/del
 
 const ROLES = ["architect", "security", "devops", "product-manager", "functional-expert", "ui-ux", "tech-lead", "product-steward"];
 const environment = {
+  runtime: "claude-code",
+  engine: "claude",
   github: {
     organization: "northwind",
     reference_repository: "reference",

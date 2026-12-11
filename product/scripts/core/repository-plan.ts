@@ -6,7 +6,8 @@
 // - the commits, pushed to `main` before the ruleset exists;
 // - write access for every Role team that owns a path of the kind;
 // - the `main` ruleset derived from the Approval matrix and the baseline;
-// - the `agent` environment with its branch policy and the names of its secrets;
+// - the `agent` environment with its branch policy and the names of its secrets, which follow
+//   the environment's Runtime;
 // - Actions retention.
 //
 // The CODEOWNERS of the kind is derived here too, for the caller to put in its first commit.
@@ -49,8 +50,30 @@ export type RepositoryPlan = {
   actionsRetentionDays: number;
 };
 
-/** What the `agent` environment of every Run repository holds, written from `provisioning`. */
-export const AGENT_SECRETS = ["AGENT_CLIENT_ID", "AGENT_PRIVATE_KEY", "CLAUDE_CODE_OAUTH_TOKEN"] as const;
+/** The agent App's credentials, which the `agent` environment of every Run repository holds. */
+const AGENT_APP_SECRETS = ["AGENT_CLIENT_ID", "AGENT_PRIVATE_KEY"] as const;
+
+/** The model token each Runtime's Agent job reads, by `runtime`, then by `engine` for `gh-aw` (ADR-0013). */
+const MODEL_TOKENS: Readonly<Record<string, string | Readonly<Record<string, string>>>> = {
+  "claude-code": "CLAUDE_CODE_OAUTH_TOKEN",
+  "gh-aw": { claude: "ANTHROPIC_API_KEY", copilot: "COPILOT_GITHUB_TOKEN" },
+};
+
+/**
+ * What the `agent` environment of every Run repository holds, written from `provisioning`: the
+ * agent App's credentials and the model token of the environment's Runtime, so that switching
+ * `runtime` or `engine` in the environment file is the whole switch for new repositories.
+ */
+export function agentSecrets(environment: unknown): string[] {
+  const runtime = field(environment, "runtime");
+  const byRuntime = typeof runtime === "string" ? MODEL_TOKENS[runtime] : undefined;
+  if (byRuntime === undefined) throw new Error(`the environment's runtime ${String(runtime)} names no model token`);
+  if (typeof byRuntime === "string") return [...AGENT_APP_SECRETS, byRuntime];
+  const engine = field(environment, "engine");
+  const token = typeof engine === "string" ? byRuntime[engine] : undefined;
+  if (token === undefined) throw new Error(`the environment's engine ${String(engine)} names no model token for ${String(runtime)}`);
+  return [...AGENT_APP_SECRETS, token];
+}
 export const CODEOWNERS = ".github/CODEOWNERS";
 
 const PLACEHOLDER = /__[A-Z][A-Z_]*__/g;
@@ -121,7 +144,7 @@ export function planRepository(args: {
     agentEnvironment: {
       name: "agent",
       deploymentBranches: stringList(field(field(baseline, "agent_environment"), "deployment_branches")),
-      secrets: [...AGENT_SECRETS],
+      secrets: agentSecrets(environment),
     },
     actionsRetentionDays: Number(field(baseline, "actions_retention_days")),
   };

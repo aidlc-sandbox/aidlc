@@ -5,7 +5,7 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import {
-  AGENT_SECRETS,
+  agentSecrets,
   planStartRun,
   renderSkeleton,
   SPECIFICATION,
@@ -28,6 +28,8 @@ const skeleton = readSkeleton(join(ROOT, "product/skeletons/delivery"));
 
 const ROLES = ["architect", "security", "devops", "product-manager", "functional-expert", "ui-ux", "tech-lead", "product-steward"];
 const environment = {
+  runtime: "claude-code",
+  engine: "claude",
   github: {
     organization: "northwind",
     reference_repository: "reference",
@@ -183,8 +185,24 @@ test("the ruleset is the derived one and requires the index-freshness and Plan c
 
 test("the agent environment admits main and pull request merge refs and receives the agent secrets", () => {
   const p = plan(planStartRun(snapshot()));
-  assert.deepEqual(p.agentEnvironment, { name: "agent", deploymentBranches: ["main", "refs/pull/*/merge"], secrets: [...AGENT_SECRETS] });
+  assert.deepEqual(p.agentEnvironment, {
+    name: "agent",
+    deploymentBranches: ["main", "refs/pull/*/merge"],
+    secrets: ["AGENT_CLIENT_ID", "AGENT_PRIVATE_KEY", "CLAUDE_CODE_OAUTH_TOKEN"],
+  });
   assert.equal(p.actionsRetentionDays, 90);
+});
+
+test("the agent environment receives the model token of the environment's Runtime and engine", () => {
+  const copilot = plan(planStartRun(snapshot({ environment: { ...environment, runtime: "gh-aw", engine: "copilot" } })));
+  assert.deepEqual(copilot.agentEnvironment.secrets, ["AGENT_CLIENT_ID", "AGENT_PRIVATE_KEY", "COPILOT_GITHUB_TOKEN"]);
+  const claude = plan(planStartRun(snapshot({ environment: { ...environment, runtime: "gh-aw", engine: "claude" } })));
+  assert.deepEqual(claude.agentEnvironment.secrets, ["AGENT_CLIENT_ID", "AGENT_PRIVATE_KEY", "ANTHROPIC_API_KEY"]);
+});
+
+test("an environment with no Runtime, or no engine for gh-aw, names no model token", () => {
+  assert.throws(() => agentSecrets({ ...environment, runtime: null }), /runtime/);
+  assert.throws(() => agentSecrets({ ...environment, runtime: "gh-aw", engine: null }), /engine/);
 });
 
 test("a specification that breaks the format contract is refused, saying what does not conform", () => {

@@ -19,7 +19,7 @@ import { isAgentConfiguration } from "./agent-configuration.ts";
 import { codeownersFile, planRepository, renderSkeleton, type Commit, type RepositoryPlan, type SnapshotFile } from "./repository-plan.ts";
 import { indexSpecification, renderIndex } from "./specification-index.ts";
 
-export { AGENT_SECRETS, renderSkeleton, type Commit, type RepositoryCreation, type SnapshotFile } from "./repository-plan.ts";
+export { agentSecrets, renderSkeleton, type Commit, type RepositoryCreation, type SnapshotFile } from "./repository-plan.ts";
 
 /** The inputs of the start-run dispatch. */
 export type StartRunRequest = {

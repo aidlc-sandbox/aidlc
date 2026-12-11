@@ -167,7 +167,10 @@ jobs:
           GH_TOKEN: ${{ steps.repository-token.outputs.token }}
           AGENT_CLIENT_ID: ${{ secrets.AGENT_CLIENT_ID }}
           AGENT_PRIVATE_KEY: ${{ secrets.AGENT_PRIVATE_KEY }}
+          # The plan names the model token of the environment's Runtime; the other two are empty.
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           plan="$RUNNER_TEMP/plan.json"
