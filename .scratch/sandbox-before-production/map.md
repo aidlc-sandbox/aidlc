@@ -56,6 +56,7 @@ made of the tickets the last ticket of this map orders.
 - [Spend or not](issues/03-spend-or-not.md): nothing is spent; the paid items go to the corporate environment, the Agent record on `gh-aw` is built from ticket 73's logs, the Early checks become a procedure, and a preflight for every environment is a new ticket
 - [Early check 10 in the sandbox](issues/04-early-check-10-in-the-sandbox.md): passes; under the ruleset GitHub refuses (422) an approval for a superseded commit, because of `dismiss_stale_reviews_on_push`, and the Proxy reviewer can dismiss its own review (200)
 - [Closing the review window](issues/05-closing-the-review-window.md): no dismissal by the Product; the ruleset's stale dismissal closes it, the preflight verifies the parameter, `record` ends green on a 422 for a moved head, a stale Request changes is accepted (fails closed)
+- [A dedicated repository for the call from Jira](issues/06-a-dedicated-repository-for-the-call-from-jira.md): not built in the sandbox; the design (a Relay repository with one Stub that wakes `review` through the agent App) is kept ready, built only if Security finds that others than the operators can edit the rule; the Cut becomes an Accepted risk with an Early check
 
 ## Not yet specified
 
