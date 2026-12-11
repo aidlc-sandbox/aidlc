@@ -205,6 +205,7 @@ itself is in the developer's notes, never where an Agent reads.
 - **Cases 3 and 5** are marked to check by hand.
 
 **Agent usage per Stage.** Per Agent, the Retrospective's included: executions, duration, turns
+(the model's requests, which `max_turns` limits: [the Agent record](guardrails-and-audit.md#the-agent-record))
 and tokens, summed from the Agent records, and the subscription's five-hour and seven-day **utilization deltas**. A delta is
 what an execution's window showed at its end less what the previous execution showed in the same
 window, or the whole value in a window that reset since. Any other use of the subscription in
@@ -220,6 +221,9 @@ in the epics and stories on `main`. Code for a changed Contract has a line of it
   request, since the Agent works before it opens one.
 - The proposal's Agent record is read from the body's earlier versions, since a Revision rewrites
   the body.
+- The Agent records of the Vertical slice's pull requests count turns as the CLI's `num_turns`,
+  one more than the tool results, which is higher than the requests. A report over those pull
+  requests reads them as turns all the same; records written since count requests.
 - The evaluation dispatches the report only when the Run's code is approved, which needs a Run
   scope ([ADR-0018](../adr/0018-a-run-is-followed-by-a-retrospective-that-changes-nothing-outside-its-delivery-repository.md)),
   and a follow-up evaluation never does.

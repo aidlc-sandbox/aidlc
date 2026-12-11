@@ -80,7 +80,8 @@ or Corporate only step stays in the Adoption guide.
    ([Prerequisites](adoption/prerequisites.md), step 2; [Runtime](adoption/runtime.md), step 4).
 3. A container engine for Quarkus Dev Services inside the `gh-aw` agent sandbox. The generated
    workflow gives the Code Agent none today, found by reading
-   ([ticket 80][t80]); the check is whether one can be given.
+   ([ticket 80][t80]); the check is whether one can be given. The sandbox does not make it: a
+   run on `gh-aw` needs a paid engine credential.
 4. Machine accounts and fine-grained tokens allowed under Enterprise Managed Users; if not, the
    gate App fallback of ADR-0014 ([Prerequisites](adoption/prerequisites.md), step 4).
 5. One paid seat per Proxy reviewer ([Prerequisites](adoption/prerequisites.md), step 2).

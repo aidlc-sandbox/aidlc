@@ -9,10 +9,18 @@
 // transcript cut short by the job's timeout has no `result` event and may end in half a line;
 // what it holds is still read.
 //
+// Turns are the model's requests in the Agent's own session, which is what `--max-turns` counts
+// (Claude Code 2.1.337, read from its bundled code and seen in the probe of ticket 81): each is
+// one `message.id` among the `assistant` events, which the CLI writes one per content block. A
+// subagent's events (`parent_tool_use_id`) and the CLI's own `<synthetic>` messages are not the
+// Agent's requests. The result's `num_turns` is another measure: one more than the tool results,
+// so a request that calls three tools in parallel adds three to it, and an execution can end
+// `success` with a `num_turns` above its limit. A transcript cut short still shows its requests.
+//
 // One session may hold several `result` events: when a command the Agent ran in the background
-// ends after its answer, the CLI resumes the session for the notification, with its own turns and
-// result. Turns, duration, tokens and denials are each result's own, so the record adds them up;
-// the outcome is the first that is not `success`, or the last.
+// ends after its answer, the CLI resumes the session for the notification, with its own requests
+// and result, and its own turn limit. Turns, duration, tokens and denials are added up over the
+// whole session; the outcome is the first result that is not `success`, or the last.
 //
 // A stop at the subscription's usage limit is not an outcome of its own. In the pinned CLI
 // (2.1.337, read from its bundled code; not seen live, since reaching the limit would spend the
@@ -79,7 +87,7 @@ export function agentRecord(transcript: string): AgentRecord {
     model: text(init?.["model"]) ?? (result ? (Object.keys(asObject(result["modelUsage"]))[0] ?? null) : null),
     outcome: text(result?.["subtype"]),
     durationMs: sum(results.map((r) => r["duration_ms"])),
-    turns: sum(results.map((r) => r["num_turns"])),
+    turns: events.length === 0 ? null : requests(events),
     tokens:
       results.length > 0
         ? {
@@ -105,6 +113,18 @@ export function agentRecord(transcript: string): AgentRecord {
         }
       : null,
   };
+}
+
+/** The model's requests in the Agent's own session: distinct message ids of its `assistant` events. */
+function requests(events: readonly Json[]): number {
+  const ids = new Set<string>();
+  for (const event of events) {
+    if (event["type"] !== "assistant" || typeof event["parent_tool_use_id"] === "string") continue;
+    const message = asObject(event["message"]);
+    const id = text(message["id"]);
+    if (id !== null && message["model"] !== "<synthetic>") ids.add(id);
+  }
+  return ids.size;
 }
 
 /** The sum of the counts among `values`; null when none is a count. */

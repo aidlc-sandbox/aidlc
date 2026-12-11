@@ -6,7 +6,7 @@ import { agentRecord } from "./agent-record.ts";
 // ones Claude Code 2.1.337 wrote on 2026-12-07, with the fields the record does not read cut.
 
 const init = { type: "system", subtype: "init", model: "claude-sonnet-5-5", tools: ["Bash", "Glob", "Grep", "Read"], mcp_servers: [], permissionMode: "dontAsk" };
-const assistant = { type: "assistant", message: { content: [{ type: "tool_use", id: "toolu_1", name: "Bash", input: { command: "touch made.txt" } }] } };
+const assistant = { type: "assistant", parent_tool_use_id: null, message: { id: "msg_1", model: "claude-sonnet-5-5", content: [{ type: "tool_use", id: "toolu_1", name: "Bash", input: { command: "touch made.txt" } }] } };
 const denied = { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "toolu_1", is_error: true, content: "Permission to use Bash has been denied" }] } };
 
 function rateLimit(fiveHour: number, sevenDay: number) {
@@ -50,7 +50,7 @@ test("the record reads model, duration, turns, tokens and denials from the trans
     model: "claude-sonnet-5-5",
     outcome: "success",
     durationMs: 183_250,
-    turns: 14,
+    turns: 1,
     tokens: { input: 31, output: 9_870, cacheRead: 402_113, cacheCreation: 20_480 },
     utilization: {
       fiveHour: { utilization: 0.15, resetsAt: "2026-12-07T13:50:00.000Z" },
@@ -75,7 +75,7 @@ test("utilization comes from the last rate_limit_event", () => {
 test("without a rate_limit_event the utilization is empty and the rest is still read", () => {
   const record = agentRecord(transcript(init, assistant, denied, result));
   assert.deepEqual(record.utilization, { fiveHour: null, sevenDay: null });
-  assert.equal(record.turns, 14);
+  assert.equal(record.turns, 1);
   assert.equal(record.permissionDenials.length, 2);
 });
 
@@ -88,11 +88,42 @@ test("an event with only one window, as the SDK documents it, fills that window"
   });
 });
 
+// What `--max-turns` counts (Claude Code 2.1.337, read from its bundled code and seen in the probe
+// of ticket 81): the model's requests, each one API round trip. The result's `num_turns` counts
+// one more than the tool results instead, so a request that calls three tools in parallel adds
+// three to it. The CLI writes one `assistant` event per content block, each with the request's
+// message id.
+function request(id: string, ...tools: string[]) {
+  return tools.length === 0
+    ? [{ type: "assistant", parent_tool_use_id: null, message: { id, model: "claude-sonnet-5-5", content: [{ type: "text", text: "Done." }] } }]
+    : tools.map((tool) => ({ type: "assistant", parent_tool_use_id: null, message: { id, model: "claude-sonnet-5-5", content: [{ type: "tool_use", id: tool, name: "Read", input: { file_path: `/w/${tool}` } }] } }));
+}
+function results(...tools: string[]) {
+  return tools.map((tool) => ({ type: "user", parent_tool_use_id: null, message: { content: [{ type: "tool_result", tool_use_id: tool, content: "x" }] } }));
+}
+
+test("turns are the model's requests, as --max-turns counts them, not the result's num_turns", () => {
+  const events = [
+    init,
+    ...request("msg_a", "t1", "t2", "t3"), ...results("t1", "t2", "t3"),
+    ...request("msg_b", "t4", "t5"), ...results("t4", "t5"),
+    ...request("msg_c"),
+    { ...result, num_turns: 6 },
+  ];
+  assert.equal(agentRecord(transcript(...events)).turns, 3);
+});
+
+test("a subagent's requests and the CLI's own error messages are no turns of the Agent", () => {
+  const subagent = { type: "assistant", parent_tool_use_id: "t1", message: { id: "msg_sub", model: "claude-sonnet-5-5", content: [{ type: "text", text: "x" }] } };
+  const synthetic = { type: "assistant", parent_tool_use_id: null, message: { id: "msg_syn", model: "<synthetic>", content: [{ type: "text", text: "API Error" }] } };
+  assert.equal(agentRecord(transcript(init, ...request("msg_a", "t1"), subagent, ...results("t1"), synthetic, result)).turns, 1);
+});
+
 test("an execution stopped at max_turns records why", () => {
   const stopped = { ...result, subtype: "error_max_turns", is_error: true, num_turns: 101, permission_denials: [] };
   const record = agentRecord(transcript(init, assistant, stopped));
   assert.equal(record.outcome, "error_max_turns");
-  assert.equal(record.turns, 101);
+  assert.equal(record.turns, 1);
   assert.deepEqual(record.permissionDenials, []);
 });
 
@@ -102,7 +133,7 @@ test("a transcript cut short has no result: what it has is kept, the rest is emp
     model: "claude-sonnet-5-5",
     outcome: null,
     durationMs: null,
-    turns: null,
+    turns: 1,
     tokens: null,
     utilization: {
       fiveHour: { utilization: 0.4, resetsAt: "2026-12-07T13:50:00.000Z" },
@@ -114,6 +145,7 @@ test("a transcript cut short has no result: what it has is kept, the rest is emp
     usageLimit: null,
   });
   assert.equal(agentRecord("").model, null);
+  assert.equal(agentRecord("").turns, null);
 });
 
 test("without an init event the model comes from the result's model usage", () => {
@@ -131,9 +163,9 @@ const resumed = {
 };
 
 test("a session the CLI resumed after the answer counts every result: turns, duration, tokens and denials", () => {
-  const record = agentRecord(transcript(init, assistant, denied, result, { ...init }, resumed));
+  const record = agentRecord(transcript(init, assistant, denied, result, { ...init }, ...request("msg_r"), resumed));
   assert.equal(record.outcome, "success");
-  assert.equal(record.turns, 15);
+  assert.equal(record.turns, 2);
   assert.equal(record.durationMs, 185_554);
   assert.deepEqual(record.tokens, { input: 35, output: 10_025, cacheRead: 638_232, cacheCreation: 21_717 });
   assert.deepEqual(record.permissionDenials, [
