@@ -161,6 +161,34 @@ function snapshot(change: (s: ReportSnapshot) => void = () => {}): ReportSnapsho
   return s;
 }
 
+/**
+ * The Retrospective, merged after the Run's code: as first proposed, or after one Revision, whose
+ * record the reply holds and the body takes. The adapter's commit of the evidence pack is the App's.
+ */
+function retrospective(revised: boolean): HistoryPullRequest {
+  const proposal = merged(DELIVERY, 8, "aidlc/retrospective/DEP", "retrospective", "2026-12-09T12:00:00Z", "2026-12-10T09:00:00Z", 8, {
+    commits: [
+      { sha: "pack", authorLogin: APP, message: "Evidence pack of the Run DEP", committedAt: "2026-12-09T11:55:00Z" },
+      { sha: "c8", authorLogin: APP, message: "DEP Retrospective: 7 Findings, 4 Improvements", committedAt: "2026-12-09T12:00:00Z" },
+    ],
+  });
+  if (!revised) return proposal;
+  const revision = renderedRecord({ agent: "retrospective", startedAt: "2026-12-09T16:00:00Z", durationMs: 4 * 60_000, run: 18, revision: true });
+  return {
+    ...proposal,
+    bodyVersions: [proposal.body],
+    body: revision,
+    commits: [...proposal.commits, { sha: "c18", authorLogin: APP, message: "DEP Retrospective: 7 Findings, 5 Improvements", committedAt: "2026-12-09T16:04:00Z" }],
+    comments: [{ id: 28, login: APP, body: `${revisionMarker(1)}\n${revision}`, createdAt: "2026-12-09T16:05:00Z" }],
+  };
+}
+
+function withRetrospective(revised: boolean): (s: ReportSnapshot) => void {
+  return (s) => {
+    s.history = { ...s.history, readAt: "2026-12-11T00:00:00Z", pullRequests: [...s.history.pullRequests, retrospective(revised)] };
+  };
+}
+
 /** Replaces one pull request of the history. */
 function withPull(s: ReportSnapshot, repository: string, number: number, change: (p: HistoryPullRequest) => HistoryPullRequest): void {
   s.history = { ...s.history, pullRequests: s.history.pullRequests.map((p) => (p.repository === repository && p.number === number ? change(p) : p)) };
@@ -183,6 +211,16 @@ test("lead time runs from the Delivery repository's first commit to the last cod
   assert.equal(report.leadTime.end, "2026-12-09T09:00:00Z");
   assert.equal(report.leadTime.ms, Date.parse("2026-12-09T09:00:00Z") - Date.parse("2026-12-07T14:00:00Z"));
   assert.deepEqual(report.leadTime.codeWorkItems, { count: 2, of: 2, rate: 1 });
+});
+
+test("the Retrospective, merged after the Run's code, does not lengthen the lead time", () => {
+  const without = runReport(snapshot()).leadTime;
+  const withIt = runReport(snapshot(withRetrospective(true))).leadTime;
+  assert.deepEqual([withIt.start, withIt.end, withIt.ms, withIt.codeWorkItems], [without.start, without.end, without.ms, without.codeWorkItems]);
+  const row = withIt.workItems.find((w) => w.branch === "aidlc/retrospective/DEP")!;
+  assert.deepEqual([row.type, row.state, row.end, row.executions], ["retrospective", "merged", "2026-12-10T09:00:00Z", 2]);
+  assert.match(reportMarkdown(runReport(snapshot(withRetrospective(false)))), /The Retrospective follows the Run's code, so its time is outside the lead time\./);
+  assert.doesNotMatch(reportMarkdown(runReport(snapshot())), /outside the lead time/);
 });
 
 test("lead time is not complete while a code Work item of the Run scope is not merged, or an epic of the scope has no stories", () => {
@@ -230,7 +268,8 @@ test("a Work item's time runs from its first Agent record or pull request to its
 // First-pass approval
 
 test("a Work item merged as first proposed has First-pass approval", () => {
-  const report = runReport(snapshot());
+  const report = runReport(snapshot(withRetrospective(false)));
+  assert.equal(report.firstPassApproval.length, 7);
   for (const row of report.firstPassApproval) assert.deepEqual([row.type, row.firstPass], [row.type, { count: 1, of: 1, rate: 1 }]);
   assert.deepEqual(report.firstPassApproval.find((r) => r.type === "code-app")!.openQuestions, [1]);
 });
@@ -258,6 +297,31 @@ test("a Revision, a person's commit or a second pull request on the branch costs
   assert.deepEqual(again.firstPass, { count: 0, of: 1, rate: 0 });
 });
 
+test("the Retrospective is the seventh type: merged after one Revision it has no First-pass approval", () => {
+  const report = runReport(snapshot(withRetrospective(true)));
+  const row = report.firstPassApproval.find((r) => r.type === "retrospective")!;
+  assert.deepEqual([row.firstPass, row.merged, row.stopped, row.meanRevisions, row.openQuestions], [{ count: 0, of: 1, rate: 0 }, 1, 0, 1, [1]]);
+  for (const other of report.firstPassApproval.filter((r) => r.type !== "retrospective")) assert.deepEqual(other.firstPass, { count: 1, of: 1, rate: 1 }, other.type);
+  assert.match(reportMarkdown(report), /\| Retrospective \| 0 of 1 \(0%\) \| 1 \| 0 \| 1 \| 1 \|/);
+});
+
+test("a Run with no Retrospective yet, or one still open, shows the type with no Work item", () => {
+  const none = runReport(snapshot());
+  const open = runReport(
+    snapshot((s) => {
+      withRetrospective(false)(s);
+      withPull(s, DELIVERY, 8, (p) => ({ ...p, state: "open", mergedAt: null, closedAt: null }));
+    }),
+  );
+  for (const report of [none, open]) {
+    const row = report.firstPassApproval.find((r) => r.type === "retrospective")!;
+    assert.deepEqual([row.firstPass, row.merged, row.stopped, row.meanRevisions, row.openQuestions], [{ count: 0, of: 0, rate: null }, 0, 0, null, []]);
+    assert.match(reportMarkdown(report), /\| Retrospective \| 0 of 0 \| 0 \| 0 \| – \| – \|/);
+  }
+  assert.equal(open.runOver, true);
+  assert.equal(open.leadTime.workItems.find((w) => w.type === "retrospective")!.state, "open");
+});
+
 test("a stopped Work item counts in the denominator and never has First-pass approval; an open one does not count", () => {
   const report = runReport(
     snapshot((s) => {
@@ -281,7 +345,7 @@ test("a stopped Work item counts in the denominator and never has First-pass app
   assert.deepEqual(report.firstPassApproval.find((r) => r.type === "code-service")!.firstPass, { count: 0, of: 0, rate: null });
 });
 
-test("Amendments, Code for a changed Contract and pull requests a person opened are not among the six types", () => {
+test("Amendments, Code for a changed Contract and pull requests a person opened are not among the seven types", () => {
   const report = runReport(
     snapshot((s) => {
       s.history = {
@@ -297,7 +361,7 @@ test("Amendments, Code for a changed Contract and pull requests a person opened 
   );
   assert.deepEqual(
     report.firstPassApproval.map((r) => r.firstPass.of),
-    [1, 1, 1, 1, 1, 1],
+    [1, 1, 1, 1, 1, 1, 0],
   );
   assert.equal(report.leadTime.workItems.some((w) => w.branch === "aidlc/stories/DEP-E02"), false);
   assert.deepEqual(report.consistency.kinds.find((k) => k.kind === "Story")!.amendments, { merged: 1, open: 0, closed: 0 });
@@ -494,6 +558,13 @@ test("Agent usage sums each Agent's records, with the utilization each execution
   assert.deepEqual([row("planning").executions, row("planning").durationMs, row("planning").turns], [1, 60_000, 12]);
   assert.equal(row("design").fiveHourDelta, null);
   assert.equal(row("design").withoutUtilization, 1);
+});
+
+test("Agent usage counts the Retrospective's executions, its proposal's and its Revision's", () => {
+  const report = runReport(snapshot(withRetrospective(true)));
+  const row = report.agentUsage.find((u) => u.agent === "retrospective")!;
+  assert.deepEqual([row.executions, row.durationMs, row.turns], [2, 13 * 60_000, 24]);
+  assert.equal(runReport(snapshot()).agentUsage.some((u) => u.agent === "retrospective"), false);
 });
 
 test("Gaps, Amendments and Clarifications are counted per kind of Artifact", () => {

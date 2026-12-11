@@ -450,16 +450,35 @@ test("each Work item carries its Open questions, its Agent records and the run r
   assert.equal(architecture.questions.length, 1);
 });
 
-test("the pack's counts are the run report's on the shared snapshot", () => {
-  const s = snapshot();
+test("the pack's counts are the run report's on the shared snapshot, the Retrospective's own Work item apart", () => {
+  // The Retrospective's pull request, with a review that requests changes and a person's commit:
+  // the report measures it, the pack it is judged from holds none of it.
+  const s = snapshot((x) => {
+    x.history = {
+      ...x.history,
+      pullRequests: [
+        ...x.history.pullRequests,
+        pull({
+          number: 30,
+          headRef: "aidlc/retrospective/DEP",
+          createdAt: "2026-12-09T12:00:00Z",
+          body: record("retrospective", "2026-12-09T11:50:00Z", 30, "ddddddd0000"),
+          reviews: [{ id: 3001, login: PERSON, state: "CHANGES_REQUESTED", body: "Finding 3 names the wrong cause.", submittedAt: "2026-12-09T13:00:00Z" }],
+          commits: [{ sha: "r1", authorLogin: PERSON, message: "Edit by hand", committedAt: "2026-12-09T13:30:00Z" }],
+        }),
+      ],
+    };
+  });
   const report = runReport(s);
   const pack = evidencePack(s, HISTORIES);
-  assert.deepEqual(pack.firstPassApproval, report.firstPassApproval);
+  assert.deepEqual(pack.firstPassApproval, report.firstPassApproval.filter((r) => r.type !== "retrospective"));
   assert.deepEqual(
     pack.workItems.map(({ questions: _q, records: _r, stage: _s, urls: _u, ...row }) => row),
-    report.leadTime.workItems,
+    report.leadTime.workItems.filter((w) => w.type !== "retrospective"),
   );
   assert.equal(pack.runOver, report.runOver);
+  assert.equal(report.leadTime.workItems.filter((w) => w.type === "retrospective").length, 1);
+  assert.equal(pack.events.some((e) => e.workItem === "aidlc/retrospective/DEP"), false);
 });
 
 test("the pack holds nothing about the planted cases", () => {

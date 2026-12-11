@@ -15,10 +15,12 @@
 //   earlier of its first pull request and its first Agent record's start, to its merge; agent
 //   time is the sum of its Agent records, Gate wait the rest.
 // - First-pass approval, per type (Planning, Architecture, Stories, Design, Code on a service,
-//   Code on an app): merged with no Revision, every commit by the agent App, one pull request on
-//   its branch. The denominator is merged plus stopped. A Work item is one whose branch carried a
-//   pull request of the agent App, or a stopped claim. Amendments and Code for a changed Contract
-//   are counted only in their own section.
+//   Code on an app, and the Retrospective that judges the Run): merged with no Revision, every
+//   commit by the agent App, one pull request on its branch. The denominator is merged plus
+//   stopped. A Work item is one whose branch carried a pull request of the agent App, or a stopped
+//   claim. Amendments and Code for a changed Contract are counted only in their own section. The
+//   Retrospective's Work item is in the Work items and in Agent usage, never in lead time, which
+//   ends at the last code merge.
 // - A pull request is merged only when it was merged into `main`: a branch retargeted to another
 //   base and merged there passed no Gate.
 // - Coverage: the whole-module line coverage of each Target's fresh build, read by the executor.
@@ -103,7 +105,10 @@ export function targetFilesToRead(paths: readonly string[]): string[] {
 // ---------------------------------------------------------------------------------------------
 // The report
 
-export const WORK_ITEM_TYPES = ["planning", "architecture", "stories", "design", "code-service", "code-app"] as const;
+/** The types of the Run's own Work items: what the Retrospective judges. */
+export const RUN_WORK_ITEM_TYPES = ["planning", "architecture", "stories", "design", "code-service", "code-app"] as const;
+/** The types of First-pass approval: the Run's, and the Retrospective, so that the judge is measured too (Retrospective spec, "The run report"). */
+export const WORK_ITEM_TYPES = [...RUN_WORK_ITEM_TYPES, "retrospective"] as const;
 export type WorkItemType = (typeof WORK_ITEM_TYPES)[number];
 
 const TYPE_NAMES: Readonly<Record<WorkItemType, string>> = {
@@ -113,6 +118,7 @@ const TYPE_NAMES: Readonly<Record<WorkItemType, string>> = {
   design: "Design",
   "code-service": "Code on a service",
   "code-app": "Code on an app",
+  retrospective: "Retrospective",
 };
 
 type Count = { count: number; of: number; rate: number | null };
@@ -278,6 +284,7 @@ function typeOf(branch: string, repository: string, manifest: readonly { kind: s
     case "architecture":
     case "stories":
     case "design":
+    case "retrospective":
     case "amendment":
     case "contract-code":
       return item.kind;
@@ -285,9 +292,6 @@ function typeOf(branch: string, repository: string, manifest: readonly { kind: s
       const kind = manifest.find((t) => t.repository === repository)?.kind;
       return kind === "service" ? "code-service" : kind === "app" ? "code-app" : null;
     }
-    // Not one of the Run's types: the run report counts it apart (Retrospective spec, "The run report").
-    case "retrospective":
-      return null;
   }
 }
 
@@ -786,7 +790,9 @@ export function reportMarkdown(report: RunReport): string {
         `| \`${w.branch}\` | \`${w.repository}\` | ${w.pullRequests.map((n) => `#${n}`).join(", ")} | ${w.state} | ${time(w.start)} | ${w.end ? time(w.end) : "–"} | ${minutes(w.agentMs)} (${w.executions}) | ${w.gateWaitMs === null ? "–" : hours(w.gateWaitMs)} |`,
     ),
     "",
-    "Agent time is the sum of the Work item's Agent records; Gate wait is the rest, up to the merge.",
+    lt.workItems.some((w) => w.type === "retrospective")
+      ? "Agent time is the sum of the Work item's Agent records; Gate wait is the rest, up to the merge. The Retrospective follows the Run's code, so its time is outside the lead time."
+      : "Agent time is the sum of the Work item's Agent records; Gate wait is the rest, up to the merge.",
     "",
   );
 

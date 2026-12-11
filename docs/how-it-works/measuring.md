@@ -20,7 +20,7 @@ The workflow `report` runs in the home repository, with the Delivery repository 
   pass that claims the Retrospective. Only an evaluation that an event of a Run repository woke
   sends it, never a follow-up evaluation, so the Retrospective's Agent does not build the report
   twice. The merge of the Retrospective wakes an evaluation that finds the Run over again
-  and sends the last one.
+  and sends the last one, the first to count the Retrospective as merged.
 - **By hand.** The operator dispatches `report` with the name of the Delivery repository. On a
   Run in progress the report is **partial**: it says so at the top, and shows every figure as it
   stands.
@@ -71,7 +71,8 @@ transcript artifact names it once.
 
 A **Work item** is a branch that carried a pull request of the agent App, or a claim that "next
 work" finds stopped. A pull request a person opened on a Work item branch, such as a probe, is
-not one. "Next work" also says, on the same snapshot, whether the Run is over.
+not one. The Retrospective is a Work item too: the report measures it like the others. "Next
+work" also says, on the same snapshot, whether the Run is over.
 
 A pull request counts as **merged** only when it was merged into `main`: a branch retargeted to
 another base and merged there passed no Gate.
@@ -120,7 +121,9 @@ not a trailer. A repository that squashes must keep the trailer in the squash me
 ([ADR-0018](../adr/0018-a-run-is-followed-by-a-retrospective-that-changes-nothing-outside-its-delivery-repository.md)).
 
 The pack holds nothing about the planted cases, and no metric that needs a build (coverage) or
-the code (reuse, traceability). Those stay in the report.
+the code (reuse, traceability). Those stay in the report. It holds nothing about the
+Retrospective's own Work item either, since the pack is what the Retrospective explains: its
+Work items and its First-pass approval are the report's without the Retrospective's.
 
 The operator builds it with a dispatch of the home repository's workflow `evidence`, naming the
 Delivery repository.
@@ -144,14 +147,19 @@ code pull request: the code of each story of the scope on each Target its Tasks 
 epic of the scope has no stories on `main`, or a code Work item is not merged, the lead time is
 not complete, and the report shows the time so far with the code Work items merged. Per Work
 item, the time runs from the earlier of its first pull request and its first Agent record's start
-to its merge: **agent time** is the sum of its Agent records, **Gate wait** the rest.
+to its merge: **agent time** is the sum of its Agent records, **Gate wait** the rest. The
+Retrospective starts once the Run's code is approved, so it never lengthens the lead time: its
+row in the table of Work items has its own agent time and Gate wait, outside the Run's.
 
 **2. First-pass approval**, per type: Planning, Architecture, Stories, Design, Code on a service,
-Code on an app. A Work item has it when merged with no Revision, every commit on its branch by
+Code on an app, and Retrospective, so that a judge whose Findings the Product steward sends back
+shows up Run after Run. A Work item has it when merged with no Revision, every commit on its branch by
 the agent App, and one pull request on its branch. The denominator is merged plus stopped Work
 items: a Work item still open does not count yet. Next to it, the mean Revisions, and the Open
 questions of each first proposal, read from the first version of its body with those decided
-since. Amendments and Code for a changed Contract are counted only in their own section.
+since. Amendments and Code for a changed Contract are counted only in their own section. Every
+report shows the seven types: before the Retrospective is merged, or stopped, its type counts no
+Work item.
 
 **3. Coverage.** The whole-module line coverage of a fresh build of each Target's `main`: JaCoCo
 for a service, Jest for an app. The build is the template's own; when its coverage gate fails
@@ -193,8 +201,8 @@ itself is in the developer's notes, never where an Agent reads.
   code is not merged.
 - **Cases 3 and 5** are marked to check by hand.
 
-**Agent usage per Stage.** Per Agent: executions, duration, turns and tokens, summed from the
-Agent records, and the subscription's five-hour and seven-day **utilization deltas**. A delta is
+**Agent usage per Stage.** Per Agent, the Retrospective's included: executions, duration, turns
+and tokens, summed from the Agent records, and the subscription's five-hour and seven-day **utilization deltas**. A delta is
 what an execution's window showed at its end less what the previous execution showed in the same
 window, or the whole value in a window that reset since. Any other use of the subscription in
 between counts too, so a delta is an upper bound.
