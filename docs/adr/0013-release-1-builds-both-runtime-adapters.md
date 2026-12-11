@@ -142,7 +142,10 @@ Only the runtime part of the move is listed here; the rest of the move is a late
 1. `corporate.yaml`: `runtime: gh-aw`, `engine: copilot`, a pinned `gh-aw` version. Decide
    the remaining `null` values, threat detection and its model included.
 2. Put the Copilot token (`COPILOT_GITHUB_TOKEN`) in the `agent` environment. It gives model
-   access only, and pull requests stay the App's.
+   access only, and pull requests stay the App's. Put it in `provisioning` too: start-run and
+   provisioning write the model token that `runtime` and `engine` name into the `agent`
+   environment of each Run repository they create, and fail when it is missing there (amended
+   on 2026-12-11).
 3. Run the generation script with `engine: copilot` and commit. The drift check passes.
 4. Run one acceptance pass: the same gate loop as the sandbox proof, then the slice with its
    five planted cases.

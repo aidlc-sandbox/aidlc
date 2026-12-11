@@ -579,8 +579,10 @@ Design, and to the Tech Lead.
 
 The corporate environment runs the [`gh-aw` adapter](#how-the-gh-aw-adapter-runs-an-agent)
 ([ADR-0013](../adr/0013-release-1-builds-both-runtime-adapters.md)): the move sets `runtime`,
-`engine` and the pinned versions in its environment file, puts the Copilot token in the `agent`
-environment, regenerates the workflows and commits them. Definitions, Skills, the Product
+`engine` and the pinned versions in its environment file, puts the Copilot token in the home
+repository's `agent` and `provisioning` environments, from which start-run and provisioning
+write it into the `agent` environment of every Run repository they create
+([Starting a Run](repositories.md#starting-a-run)), regenerates the workflows and commits them. Definitions, Skills, the Product
 instruction file, `guard`, the evaluation and the reviewers' gestures do not change, and the
 real Standards replace the synthetic ones without touching a Skill. What `engine: copilot`
 changes is listed as "unverified on Copilot" in the

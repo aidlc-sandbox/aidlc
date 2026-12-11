@@ -97,8 +97,11 @@ token, which sees private repositories too, then:
 4. gives the baseline's access to the team of every Role that owns a path of the delivery kind, applies
    the derived `main` ruleset, creates the `agent` environment with its branch policy and
    Actions retention;
-5. writes the `agent` environment's secrets: the Claude token and the agent App's credentials,
-   which the `provisioning` environment holds for that purpose.
+5. writes the `agent` environment's secrets: the agent App's credentials and the model token of
+   the Runtime and engine the environment file names (the Claude subscription's token for the
+   Claude Code adapter, an API key for `gh-aw` on `engine: claude`, the Copilot token for `gh-aw`
+   on `engine: copilot`), which the `provisioning` environment holds for that purpose. A token
+   the environment file's Runtime needs and `provisioning` lacks fails the job.
 
 **`planning`** then calls the Claude Code adapter, the reusable workflow `agent`, in the home
 repository's own `agent` environment, and the Planning Agent opens the Plan pull request in the
