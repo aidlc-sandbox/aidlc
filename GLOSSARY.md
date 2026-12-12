@@ -261,6 +261,12 @@ _Avoid_: dev environment, test environment
 Northwind Lending's own accounts and services, where the **Product** runs once the company adopts it.
 _Avoid_: production, target
 
+**Preflight**:
+The repeatable check, started by someone and never by a **Run**, that an environment is set up
+as its environment file and the **Product** require. It is the only such check: what no API can
+read it reports to be checked by hand, never as passed.
+_Avoid_: health check, readiness check, early check, setup check
+
 **Home repository**:
 The repository that holds the **Product** and the tooling used to build it. No **Run** writes
 to it: a Run's **Artifacts** and code live in other repositories.
