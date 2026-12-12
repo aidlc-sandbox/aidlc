@@ -63,12 +63,11 @@ made of the tickets the last ticket of this map orders.
 - [Prettier under the scrub](issues/10-prettier-under-the-scrub.md): fixed in the Devkit: the app template's `.prettierignore` lists the names the CLI's sandbox plants, proven by a probe of the pinned CLI (`npm run lint` and `npm run format` exit 0, a badly formatted file still fails); not in the adapter (Prettier reads no environment variable) nor in the Skill
 - [Deployment overlays in the self-check](issues/11-deployment-overlays-in-the-self-check.md): yes, a service's self-check runs `kustomize build` on every overlay and names each failure with its first error line; `kubeconform` stays in `checks / deployment`; `kustomize` is installed into the locked view before the lock on both adapters, from one script that holds the tools' pins; proven by a probe of the pinned CLI
 - [Planted cases 4 and 5](issues/12-planted-cases-4-and-5.md): yes, Run DEP grows on the subscription as the sandbox's last work; DEP-E02 to the service's Code up to the DEP-BR-097 story (no app), DEP-E05 to Stories only; case 5 passes only with a Gap; case 4 promotes the reading-list Cut only for a failure of reading
+- [Probe `awf` without an engine](issues/14-probe-awf-without-an-engine.md): the allow-list holds at no cost; the socket route and route A (confined: pulls through Squid, no egress) both pass the service's 49 tests; three faults (`~/.m2`, `setup-java`'s `settings.xml`, Temurin's truststore) stop every Java build in the generated `code-service`; the agent reaches the runner's listeners ([record](assets/14-what-each-route-printed.md))
 
 ## Not yet specified
 
-- **How a service's build gets a container engine on `gh-aw`** (Early check 3, ticket 80):
-  route A, route B or neither, once [Probe `awf` without an engine](issues/14-probe-awf-without-an-engine.md)
-  has run; its confirmation on the real path is the acceptance pass's.
+Nothing at present.
 
 ## Out of scope
 
