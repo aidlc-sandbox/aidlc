@@ -138,9 +138,9 @@ ecosystems ([Agents and Runtimes](../how-it-works/agents-and-runtimes.md#portabi
   stand in for them: the npm mirror in the runner's npm configuration, the Maven mirror in its
   Maven settings, the two tools mirrored at the URLs of
   [`deploy-tools.ts`](../../product/scripts/deploy-tools.ts), the one script that pins them for
-  the `deployment` check and the agent jobs, and the schemas mirrored. A self-hosted runner, if the company
-  requires one, has Chrome (or `CHROME` naming it), systemd and a rootless Podman, or another
-  container engine that is no more than an unprivileged user, named in `DOCKER_HOST`.
+  the `deployment` check and the agent jobs, and the schemas mirrored. A self-hosted runner, if
+  the company requires one, has Chrome (or `CHROME` naming it), systemd and a rootless Podman, or
+  another container engine that is no more than an unprivileged user, named in `DOCKER_HOST`.
 - **Unverified.** The acceptance pass proves it: a Code Agent on a service and one on an app
   each build green in their own run on `gh-aw`, behind the firewall.
 

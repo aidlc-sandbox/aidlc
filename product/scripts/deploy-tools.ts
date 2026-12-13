@@ -9,19 +9,20 @@
 //   install <dir> [<tool>...]
 //     Downloads each tool (both when none is named), checks its archive against the pinned
 //     SHA-256, and extracts its binary to <dir>/<tool>. A mismatch fails before anything is
-//     extracted.
+//     extracted (core: core/deploy-tools.ts).
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { archiveProblem, toolsToInstall, type Pin } from "./core/deploy-tools.ts";
 
 const KUSTOMIZE = "v5.8.3";
 const KUBECONFORM = "v0.8.0";
 
 /** Each tool's release archive and its published SHA-256; the binary in it has the tool's name. */
-const TOOLS: Record<string, { url: string; sha256: string }> = {
+const TOOLS: Record<string, Pin> = {
   kustomize: {
     url: `https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2F${KUSTOMIZE}/kustomize_${KUSTOMIZE}_linux_amd64.tar.gz`,
     sha256: "cb9e31198d3f63b44848bd0afc4c8efc56e6cfef9c93a4a39a211940e6decd61",
@@ -33,23 +34,20 @@ const TOOLS: Record<string, { url: string; sha256: string }> = {
 };
 
 async function install(dir: string, names: string[]): Promise<void> {
-  const unknown = names.filter((n) => !(n in TOOLS));
-  if (unknown.length > 0) throw new Error(`no pin for ${unknown.join(", ")}: the tools are ${Object.keys(TOOLS).join(", ")}`);
-  if (process.platform !== "linux" || process.arch !== "x64") throw new Error(`the pins are for Linux on x64, not ${process.platform} on ${process.arch}`);
+  const tools = toolsToInstall(TOOLS, names, { platform: process.platform, arch: process.arch });
   mkdirSync(dir, { recursive: true });
   const scratch = mkdtempSync(join(tmpdir(), "deploy-tools-"));
   try {
-    for (const name of names.length > 0 ? names : Object.keys(TOOLS)) {
-      const { url, sha256 } = TOOLS[name]!;
-      const response = await fetch(url);
-      if (!response.ok) throw new Error(`${name}: ${url} answered ${response.status}`);
+    for (const tool of tools) {
+      const response = await fetch(tool.url);
+      if (!response.ok) throw new Error(`${tool.name}: ${tool.url} answered ${response.status}`);
       const archive = Buffer.from(await response.arrayBuffer());
-      const actual = createHash("sha256").update(archive).digest("hex");
-      if (actual !== sha256) throw new Error(`${name}: the archive's SHA-256 is ${actual}, not the pinned ${sha256}`);
-      const file = join(scratch, `${name}.tar.gz`);
+      const problem = archiveProblem(tool, createHash("sha256").update(archive).digest("hex"));
+      if (problem !== null) throw new Error(problem);
+      const file = join(scratch, `${tool.name}.tar.gz`);
       writeFileSync(file, archive);
-      execFileSync("tar", ["-xzf", file, "-C", dir, name]);
-      console.log(`ok   ${name} installed at ${join(dir, name)}, its archive checked against the pinned SHA-256`);
+      execFileSync("tar", ["-xzf", file, "-C", dir, tool.name]);
+      console.log(`ok   ${tool.name} installed at ${join(dir, tool.name)}, its archive checked against the pinned SHA-256`);
     }
   } finally {
     rmSync(scratch, { recursive: true, force: true });

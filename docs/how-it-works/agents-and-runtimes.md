@@ -200,13 +200,13 @@ The Code Work item works in a Target repository, and its callers also name the R
   view (never one on its `PATH`). Every overlay is built, and each one that fails is named with
   the first line of its error; validation with `kubeconform` stays with
   [`checks / deployment`](#the-code-quality-bar), since it needs the Kubernetes schemas from the
-  network. On an app, the self-check runs a check that every template outside the design system's folder uses only
-  `ds-` components, the application's own components and plain HTML for text (FDS-001 of the
-  frontend Standards), as the Design's mocks are checked. No check of the CI overlay runs that
-  one: the Devkit's lint rejects Angular Material, and the Tech Lead sees the rest. The design
-  system's folder is not in an app's `writes`, so its wrappers cannot change. The Agent
-  reviews its change against the Standards, the story and, on an app, the Design before it
-  writes the body.
+  network. On an app, the self-check runs a check that every template outside the design
+  system's folder uses only `ds-` components, the application's own components and plain HTML
+  for text (FDS-001 of the frontend Standards), as the Design's mocks are checked. No check of
+  the CI overlay runs that one: the Devkit's lint rejects Angular Material, and the Tech Lead
+  sees the rest. The design system's folder is not in an app's `writes`, so its wrappers cannot
+  change. The Agent reviews its change against the Standards, the story and, on an app, the
+  Design before it writes the body.
 - **`publish`** brings the Contract copies in line again on the fresh checkout, runs the path
   check on the Agent's change alone (no Contract copy is ever in its `writes`), and with the
   App's token commits twice when the copies changed: the adapter's own commit of the copies,
