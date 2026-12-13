@@ -4,8 +4,8 @@ The rules for the four kinds of input the Product reads: the functional specific
 Standards, the Catalog and the Devkit. For each, what the Product requires, the command that
 checks it where one exists, and a worked example: the synthetic inputs of the sandbox, in the
 Reference repository at its tag
-[`v0.6.0`](https://github.com/aidlc-sandbox/reference/tree/v0.6.0). Their content is invented
-(their [provenance](https://github.com/aidlc-sandbox/reference/blob/v0.6.0/PROVENANCE.md)); their
+[`v0.7.0`](https://github.com/aidlc-sandbox/reference/tree/v0.7.0). Their content is invented
+(their [provenance](https://github.com/aidlc-sandbox/reference/blob/v0.7.0/PROVENANCE.md)); their
 form is what a real input follows.
 
 This page is a reference for the authors of the inputs: it has no marks. The rules are
@@ -57,7 +57,7 @@ normalises one: people do.
 `node product/scripts/specification-index.ts write <specification.md> <CODE> /tmp/specification.index.md`
 prints every line that breaks the contract, or writes the index.
 
-**Worked example:** [`functional-specs/depreciation.md`](https://github.com/aidlc-sandbox/reference/blob/v0.6.0/functional-specs/depreciation.md),
+**Worked example:** [`functional-specs/depreciation.md`](https://github.com/aidlc-sandbox/reference/blob/v0.7.0/functional-specs/depreciation.md),
 code `DEP`, and its index as the Product built it,
 [`depreciation.index.md`](../../checks/golden/specification/depreciation.index.md).
 
@@ -88,8 +88,8 @@ One Markdown file per area, grouped as backend or frontend, each with a row in
 
 **Check:** `npm run check` in the Reference repository.
 
-**Worked example:** [`standards/delivery.md`](https://github.com/aidlc-sandbox/reference/blob/v0.6.0/standards/delivery.md)
-and the [Standards index](https://github.com/aidlc-sandbox/reference/blob/v0.6.0/standards/index.yaml).
+**Worked example:** [`standards/delivery.md`](https://github.com/aidlc-sandbox/reference/blob/v0.7.0/standards/delivery.md)
+and the [Standards index](https://github.com/aidlc-sandbox/reference/blob/v0.7.0/standards/index.yaml).
 Each file opens with its scope, version, status, owner and related Standards, then `## Rules`,
 then `## Exceptions`.
 
@@ -121,8 +121,8 @@ One folder per existing service, `catalog/<id>/`, with two files, and one row in
 **Check:** `npm run check` in the Reference repository for the index; the Delivery repository's
 `checks / catalog-consultation` for every consultation of the entry.
 
-**Worked example:** [`catalog/ledger-postings/`](https://github.com/aidlc-sandbox/reference/tree/v0.6.0/catalog/ledger-postings)
-and the [Catalog index](https://github.com/aidlc-sandbox/reference/blob/v0.6.0/catalog/index.yaml).
+**Worked example:** [`catalog/ledger-postings/`](https://github.com/aidlc-sandbox/reference/tree/v0.7.0/catalog/ledger-postings)
+and the [Catalog index](https://github.com/aidlc-sandbox/reference/blob/v0.7.0/catalog/index.yaml).
 
 ## The Devkit
 
@@ -150,10 +150,10 @@ each entry, how to use it, and every declared deviation from the Standards.
 **Check:** `npm run check` in the Reference repository for the index; the Devkit's own CI for
 the templates, as the synthetic `devkit` workflow does.
 
-**Worked example:** [`devkit/README.md`](https://github.com/aidlc-sandbox/reference/blob/v0.6.0/devkit/README.md),
-the scaffolders [`service-template`](https://github.com/aidlc-sandbox/reference/tree/v0.6.0/devkit/service-template)
-and [`app-template`](https://github.com/aidlc-sandbox/reference/tree/v0.6.0/devkit/app-template),
-and the [Devkit index](https://github.com/aidlc-sandbox/reference/blob/v0.6.0/devkit/index.yaml).
+**Worked example:** [`devkit/README.md`](https://github.com/aidlc-sandbox/reference/blob/v0.7.0/devkit/README.md),
+the scaffolders [`service-template`](https://github.com/aidlc-sandbox/reference/tree/v0.7.0/devkit/service-template)
+and [`app-template`](https://github.com/aidlc-sandbox/reference/tree/v0.7.0/devkit/app-template),
+and the [Devkit index](https://github.com/aidlc-sandbox/reference/blob/v0.7.0/devkit/index.yaml).
 
 ## Portability
 
