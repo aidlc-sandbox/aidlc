@@ -211,11 +211,23 @@ function history(): HistoryPullRequest[] {
             story: "DEP-E01-S01",
             code: "DEP",
             failed: [
-              { check: "rule-tests", output: "::error::DEP-BR-001 has no test" },
-              { check: "devkit", output: null },
+              { check: "rule-tests", skipped: false, failedNeeds: [], output: "::error::DEP-BR-001 has no test" },
+              { check: "devkit", skipped: false, failedNeeds: [], output: null },
             ],
             runUrl: `https://github.com/${SERVICE}/actions/runs/77`,
             commit: "f00dfeed00",
+          }),
+        },
+        {
+          id: 604,
+          login: APP,
+          createdAt: "2026-12-08T16:40:00Z",
+          body: redDraftComment({
+            story: "DEP-E01-S01",
+            code: "DEP",
+            failed: [{ check: "operations", skipped: true, failedNeeds: [], output: null }],
+            runUrl: `https://github.com/${SERVICE}/actions/runs/78`,
+            commit: "ba5eba1100",
           }),
         },
       ],
@@ -353,6 +365,12 @@ test("a red draft is an event with the failed checks its comment names", () => {
   assert.equal(event.stage, "code");
 });
 
+test("a red draft whose one check was skipped names that check and its commit", () => {
+  const event = eventOf(evidencePack(snapshot(), HISTORIES).events, "red-draft:604", "red-draft");
+  assert.deepEqual(event.checks, ["operations"]);
+  assert.equal(event.commit, "ba5eba1");
+});
+
 test("an execution refused a tool is one event, with its denials and the link of its run", () => {
   const events = evidencePack(snapshot(), HISTORIES).events.filter((e) => e.kind === "permission-denials");
   assert.equal(events.length, 1);
@@ -395,6 +413,7 @@ test("the events are every kind of friction of the Run, oldest first", () => {
       "stopped:602",
       "denials:7/transcript-code-service-7",
       "red-draft:603",
+      "red-draft:604",
       `stopped:${DELIVERY}:aidlc/stories/DEP-E02`,
     ],
   );
@@ -551,7 +570,7 @@ test("the summary counts the events per kind and lists each with its link", () =
   const summary = evidenceSummary(evidencePack(snapshot(), HISTORIES));
   assert.match(summary, /\| Review requesting changes \| 2 \|/);
   assert.match(summary, /\| Work item stopped \| 2 \|/);
-  assert.match(summary, /\| Red draft \| 1 \|/);
+  assert.match(summary, /\| Red draft \| 2 \|/);
   assert.match(summary, /- \[`red-draft:603`\]\(https:\/\/github\.com\/aidlc-sandbox\/depreciation-service\/pull\/1#issuecomment-603\)/);
   assert.ok(summary.includes(CHECKS_MARKER) === false);
 });

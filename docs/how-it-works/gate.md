@@ -75,9 +75,10 @@ a review, starts nothing.
 A code pull request in a Target repository opens as a draft, and the Target's checks decide what
 the Tech Lead sees ([The code quality bar](agents-and-runtimes.md#the-code-quality-bar)). When
 every required check passes, the draft is marked ready and GitHub asks its code owners. When one
-fails, it stays a draft: the agent App comments with each failed check, the rules and Standards
-it touches and its output, and asks the owning team for its review, so a red draft never waits
-unseen. A "Request changes" review on it starts a Revision like any other.
+fails, it stays a draft: the agent App comments with each failed check, the rules and Standards it
+touches and its output, and each check skipped because one it needs failed, and asks the owning
+team for its review, so a red draft never waits unseen. A "Request changes" review on it starts a
+Revision like any other.
 
 ## What a review starts
 

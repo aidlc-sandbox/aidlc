@@ -212,14 +212,40 @@ export const CHECK_JOBS = ["devkit", "contracts", "rule-tests", "operations", "c
 const OUTPUT_LINES = 60;
 
 /**
- * The check jobs that did not pass, from `toJSON(needs)` of the job that judges them: any result
- * other than `success`, a cancelled or skipped check included, since it is required.
+ * The checks each check job needs, from the parsed `target-checks.yml`: its `needs` among the
+ * check jobs, since a job it needs that is no check (`context`) failing means no verdict at all.
  */
-export function failedChecks(needs: unknown): string[] {
+export function checkNeeds(workflow: unknown): Record<string, string[]> {
+  const jobs = isRecord(workflow) && isRecord(workflow["jobs"]) ? workflow["jobs"] : {};
+  return Object.fromEntries(
+    CHECK_JOBS.map((job) => {
+      const definition = jobs[job];
+      if (!isRecord(definition)) throw new Error(`target-checks.yml has no job ${job}`);
+      const needs = definition["needs"];
+      const named = typeof needs === "string" ? [needs] : Array.isArray(needs) ? needs : [];
+      return [job, CHECK_JOBS.filter((check) => named.includes(check))];
+    }),
+  );
+}
+
+/** A required check that did not pass; when GitHub skipped it, the checks it needs that did not pass. */
+export type FailedCheck = { check: string; skipped: boolean; failedNeeds: string[] };
+
+/**
+ * The check jobs that did not pass, from `toJSON(needs)` of the job that judges them: any result
+ * other than `success`, a cancelled or skipped check included, since it is required. A skipped
+ * check names the checks it needs (`checkNeeds`) that did not pass, the reason GitHub skipped it.
+ */
+export function failedChecks(needs: unknown, needsOf: Readonly<Record<string, readonly string[]>>): FailedCheck[] {
   const results = isRecord(needs) ? needs : {};
-  return CHECK_JOBS.filter((job) => {
+  const resultOf = (job: string): unknown => {
     const need = results[job];
-    return !isRecord(need) || need["result"] !== "success";
+    return isRecord(need) ? need["result"] : undefined;
+  };
+  const failed: string[] = CHECK_JOBS.filter((job) => resultOf(job) !== "success");
+  return failed.map((check) => {
+    const skipped = resultOf(check) === "skipped";
+    return { check, skipped, failedNeeds: skipped ? (needsOf[check] ?? []).filter((need) => failed.includes(need)) : [] };
   });
 }
 
@@ -244,23 +270,48 @@ function excerpt(output: string): string {
 
 /**
  * The agent App's comment on a red draft: each failed check with the rules and Standards its
- * output names, then its output. A Revision of the draft reads it as `checks.md`.
+ * output names, then its output; after them, each check GitHub skipped, which ran nothing, with
+ * the checks it needs that failed. A Revision of the draft reads it as `checks.md`.
  */
-export function redDraftComment(input: { story: string | null; code: string | null; failed: ReadonlyArray<{ check: string; output: string | null }>; runUrl: string; commit: string }): string {
+export function redDraftComment(input: { story: string | null; code: string | null; failed: ReadonlyArray<FailedCheck & { output: string | null }>; runUrl: string; commit: string }): string {
+  const failed = input.failed.filter((f) => !f.skipped);
+  const skipped = input.failed.filter((f) => f.skipped);
+  const names = (checks: ReadonlyArray<{ check: string }>): string => checks.map((f) => heading(f.check)).join(", ");
+  const count = (n: number): string => (n === 1 ? "One required check" : `${n} required checks`);
+  const commit = `\`${input.commit.slice(0, 7)}\``;
+  const state =
+    failed.length > 0
+      ? `${count(failed.length)} failed on ${commit}: ${names(failed)}.${skipped.length > 0 ? ` Skipped: ${names(skipped)}.` : ""}`
+      : `${count(skipped.length)} ${skipped.length === 1 ? "was" : "were"} skipped on ${commit}: ${names(skipped)}.`;
   const lines = [
     CHECKS_MARKER,
     `> [!CAUTION]`,
-    `> **This draft is red.** ${input.failed.length === 1 ? "One required check" : `${input.failed.length} required checks`} failed on \`${input.commit.slice(0, 7)}\`: ${input.failed.map((f) => `\`checks / ${f.check}\``).join(", ")}. It stays a draft until every check passes. A "Request changes" review starts a Revision that receives this comment.`,
+    `> **This draft is red.** ${state} It stays a draft until every check passes. A "Request changes" review starts a Revision that receives this comment.`,
     "",
   ];
-  for (const f of input.failed) {
+  for (const f of failed) {
     const ids = f.output !== null && input.code !== null ? identifiersInOutput(f.output, input.code) : [];
-    lines.push(`### \`checks / ${f.check}\``, "", ids.length > 0 ? `Touches ${ids.join(", ")}.` : "Names no rule or Standard.", "");
+    lines.push(`### ${heading(f.check)}`, "", ids.length > 0 ? `Touches ${ids.join(", ")}.` : "Names no rule or Standard.", "");
     if (f.output === null || excerpt(f.output) === "") lines.push(`No output was kept: read the job in [the run](${input.runUrl}).`, "");
     else lines.push("```text", excerpt(f.output).replace(/```/g, "'''"), "```", "");
   }
+  for (const f of skipped) {
+    const needs = f.failedNeeds.map((n) => `\`${n}\``);
+    lines.push(
+      `### ${heading(f.check)}`,
+      "",
+      needs.length > 0
+        ? `Skipped because ${needs.join(" and ")} failed: it runs once ${needs.length === 1 ? `${needs[0]} passes` : "they pass"}.`
+        : `Skipped, though no check it needs failed: read the job in [the run](${input.runUrl}).`,
+      "",
+    );
+  }
   lines.push(`[The run of the checks](${input.runUrl})${input.story ? ` · story \`${input.story}\`` : ""}`);
   return `${lines.join("\n")}\n`;
+}
+
+function heading(check: string): string {
+  return `\`checks / ${check}\``;
 }
 
 /**

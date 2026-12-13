@@ -1,7 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { parse } from "yaml";
 import {
   alignmentCommitMessage,
+  checkNeeds,
   CHECKS_MARKER,
   codeCommitMessage,
   codeTargetOf,
@@ -155,19 +158,31 @@ test("a Revision of Code for a changed Contract reads the change of the copies f
   assert.equal(contractChangeOfFiles([{ filename: "src/main/java/A.java", patch: "" }]), "This pull request changes no Contract copy.\n");
 });
 
-test("a check that did not succeed failed, a skipped or cancelled one included; context and verdict jobs are not checks", () => {
-  const needs = {
-    context: { result: "success" },
-    devkit: { result: "success" },
-    contracts: { result: "success" },
-    "rule-tests": { result: "failure" },
-    operations: { result: "skipped" },
-    "catalog-reuse": { result: "success" },
-    deployment: { result: "cancelled" },
-  };
-  assert.deepEqual(failedChecks(needs), ["rule-tests", "operations", "deployment"]);
-  assert.deepEqual(failedChecks({ ...needs, "rule-tests": { result: "success" }, operations: { result: "success" }, deployment: { result: "success" } }), []);
-  assert.deepEqual(failedChecks({}), ["devkit", "contracts", "rule-tests", "operations", "catalog-reuse", "deployment"]);
+test("a check needs the checks its job needs in the CI overlay, the context job aside", () => {
+  const workflow = parse(readFileSync(new URL("../../../.github/workflows/target-checks.yml", import.meta.url), "utf8")) as unknown;
+  assert.deepEqual(checkNeeds(workflow), { devkit: [], contracts: [], "rule-tests": [], operations: ["devkit"], "catalog-reuse": [], deployment: [] });
+  assert.throws(() => checkNeeds({ jobs: { devkit: {} } }), /no job contracts/);
+});
+
+const NEEDS = { devkit: [], contracts: [], "rule-tests": [], operations: ["devkit"], "catalog-reuse": [], deployment: [] };
+const passed = Object.fromEntries(["context", "devkit", "contracts", "rule-tests", "operations", "catalog-reuse", "deployment"].map((job) => [job, { result: "success" }]));
+
+test("a check that did not succeed did not pass, a skipped, cancelled or missing one included; the context job is no check", () => {
+  assert.deepEqual(failedChecks(passed, NEEDS), []);
+  assert.deepEqual(failedChecks({ ...passed, "rule-tests": { result: "failure" }, deployment: { result: "cancelled" } }, NEEDS), [
+    { check: "rule-tests", skipped: false, failedNeeds: [] },
+    { check: "deployment", skipped: false, failedNeeds: [] },
+  ]);
+  assert.deepEqual(failedChecks({}, NEEDS).map((f) => f.check), ["devkit", "contracts", "rule-tests", "operations", "catalog-reuse", "deployment"]);
+});
+
+test("a check skipped because a check it needs failed names that check; the draft is red in every case", () => {
+  assert.deepEqual(failedChecks({ ...passed, devkit: { result: "failure" } }, NEEDS), [{ check: "devkit", skipped: false, failedNeeds: [] }]);
+  assert.deepEqual(failedChecks({ ...passed, devkit: { result: "failure" }, operations: { result: "skipped" } }, NEEDS), [
+    { check: "devkit", skipped: false, failedNeeds: [] },
+    { check: "operations", skipped: true, failedNeeds: ["devkit"] },
+  ]);
+  assert.deepEqual(failedChecks({ ...passed, operations: { result: "skipped" } }, NEEDS), [{ check: "operations", skipped: true, failedNeeds: [] }]);
 });
 
 test("a check's output names the specification's identifiers of the Run's code and Standards rules", () => {
@@ -180,8 +195,8 @@ test("the red-draft comment names each failed check, the rules it touches and it
     story: "DEP-E01-S01",
     code: "DEP",
     failed: [
-      { check: "rule-tests", output: "::error file=.::DEP-BR-036, a rule of DEP-E01-S01, has no test that names it\n" },
-      { check: "deployment", output: null },
+      { check: "rule-tests", skipped: false, failedNeeds: [], output: "::error file=.::DEP-BR-036, a rule of DEP-E01-S01, has no test that names it\n" },
+      { check: "deployment", skipped: false, failedNeeds: [], output: null },
     ],
     runUrl: "https://github.com/o/r/actions/runs/1",
     commit: "abcdef1234567",
@@ -191,9 +206,30 @@ test("the red-draft comment names each failed check, the rules it touches and it
   assert.match(comment, /### `checks \/ deployment`\n\nNames no rule or Standard\.\n\nNo output was kept: read the job in \[the run\]\(https:\/\/github.com\/o\/r\/actions\/runs\/1\)/);
 });
 
+test("the red-draft comment says a check was skipped, and why, apart from the failed ones", () => {
+  const comment = (failed: Parameters<typeof redDraftComment>[0]["failed"]): string =>
+    redDraftComment({ story: "DEP-E01-S01", code: "DEP", failed, runUrl: "https://github.com/o/r/actions/runs/1", commit: "abcdef1234567" });
+  const devkit = { check: "devkit", skipped: false, failedNeeds: [], output: "::error::DEP-BR-036 fails\n" };
+
+  const failedOnly = comment([devkit]);
+  assert.match(failedOnly, /> \*\*This draft is red\.\*\* One required check failed on `abcdef1`: `checks \/ devkit`\. It stays a draft/);
+  assert.match(failedOnly, /### `checks \/ devkit`\n\nTouches DEP-BR-036\.\n\n```text\nDEP-BR-036 fails\n```/);
+
+  const operations = { check: "operations", skipped: true, failedNeeds: ["devkit"], output: null };
+  const withSkipped = comment([operations, devkit]);
+  assert.match(withSkipped, /One required check failed on `abcdef1`: `checks \/ devkit`\. Skipped: `checks \/ operations`\. It stays a draft/);
+  assert.match(withSkipped, /### `checks \/ devkit`[^]*### `checks \/ operations`\n\nSkipped because `devkit` failed: it runs once `devkit` passes\.\n\n\[The run/);
+  assert.doesNotMatch(withSkipped, /No output was kept|Names no rule/);
+
+  const skippedAlone = comment([{ check: "operations", skipped: true, failedNeeds: [], output: null }]);
+  assert.match(skippedAlone, /> \*\*This draft is red\.\*\* One required check was skipped on `abcdef1`: `checks \/ operations`\. It stays a draft/);
+  assert.match(skippedAlone, /### `checks \/ operations`\n\nSkipped, though no check it needs failed: read the job in \[the run\]\(https:\/\/github.com\/o\/r\/actions\/runs\/1\)\.\n\n\[The run/);
+  assert.doesNotMatch(skippedAlone, /failed on/);
+});
+
 test("a long output keeps its last lines, and a fence in it cannot close the block", () => {
   const output = Array.from({ length: 100 }, (_, i) => `line ${i}`).join("\n") + "\n```\n";
-  const comment = redDraftComment({ story: null, code: null, failed: [{ check: "devkit", output }], runUrl: "u", commit: "abc" });
+  const comment = redDraftComment({ story: null, code: null, failed: [{ check: "devkit", skipped: false, failedNeeds: [], output }], runUrl: "u", commit: "abc" });
   assert.doesNotMatch(comment, /line 39\n/);
   assert.match(comment, /line 99\n'''\n```/);
 });

@@ -609,7 +609,10 @@ every one is required by the Target's ruleset; the list is on the
     asks its code owners.
   - **`verdict`**, which holds no secret, judges the checks' results. When one failed, it writes
     the red-draft comment from the output each failed check kept: each failed check, the rules
-    and Standards its output names, and its errors or its last lines.
+    and Standards its output names, and its errors or its last lines. A check that GitHub skipped
+    because a check it needs failed is listed apart, as skipped, with the check it waits for; the
+    `needs` are read from the workflow itself. A skipped check is still a red one, since every
+    check is required.
   - **`red`** posts that comment and asks the teams of the Roles that own the draft's files for
     their review, so a red draft never waits unseen. It stays a draft, and a "Request changes"
     review on it starts a Revision that receives the comment as `checks.md`
