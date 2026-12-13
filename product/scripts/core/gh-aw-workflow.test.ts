@@ -174,7 +174,7 @@ test("the workflow is front matter, then the prompt, and the front matter parses
 });
 
 test("chunks are cut as gh-aw cuts them, and none starts indented", () => {
-  const line = "x".repeat(89); // 100 characters a line, as gh-aw counts
+  const line = "x".repeat(89); // 100 bytes a line, as gh-aw counts
   assert.deepEqual(ghAwChunkStarts(Array(420).fill(line)), [0, 209, 418]);
   const lines = ["# Title", "", ...Array(205).fill(line), "", "- item", ...Array(10).fill(`  ${line.slice(2)}`), "", "after"];
   const before = ghAwChunkStarts(lines);
