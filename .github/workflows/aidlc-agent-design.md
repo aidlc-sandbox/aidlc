@@ -107,6 +107,55 @@ timeout-minutes: 30
 jobs:
   agent:
     timeout-minutes: 45
+  record:
+    needs:
+      - activation
+      - safe_outputs
+    if: always() && needs.safe_outputs.result == 'success' && (needs.safe_outputs.outputs.created_pr_number != '' || inputs.pull_request != 0)
+    runs-on: ubuntu-latest
+    environment: agent
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - name: Check out the product
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: product
+          path: .aidlc-record/home
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+      - name: Download the Agent's and the detector's artifacts and the record's context
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: ${{ needs.activation.outputs.artifact_prefix }}{record-context,agent,detection}
+          path: ${{ runner.temp }}/gh-aw-artifacts
+      - name: Mint the agent App token for the working repository
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ inputs.repository_name }}
+          permission-pull-requests: write
+      - name: Write the measured Agent record in place of the one written before the run
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPOSITORY: ${{ inputs.repository }}
+          PULL_REQUEST: ${{ needs.safe_outputs.outputs.created_pr_number || inputs.pull_request }}
+          COMMENT_ID: ${{ needs.safe_outputs.outputs.comment_id }}
+          PREFIX: ${{ needs.activation.outputs.artifact_prefix }}
+          RETENTION_DAYS: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || github.retention_days }}
+        run: |-
+          set -euo pipefail
+          (cd .aidlc-record/home && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
+          node .aidlc-record/home/product/scripts/gh-aw-record.ts "$RUNNER_TEMP/gh-aw-artifacts"
 checkout:
   repository: ${{ inputs.repository }}
   ref: ${{ inputs.ref }}
@@ -191,6 +240,13 @@ steps:
       if [ "$PULL_REQUEST" != 0 ]; then export REVISION="$INPUTS"; fi
       node "$RUNNER_TEMP/aidlc-home/product/scripts/agent-job.ts" prepare "$RUNNER_TEMP/aidlc-home" "$GITHUB_WORKSPACE" /tmp/aidlc/view /tmp/aidlc/run "${reference[@]}"
       (cd /tmp/aidlc/view && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
+  - name: Keep the Agent record's context for the record job
+    uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+    with:
+      name: ${{ needs.activation.outputs.artifact_prefix }}record-context
+      path: /tmp/aidlc/run/record-context.json
+      if-no-files-found: error
+      retention-days: 1
   - name: Bring the Contract copies in line with the approved Contracts
     if: inputs.stage == 'code'
     env:

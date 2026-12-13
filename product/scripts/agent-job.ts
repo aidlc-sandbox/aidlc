@@ -112,7 +112,7 @@ import { agentRecord, type AgentRecord } from "./core/agent-record.ts";
 import { claudeCodeInvocation } from "./core/claude-code-flags.ts";
 import { OPERATOR, ownersOfPaths, type Ownership } from "./core/ownership.ts";
 import { agentConfigurationInCheckout, changedFilesOfRawDiff, checkChangedPaths, notRegularFiles, type PathViolation } from "./core/path-check.ts";
-import { agentRecordSection, preRunRecordSection, proxyReviewersOf, pullRequestBody, readAgentBody, resolveLinks, type AmendmentReach, type LinkTarget } from "./core/pull-request-body.ts";
+import { agentRecordSection, preRunRecordSection, proxyReviewersOf, type PreRunRecordContext, pullRequestBody, readAgentBody, resolveLinks, type AmendmentReach, type LinkTarget } from "./core/pull-request-body.ts";
 import { REFERENCE_INDEXES, referenceIndexes, resolveReads } from "./core/reference-reads.ts";
 import { admittedActors, agentPartOfBody, answeredMeanwhile, pathsOfFiles, workItemOfBranch, readAgentReply, reviewInput, revisionPlan, revisionRecordInputs, revisionReply, type AnsweredAmendment, type AnsweredReview, type MergedAmendment, type ReviewState, type RevisionSnapshot } from "./core/revision.ts";
 import { environmentForOrganization } from "./core/stub-dispatches.ts";
@@ -139,7 +139,7 @@ import {
   type RetrospectiveTarget,
 } from "./core/retrospective-work.ts";
 import type { GhAwFrame } from "./core/gh-aw-publication.ts";
-import { GH_AW_AGENT_OUTPUT, bundleChange, ghAwRequestsProblem, ghAwTransport } from "./core/gh-aw-workflow.ts";
+import { GH_AW_AGENT_OUTPUT, GH_AW_RECORD_CONTEXT, bundleChange, ghAwRequestsProblem, ghAwTransport } from "./core/gh-aw-workflow.ts";
 
 const RUN_FILES = { prompt: "prompt.md", invocation: "invocation.json", transcript: "transcript.jsonl", record: "record.json", canary: "canary.json" };
 const CHANGES_FILES = { patch: "changes.patch", body: "pull-request.md", reply: "revision-reply.md", record: "record.json" };
@@ -485,7 +485,11 @@ function prepare(home: string, tree: string, view: string, run: string, referenc
   if (c.runtime === "gh-aw") {
     // The prompt is compiled once: what this execution is, and the frame of what it publishes, are files.
     writeFileSync(paths.executionFile, executionNote(work));
-    writeFileSync(paths.publishFile, `${JSON.stringify(ghAwFrame(c, work, tree, referencePaths, revision ?? null), null, 2)}\n`);
+    const { frame, recordContext } = ghAwFrame(c, work, tree, referencePaths, revision ?? null);
+    writeFileSync(paths.publishFile, `${JSON.stringify(frame, null, 2)}\n`);
+    // Uploaded before the Agent starts, for the job that measures the record after the run.
+    mkdirSync(run, { recursive: true });
+    writeFileSync(join(run, GH_AW_RECORD_CONTEXT), `${JSON.stringify(recordContext, null, 2)}\n`);
   }
 
   mkdirSync(run, { recursive: true });
@@ -589,7 +593,7 @@ function agentCommitOf(
 }
 
 /** `publish.json` on gh-aw: everything the body and the reply hold that is known before the Agent runs. */
-function ghAwFrame(c: ReturnType<typeof context>, work: Work, tree: string, referencePaths: string[], revision: RevisionFacts | null): GhAwFrame {
+function ghAwFrame(c: ReturnType<typeof context>, work: Work, tree: string, referencePaths: string[], revision: RevisionFacts | null): { frame: GhAwFrame; recordContext: PreRunRecordContext } {
   const server = process.env["GITHUB_SERVER_URL"] ?? "https://github.com";
   const productRepository = required("PRODUCT_REPOSITORY");
   const productSha = required("PRODUCT_SHA");
@@ -600,7 +604,7 @@ function ghAwFrame(c: ReturnType<typeof context>, work: Work, tree: string, refe
     if (!facts) fail("the Amendment's inputs from `read` are missing");
     amendment = { reach: amendmentReachOf(c.item, tree, facts), files: work.amendment?.files ?? [] };
   }
-  const record = preRunRecordSection({
+  const recordContext: PreRunRecordContext = {
     agent: c.definition.name,
     definitionUrl: `${server}/${productRepository}/blob/${productSha}/product/agents/${c.definition.name}.md`,
     productRepository,
@@ -620,12 +624,13 @@ function ghAwFrame(c: ReturnType<typeof context>, work: Work, tree: string, refe
     }),
     runUrl: runOf().url,
     ...(revision ? { label: "Agent record of this Revision" } : {}),
-  });
+  };
+  const record = preRunRecordSection(recordContext);
   const title = `${subjectNameOf(c.item)} ${c.stage.name}`;
   const agentCommit = agentCommitOf(c, revision, { repository: productRepository, sha: productSha });
   if (!c.environment.github.agent_app) fail("the environment file has no value for github.agent_app, the author of the Agent's commit on gh-aw");
   const bot = `${c.environment.github.agent_app}[bot]`;
-  return {
+  const frame: GhAwFrame = {
     server,
     repository: c.repository,
     branch: branchOf(c.item),
@@ -643,6 +648,7 @@ function ghAwFrame(c: ReturnType<typeof context>, work: Work, tree: string, refe
     // a token to read, and no token is where the Agent runs.
     commit: { author: { name: bot, email: `${bot}@users.noreply.github.com` }, date: revision?.readAt ?? null, message: agentCommit.message, rest: agentCommit.rest },
   };
+  return { frame, recordContext };
 }
 
 /** Every file under `folder` of `root`, paths relative to `root`, with its text. */
