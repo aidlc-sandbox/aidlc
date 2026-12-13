@@ -32,6 +32,9 @@ Agent is made of, then how each adapter runs one.
   Stage. Its folders and tools, identifiers and front matter, marked assumptions and
   [Open questions](../../GLOSSARY.md#workflow), [Gaps](../../GLOSSARY.md#workflow), and the
   shape of the pull request body file. It also tells the Agent to leave git to the adapter.
+  Its tools name the shell forms the CLI refuses and what to use instead: the file tools for
+  reading, searching and writing, one allowed command with no chaining, redirection, loop or
+  variable, and Grep on the file of a long output rather than a filter.
 
 The static checks of the `test` workflow refuse a definition that its schema refuses, that
 names a Skill that does not exist, a command prefix that cannot become an allow rule, a

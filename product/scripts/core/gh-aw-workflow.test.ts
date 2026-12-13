@@ -174,7 +174,7 @@ test("the workflow is front matter, then the prompt, and the front matter parses
 });
 
 test("chunks are cut as gh-aw cuts them, and none starts indented", () => {
-  const line = "x".repeat(89); // 100 characters a line, as gh-aw counts
+  const line = "x".repeat(89); // 100 bytes a line, as gh-aw counts
   assert.deepEqual(ghAwChunkStarts(Array(420).fill(line)), [0, 209, 418]);
   const lines = ["# Title", "", ...Array(205).fill(line), "", "- item", ...Array(10).fill(`  ${line.slice(2)}`), "", "after"];
   const before = ghAwChunkStarts(lines);
@@ -183,6 +183,26 @@ test("chunks are cut as gh-aw cuts them, and none starts indented", () => {
   const starts = ghAwChunkStarts(moved);
   assert.ok(starts.slice(1).every((start) => /^\S/.test(moved.slice(start).find((l) => l.trim() !== "")!)));
   assert.equal(moved.filter((l) => l.trim() !== "").join("\n"), lines.filter((l) => l.trim() !== "").join("\n"), "only blank lines were added");
+});
+
+test("no chunk of the workflow's prompt starts indented, cut from its first line as gh-aw cuts it", () => {
+  // Steps whose every other line is an indented continuation, so that a cut one line off lands on one.
+  const step = (n: number) => `${n}. **Step ${n}.** ${"x".repeat(80)}\n   ${"y".repeat(90)}\n   ${"z".repeat(70)}`;
+  const body = Array.from({ length: 300 }, (_, i) => step(i + 1)).join("\n");
+  for (let pad = 0; pad < 12; pad++) {
+    const text = ghAwWorkflow({ ...source(planning), body: `${"w".repeat(pad)}\n\n${body}` });
+    // gh-aw reads the prompt from the line after the closing `---`, without the blank lines it starts with.
+    const prompt = text.slice(text.indexOf("\n---\n", 4) + "\n---\n".length).replace(/^\n+/, "").split("\n");
+    for (const start of ghAwChunkStarts(prompt).slice(1)) {
+      assert.match(prompt.slice(start).find((l) => l.trim() !== "")!, /^\S/, `a chunk starts indented with ${pad} more characters`);
+    }
+  }
+});
+
+test("gh-aw counts a line's bytes, not its characters", () => {
+  // 87 characters and one arrow of 3 bytes: 100 bytes a line as gh-aw counts, 98 characters.
+  const line = `${"x".repeat(86)}→`;
+  assert.deepEqual(ghAwChunkStarts(Array(420).fill(line)), [0, 209, 418]);
 });
 
 test("a bundle's prerequisites are the lines after 'requires'", () => {

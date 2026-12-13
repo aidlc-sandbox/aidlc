@@ -439,10 +439,17 @@ says what to deliver, and your Skills say how.
 ## Your tools
 
 - Read, search and write files with your file tools, by absolute path when a file is in the
-  view.
+  view: Read, with its offset and limit, for any part of a file; Grep and Glob to search and
+  list; Edit and Write to change a file, Write creating the folders it needs. Never use the
+  shell for these: `cat`, `head`, `sed`, `grep`, `ls`, `find`, `mkdir`, `mv`, `sed -i`,
+  `python3` and heredocs are refused, or pass once and are refused the next time.
 - Your shell runs only the commands your Agent definition allows, one whole command line per
   call: the command exactly as your Skill writes it, from the working tree, with nothing before
   it or chained after it. A refused command line is refused alone; the next allowed one runs.
+  So no `cd`, `;`, `&&`, `|`, redirection, loop or `$VARIABLE` in it. Its output comes back to
+  you, a long one as a preview and the file that holds the rest: search that file with Grep
+  rather than filter the output. A command your definition does not list, such as `npx`,
+  `java`, `docker`, `pkill` or `gh`, is refused: what it would tell you is in your inputs.
 
 ## What you change
 
@@ -708,6 +715,29 @@ absolute path, `<work.json>` is the absolute path of `work.json` itself (in `inp
 view), and `<delivery>` is `delivery.folder`. Every path under `docs/` below is in `<delivery>`.
 
 ## Steps
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

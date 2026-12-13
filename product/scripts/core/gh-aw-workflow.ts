@@ -525,13 +525,13 @@ export function ghAwWorkflow(source: GhAwSource): string {
     `# product/scripts/gh-aw.ts with gh-aw ${source.environment.ghAw}. Do not edit: run \`npm run generate:gh-aw -- ${source.environment.name}\`.`,
   ].join("\n");
   const frontMatter = stringify(ghAwFrontMatter(source), { lineWidth: 0, nullStr: "" }).trimEnd();
-  // What gh-aw reads as the prompt starts right after the closing `---` line.
-  const markdown = withChunkStartsUnindented(`\n${ghAwPrompt(source)}`);
-  return `---\n${header}\n${frontMatter}\n---\n${markdown}`;
+  // gh-aw cuts the prompt from its first line that is not blank, past the closing `---` line.
+  const markdown = withChunkStartsUnindented(ghAwPrompt(source));
+  return `---\n${header}\n${frontMatter}\n---\n\n${markdown}`;
 }
 
-// `gh aw compile` (v1.2.2) cuts the prompt into chunks of at most 20,900 characters, counting 10
-// characters of indentation and a line break per line, and writes each chunk as a YAML block
+// `gh aw compile` (v1.2.2) cuts the prompt into chunks of at most 20,900 bytes, counting 10
+// bytes of indentation and a line break per line, and writes each chunk as a YAML block
 // scalar without an indentation indicator: a chunk whose first line that is not blank is indented
 // makes the lock file invalid YAML. The generator therefore cuts the same way and moves such a
 // cut: it puts blank lines before the last block of Markdown that starts unindented, outside any
@@ -544,7 +544,7 @@ export function ghAwChunkStarts(lines: readonly string[]): number[] {
   const starts = [0];
   let size = 0;
   lines.forEach((line, i) => {
-    const lineSize = CHUNK.indent + line.length + 1;
+    const lineSize = CHUNK.indent + Buffer.byteLength(line, "utf8") + 1;
     if (size + lineSize > CHUNK.max && i > starts.at(-1)!) {
       starts.push(i);
       size = lineSize;
