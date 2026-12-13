@@ -67,7 +67,9 @@ The [Agent records](guardrails-and-audit.md#the-agent-record) are read back from
 rendered: the proposal's in the body, each Revision's in its reply. A Revision rewrites the body
 with its own record, so the proposal's survives only in the body's earlier versions, which GitHub
 keeps as the edits of the body. One execution can appear in several versions and in a reply: its
-transcript artifact names it once.
+transcript artifact names it once. On the `gh-aw` adapter the record written before the run
+names no transcript artifact, so only the measured one that replaces it is read
+([Agents and Runtimes](agents-and-runtimes.md#the-agent-record-on-gh-aw)).
 
 A **Work item** is a branch that carried a pull request of the agent App, or a claim that "next
 work" finds stopped. A pull request a person opened on a Work item branch, such as a probe, is
@@ -246,15 +248,18 @@ in the epics and stories on `main`. Code for a changed Contract has a line of it
 The definitions do not change. In the corporate environment the repositories are private: the
 `coverage` jobs then need a read token to check out each Target, minted in a step that is over
 before the build runs, since the build runs the Run's code. With Copilot through `gh-aw` the
-Agent record holds only what is known before the Agent starts
-([ADR-0013](../adr/0013-release-1-builds-both-runtime-adapters.md)), so the report reads no
-duration from it: agent time needs the linked run's duration, which the report does not read
-yet, and the utilization deltas do not exist. The corporate environment has
+Agent record is measured after the run from `gh-aw`'s artifacts
+([Agents and Runtimes](agents-and-runtimes.md#the-agent-record-on-gh-aw)), with the same
+duration, turns and tokens, so agent time and Agent usage are computed alike. The record has no
+subscription windows, so the utilization deltas do not exist; its cost in AI credits is not
+summed by the report. An execution whose record job failed keeps the record written before the
+run and is not counted. The corporate environment has
 no planted cases, so that section says so. The artifact is readable by whoever can read the home
 repository.
 
 The evidence pack's events and identifiers do not change either. Its Agent records come from the
-same rendered records: on `gh-aw` they hold no transcript row and no denials, so the pack has no
-"execution refused a tool" event there, and an event takes its product SHA only from a "Work item
-stopped" comment. The Reference repository's history is checked out with the read token a private
-repository needs.
+same rendered records: on `gh-aw` the Denied row also names the domains the firewall blocked,
+so an execution the firewall refused is an "execution refused a tool" event too, and the
+transcript of an execution is marked unreadable, since `gh-aw`'s artifact holds no
+`transcript.jsonl`. The Reference repository's history is checked out with the read token a
+private repository needs.

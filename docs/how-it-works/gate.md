@@ -189,4 +189,5 @@ reviews, stale-review dismissal and rulesets are the same gestures, so a Revisio
 answers the same way. In a private repository only collaborators can comment, which makes the
 leaving out of non-owners' text a second line of defence rather than the first. On the
 `gh-aw` adapter the Agent writes the body and the reply through `safe-outputs`, and its Agent
-record holds only what is known before the run, plus a link to the run.
+record, written before the run, is replaced by the measured one once they have published
+([Agents and Runtimes](agents-and-runtimes.md#the-agent-record-on-gh-aw)).

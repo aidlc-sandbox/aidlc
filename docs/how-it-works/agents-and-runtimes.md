@@ -427,6 +427,7 @@ flowchart TB
     engine --> detection[threat detection, unless the environment file turns it off]
     detection --> check[safe_outputs: the same path check]
     check --> outputs[safe outputs with the App's credentials: pull request, push, body, reply]
+    outputs --> record[record: the measured Agent record, with the App's token]
   end
   ghawjob --> steps
   read --> notify[notify: Work item stopped, after any failed or cancelled job]
@@ -484,8 +485,8 @@ The body is the one [What happens at a Gate](gate.md) describes, with these diff
 point at the Work item's branch, since `gh-aw` writes the commit again when it pushes, signed
 by GitHub and with the agent App as author; the markers that
 count Revisions and name an Amendment's answers are inline code, since `gh-aw` removes HTML
-comments; the Agent record holds what is known before the run and a link to the run, where
-`gh aw audit` reads turns, tokens and denials; and Design publishes its mocks without the
+comments; the Agent record is written before the run and measured after it
+([below](#the-agent-record-on-gh-aw)); and Design publishes its mocks without the
 rendered images. `gh-aw` writes a comment and a body it rewrites again from what it parsed, so
 their whitespace moves and the footers carry code spans. A Revision's commit is dated when it
 is pushed, not when its reviews were read, so a review submitted while the Agent ran waits for
@@ -507,6 +508,46 @@ every workflow tree, a stub's included, under a budget ([How the Product is test
 a prompt that grows too far fails `test`, not the Runs. The budget stays under the largest tree
 seen to start, and the room left is small: another Agent, or Skills that grow by much, need a
 tree that calls `agent` fewer times.
+
+### The Agent record on `gh-aw`
+
+The body and a Revision's reply first carry the [Agent record](guardrails-and-audit.md#the-agent-record)
+as it is known before the Agent starts. The agent job's own steps also upload it, as data, in the
+artifact `<prefix>record-context`, where `<prefix>` is the one `gh-aw` gives each call's
+artifacts. Once `safe_outputs` has published, the job `record` of the generated workflow puts
+the measured record in its place, in the body and in a Revision's reply. It checks out the
+Product alone, downloads `gh-aw`'s artifacts of the Agent (`<prefix>agent`) and of threat
+detection (`<prefix>detection`) and reads them as data, so it runs no code of the Run; the run's
+token only reads, and the agent App's token, minted in the job, writes.
+[`gh-aw-record.ts`](../../product/scripts/core/gh-aw-record.ts) reads the record from what
+`gh-aw` writes the same way whatever the engine: its session of the engine, its usage, its
+firewall's log and threat detection's usage.
+
+| Row | Claude Code adapter | `gh-aw` adapter |
+| --- | --- | --- |
+| Agent, Product, Model, Inputs | known before the run | the same; the model is the one the engine reports |
+| Runtime | the CLI's version | `gh-aw`'s version and the engine's |
+| Ran: start, duration, turns of `max_turns`, outcome | from the transcript | from `gh-aw`'s session |
+| Tokens | from the transcript | from `gh-aw`'s usage |
+| Subscription | the five-hour and seven-day windows | none: an API key or Copilot has none |
+| Cost | none | the Agent's AI credits, and threat detection's apart |
+| Denied | the engine's refused tools | the engine's refused tools and the domains the firewall blocked |
+| Transcript | `transcript-<...>` | `<prefix>agent`, whose `agent-stdio.log` is the engine's transcript |
+| Not read | none | what the artifacts did not hold, named: no row shows a zero it did not read |
+
+Turns are counted as on the Claude Code adapter, one per model request, which is what
+`max_turns` limits and what its tuning reads. Read from `gh-aw`'s session of two real runs of
+the `planning` Agent, the record agrees with the engine's own transcript on every row both
+have. The job has not run on a real execution: the sandbox pays for no engine
+([Spend or not](../../.scratch/sandbox-before-production/issues/03-spend-or-not.md)), so its
+first run, and the first count of turns on `gh-aw`, are the acceptance pass's.
+
+`gh-aw`'s `conclusion` waits for every job of the workflow, so `record` cannot wait for it, and
+the `<prefix>usage` artifact that `conclusion` uploads is not read. A proposal that ended
+incomplete opens no pull request and gets no record. A `record` that fails leaves the record
+written before the run, which links the run, and fails nothing else: the Work item is
+published. The Retrospective's `read` finds no `transcript.jsonl` in `<prefix>agent`, so it
+marks the transcript of an execution on `gh-aw` unreadable, and the Agent declares it.
 
 ## The code quality bar
 

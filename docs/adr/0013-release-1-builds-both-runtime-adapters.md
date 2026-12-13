@@ -38,9 +38,12 @@ corporate ones only in `engine:`, across repositories included. Since `guard`, `
   unverified (amended on 2026-12-06).
 - **Threat detection** stays on, at `gh-aw`'s default. An environment file key can turn it off,
   and it is `null` in `corporate.yaml` until the corporate environment decides its cost.
-- **Agent record.** On `gh-aw` it holds only what is known before the run: product SHA, agent,
-  model alias and inputs with their origin, plus a link to the run. Duration, turns, tokens
-  and denials are read with `gh aw audit`. This is an accepted difference from ADR-0012.
+- **Agent record** (amended on 2026-12-13). On `gh-aw` it is first written with what is known
+  before the run: product SHA, agent, model alias and inputs with their origin, plus a link to
+  the run. A job of the generated workflow, after the safe outputs, replaces it with the record
+  measured from `gh-aw`'s artifacts: duration, turns, tokens, cost in AI credits, and the
+  denials, the firewall's blocked domains among them. It has no subscription windows, the one
+  accepted difference from ADR-0012 left.
 - **`product/runtime-mapping.md`.** One row per field or behaviour of an agent definition:
   its Claude Code form, its `gh-aw` form and its state:
   - proven on the CLI;
@@ -169,3 +172,7 @@ means the design failed.
   nothing.
 - **A job after `safe-outputs` that completes the Agent record in the pull request body.**
   This is hand-written publishing again, exactly what the generator is meant to avoid.
+  Taken up on 2026-12-13 all the same (amended): without the record, agent time and so the
+  success criteria cannot be measured on `gh-aw`. The job is generated with each workflow and
+  replaces only the record; the Agent's change, body and reply still go through the safe
+  outputs.

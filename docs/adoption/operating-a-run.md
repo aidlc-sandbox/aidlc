@@ -64,7 +64,7 @@ repository manifest makes provisioning create every Target repository.
 ### 4. Read the usage and decide the tuning
 
 Before the Architecture Gate, read the usage of Planning and Architecture and extrapolate Code:
-on Copilot, `gh aw audit` of their runs and the organization's premium requests
+on Copilot, their Agent records and the organization's premium requests
 ([Runtime](runtime.md), step 4). Change model, effort or limits only through a pull request of
 the home repository.
 

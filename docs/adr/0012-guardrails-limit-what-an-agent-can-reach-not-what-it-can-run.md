@@ -61,8 +61,10 @@ They are not a sandbox.
     the subscription's five-hour and seven-day utilization at the end of the run (amended on
     2026-12-06, empty when the CLI does not report it), the permission denials, every input with its origin, and a link to the transcript. The
     pull request remains the audit record of who approved what (ADR-0001).
-  - On the `gh-aw` adapter the Agent record holds only what is known before the run plus a
-    link to the run; the rest is read with `gh aw audit` (ADR-0013, amended on 2026-12-05).
+  - On the `gh-aw` adapter the Agent record is measured after the run from `gh-aw`'s
+    artifacts, with its cost in AI credits instead of the subscription's utilization and the
+    firewall's blocked domains among the denials (ADR-0013, amended on 2026-12-05 and on
+    2026-12-13).
 - **Retention.** Actions retention is 90 days for every repository and the organization,
   because check runs and commit statuses follow it: a shorter value erases the checks of a
   slow Gate.

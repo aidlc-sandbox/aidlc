@@ -88,11 +88,12 @@ organization's premium requests, which replace the subscription's usage limit: a
 "Work item stopped" comment says that the compiled workflow failed and points to the run and to
 `gh aw audit` ([The Run and "next work"](../how-it-works/run-and-next-work.md#portability)).
 
-After the first Run's Planning and Architecture, read their usage with `gh aw audit` and the
-organization's Copilot usage, extrapolate Code, and tune model, effort, `max_turns` and
+After the first Run's Planning and Architecture, read their usage in their Agent records and
+the organization's Copilot usage, extrapolate Code, and tune model, effort, `max_turns` and
 `timeout` once, by hand, through a pull request, as the slice did from its report
-([slice][slice], "the tuning"). On `gh-aw` the run report reads no duration, turns or tokens
-from the Agent record ([Measuring](../how-it-works/measuring.md#portability)).
+([slice][slice], "the tuning"). On `gh-aw` the run report reads duration, turns and tokens
+from the Agent record, measured after each run; the cost in AI credits is in each record, not
+in the report ([Measuring](../how-it-works/measuring.md#portability)).
 
 - **Done when:** a proposal of each of the two models runs on Copilot with the model its record
   names, and the tuning's pull request is merged.
