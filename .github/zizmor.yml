@@ -13,7 +13,7 @@ rules:
   # creating and configuring a Run repository needs (ADR-0008).
   github-app:
     ignore:
-      - agent.yml:271 # the Run's pull requests, reviews and issues, for a Revision or the Retrospective
+      - agent.yml:271 # the Run's pull requests and issues, for a Revision, an amendment or the Retrospective
       - agent.yml:287 # the Run's Actions artifacts, the Retrospective's transcripts
       - evaluate.yml:115 # the Run, read to compute "next work"
       - evidence.yml:108 # the Run, read for its evidence pack
