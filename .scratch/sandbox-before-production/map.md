@@ -69,10 +69,12 @@ made of the tickets the last ticket of this map orders.
 - [Probe `awf` without an engine](issues/14-probe-awf-without-an-engine.md): the allow-list holds at no cost; the socket route and route A (confined: pulls through Squid, no egress) both pass the service's 49 tests; three faults (`~/.m2`, `setup-java`'s `settings.xml`, Temurin's truststore) stop every Java build in the generated `code-service`; the agent reaches the runner's listeners ([record](assets/14-what-each-route-printed.md))
 - [The preflight](issues/15-the-preflight.md): the Product's only check of an environment, started by someone, never by a Run; its checks apply only as the environment file configures them; one catalog, four outcomes (`ok`, `fail`, `check by hand`, `not configured`), runnable by id or owner from a command or a `preflight` workflow; it absorbs Early checks 2, 7 and the parameter of 10; a model request proves the engine credential
 - [A service's build on `gh-aw`](issues/16-a-services-build-on-gh-aw.md): no engine from the Product on `gh-aw`; the generator fixes the three faults of the Java build (a mount, `overwrite-settings: false`, a real `cacerts`); Early check 3 stays corporate as a procedure with the two probed routes; the runner's listeners are checked by hand and reported upstream; until the company chooses, more red drafts and no lost check
+- [Order of the sandbox work](issues/13-order-of-the-sandbox-work.md): fourteen implementation tickets in `.scratch/wave-0-sandbox/issues/`, from `zizmor` and the Agent record on `gh-aw` through the Code fixes, the Preflight, the review window and the private reads, to the Early checks' procedure and the grown Run DEP last; the private reads are proven by `test` and by that Run, with the Reference repository private
 
 ## Not yet specified
 
-Nothing at present.
+Nothing. The map is done: the way is clear, and the building continues in
+[`.scratch/wave-0-sandbox/issues/`](../wave-0-sandbox/issues/).
 
 ## Out of scope
 

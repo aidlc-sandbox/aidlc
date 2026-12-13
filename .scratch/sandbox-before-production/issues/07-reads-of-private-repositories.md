@@ -66,3 +66,10 @@ implementation ticket revises the Roadmap and the register of cuts.
 only the environment file's repositories change. In the corporate environment every repository
 is private, so the first Run exercises every read the sandbox could prove only on the Reference
 repository.
+
+## Comments
+
+- From [Order of the sandbox work](13-order-of-the-sandbox-work.md) (2026-12-13): the proof
+  narrows. No whole new Run is needed. `test` is shown red, then green, with the Reference
+  repository private, and the Reference repository stays private through the grown Run DEP,
+  which proves `target-checks`, the Delivery checks and `coverage` at run time.
