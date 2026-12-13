@@ -28,8 +28,9 @@ before `awf`. No `--ssl-bump`. Public run with the firewall logs:
 **Expected:** a Maven build runs through the proxy on an allow-list that holds the `java`
 ecosystem, after the usual `setup-java` step.
 
-**Workarounds used:** `overwrite-settings: false` on `setup-java` (or removing the file before
-`awf`); a truststore passed in `MAVEN_OPTS`, or a real file in place of the link.
+**Workarounds used:** `settings-path` on `setup-java`, outside `~/.m2` (`overwrite-settings:
+false` does not do: it still writes a file where there is none), or removing the file before
+`awf`; a truststore passed in `MAVEN_OPTS`, or a real file in place of the link.
 
 **Request:** merge the proxy into an existing `settings.xml` or warn when one exists; carry
 `adoptium/cacerts` over in the CA overlay as `java/cacerts` is. Also: `~/.m2` is not among the

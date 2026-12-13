@@ -175,10 +175,10 @@ function network(definition: Pick<FullAgentDefinition, "commands">): string[] {
 //    replaces it before the Agent. `awf` intercepts no TLS without `--ssl-bump`, so the public
 //    CAs are the ones Java needs.
 const RUNNER_HOME = "/home/runner";
-export const GH_AW_MAVEN_MOUNT = `${RUNNER_HOME}/.m2:${RUNNER_HOME}/.m2:rw`;
+const GH_AW_MAVEN_MOUNT = `${RUNNER_HOME}/.m2:${RUNNER_HOME}/.m2:rw`;
 
 /** The steps of a service's build: Java, the Devkit libraries, kustomize, a `cacerts` the sandbox can read. */
-function javaBuildSteps(): Array<Record<string, unknown>> {
+function serviceBuildSteps(): Array<Record<string, unknown>> {
   return [
     { uses: ACTIONS.setupJava, with: { distribution: "temurin", "java-version": 21, "settings-path": "${{ runner.temp }}/setup-java" } },
     {
@@ -297,7 +297,7 @@ function agentSteps(definition: Pick<FullAgentDefinition, "commands">): Array<Re
       env: { ...SCRIPT_ENV, VIEW: GH_AW_VIEW },
       run: `node "$RUNNER_TEMP/aidlc-home/product/scripts/agent-job.ts" align "$RUNNER_TEMP/aidlc-home" "$GITHUB_WORKSPACE"`,
     },
-    ...(buildsJava(definition) ? javaBuildSteps() : []),
+    ...(buildsJava(definition) ? serviceBuildSteps() : []),
     ...(buildsNode(definition) ? [{ name: "Install the application's dependencies", run: "npm ci --no-audit --no-fund" }] : []),
     {
       name: "Lock the view and remove the checkouts it was built from",
