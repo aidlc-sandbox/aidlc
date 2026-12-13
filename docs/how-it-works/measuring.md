@@ -218,6 +218,32 @@ between counts too, so a delta is an upper bound.
 requests report, the [Amendments](amendments.md) merged, open and closed, and the Clarifications
 in the epics and stories on `main`. Code for a changed Contract has a line of its own.
 
+## Tuning the limits
+
+Each Agent definition carries a `timeout` and a `max_turns`
+([reference](reference.md#agent-definitions)). They stop different things: the `timeout` stops
+slow work, and `max_turns` stops a fast loop of short requests before the `timeout` does. A limit
+should fire on a loop and never on work that converges.
+
+After the first Run in the [Corporate environment](../../GLOSSARY.md#environments), and after
+each Run since, the operator reads the
+[Agent records](guardrails-and-audit.md#the-agent-record) the report sums and sets each Agent's
+limits by one rule:
+- its `max_turns` is twice its largest count of model requests in one execution, rounded up to
+  the next 50;
+- its `timeout` is 1.5 times its longest execution, rounded up to the next 10 minutes;
+- its `max_turns` stays below the requests the `timeout` would allow at the fastest pace seen for
+  that Agent (its shortest duration per request), so that on a loop `max_turns` fires first.
+
+The change is one pull request of the home repository
+([Operating a Run](../adoption/operating-a-run.md#7-tune-once-from-the-report)). Until the first
+such Run the limits stay those the Vertical slice held: one execution of a small slice is too
+little to lower a roomy limit by the rule.
+
+There is no warning near a limit: the record's "N of M turns" and, when the limit is reached, the
+[Work item stopped](run-and-next-work.md#stopped-work-items-and-the-ways-on) comment are the
+signal.
+
 ## Departures from the spec
 
 - A Work item's time starts at its first Agent record when that is earlier than its first pull
@@ -250,7 +276,11 @@ The definitions do not change. In the corporate environment the repositories are
 before the build runs, since the build runs the Run's code. With Copilot through `gh-aw` the
 Agent record is measured after the run from `gh-aw`'s artifacts
 ([Agents and Runtimes](agents-and-runtimes.md#the-agent-record-on-gh-aw)), with the same
-duration, turns and tokens, so agent time and Agent usage are computed alike. The record has no
+duration, turns and tokens, so agent time and Agent usage are computed alike. The
+[tuning rule](#tuning-the-limits) reads the record's requests and durations, so it holds
+wherever the record counts requests: the Claude Code adapter and `gh-aw` with `engine: claude`,
+which passes the same `--max-turns`; how `engine: copilot` counts its turns is unverified
+([runtime mapping](../../product/runtime-mapping.md)). The record has no
 subscription windows, so the utilization deltas do not exist; its cost in AI credits is not
 summed by the report. An execution whose record was not measured keeps the one written before
 the run, which names no transcript, and is not counted. The corporate environment has

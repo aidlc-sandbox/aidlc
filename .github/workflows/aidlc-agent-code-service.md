@@ -102,7 +102,7 @@ engine:
   bare: true
   env:
     CLAUDE_CODE_EFFORT_LEVEL: medium
-max-turns: 300
+max-turns: 200
 timeout-minutes: 60
 jobs:
   agent:
