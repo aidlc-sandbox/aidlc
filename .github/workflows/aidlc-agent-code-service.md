@@ -273,7 +273,7 @@ steps:
     with:
       distribution: temurin
       java-version: 21
-      overwrite-settings: false
+      settings-path: ${{ runner.temp }}/setup-java
   - name: Replace Java's cacerts link with a copy of its target, which the sandbox's CA store hides
     run: |-
       set -euo pipefail

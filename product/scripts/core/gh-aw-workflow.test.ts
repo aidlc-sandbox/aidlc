@@ -94,7 +94,7 @@ test("the front matter maps engine, limits, drafts, checkout, branches and the A
   assert.ok((document["network"].allowed as string[]).includes("java"));
 });
 
-test("a service's Java build works inside awf: ~/.m2 mounted, awf's Maven proxy kept, Java's cacerts a file; none of it for an app", () => {
+test("a service's Java build works inside awf: ~/.m2 mounted, no settings.xml before awf's, Java's cacerts a file; none of it for an app", () => {
   const app: FullAgentDefinition = { ...planning, name: "code-app", commands: ["npm", "node"], writes: ["src/app/**"] };
   const serviceDocument = ghAwFrontMatter(source(service)) as Record<string, any>;
   const appDocument = ghAwFrontMatter(source(app)) as Record<string, any>;
@@ -106,7 +106,7 @@ test("a service's Java build works inside awf: ~/.m2 mounted, awf's Maven proxy 
   const appSteps = appDocument["steps"] as Array<Record<string, any>>;
   const setupJava = serviceSteps.filter((step) => String(step.uses).startsWith("actions/setup-java@"));
   assert.equal(setupJava.length, 1);
-  assert.equal(setupJava[0]!.with["overwrite-settings"], false, "setup-java's settings.xml would keep awf's own, with its proxy, from being written");
+  assert.equal(setupJava[0]!.with["settings-path"], "${{ runner.temp }}/setup-java", "a settings.xml in ~/.m2 keeps awf's own, with its proxy, from being written; overwrite-settings: false still writes one where there is none");
   assert.equal(appSteps.some((step) => String(step.uses).startsWith("actions/setup-java@")), false);
 
   const cacerts = serviceSteps.findIndex((step) => /cacerts/.test(String(step.run)));

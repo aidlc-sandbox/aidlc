@@ -167,7 +167,9 @@ function network(definition: Pick<FullAgentDefinition, "commands">): string[] {
 //    home is named, since `gh-aw` quotes a mount and no variable of it is expanded: it is
 //    GitHub-hosted `ubuntu-latest`'s, and a corporate runner's is checked with Early check 3.
 // 2. `awf` writes a `settings.xml` with its Maven proxy only when there is none, and `setup-java`
-//    writes one first: Maven would then connect directly and find no route.
+//    writes one first: Maven would then connect directly and find no route. `setup-java` writes
+//    it elsewhere: `overwrite-settings: false` spares only a file that exists, and still writes
+//    one where there is none (seen in the probe's run 10).
 // 3. Temurin's `cacerts` on the runner is a link into `/etc/ssl/certs`, which `awf` overlays with
 //    its own CA store: the link dangles and Java trusts no certificate. A copy of its target
 //    replaces it before the Agent. `awf` intercepts no TLS without `--ssl-bump`, so the public
@@ -178,7 +180,7 @@ export const GH_AW_MAVEN_MOUNT = `${RUNNER_HOME}/.m2:${RUNNER_HOME}/.m2:rw`;
 /** The steps of a service's build: Java, the Devkit libraries, kustomize, a `cacerts` the sandbox can read. */
 function javaBuildSteps(): Array<Record<string, unknown>> {
   return [
-    { uses: ACTIONS.setupJava, with: { distribution: "temurin", "java-version": 21, "overwrite-settings": false } },
+    { uses: ACTIONS.setupJava, with: { distribution: "temurin", "java-version": 21, "settings-path": "${{ runner.temp }}/setup-java" } },
     {
       name: "Replace Java's cacerts link with a copy of its target, which the sandbox's CA store hides",
       run: [
