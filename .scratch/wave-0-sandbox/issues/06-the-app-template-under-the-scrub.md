@@ -61,7 +61,8 @@ itself, then a probe script with five subcommands, in its own shell. Run 4917318
 - **Attempt 1** (template alone, `.gitmodules` still listed): `npm run lint` and `npm run format`
   exited 2. The cause was `[error] EACCES: permission denied, open '…/work/.github'`. The CLI
   plants an unreadable `.github` where the tree has none. Every Target has one: provisioning
-  writes the CI overlay and the stubs there. Run 48616975241 of `depreciation-app` did not name it
+  always writes the stub `.github/workflows/aidlc.yml` (`product/scripts/core/provisioning.ts`),
+  and both Targets of the Run DEP hold one. Run 48616975241 of `depreciation-app` did not name it
   either. So the Target got the `.github/CODEOWNERS` of `depreciation-app`, without its workflows,
   rather than an eleventh line. `.gitmodules` proved readable and was dropped from the list.
 - **Attempt 2** (`app-target` at `b8f6a5d`: the template at `4d8d41c` plus `.github/CODEOWNERS`),
@@ -81,5 +82,5 @@ home `test` on the pull request.
 - the 30 s timeout on a page spec as slow as DEP-E01-S02's (121 s in the Agent's run): the
   template's own tests take 12.5 s in total.
 
-The adapter changes by a comment only, and the `code-app` Skill not at all. The Adoption guide names no ignore file of the
-template; its worked-example links move to `v0.7.0`.
+The adapter changes by a comment only, and the `code-app` Skill not at all. The Adoption guide
+names no ignore file of the template; its worked-example links move to `v0.7.0`.

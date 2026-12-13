@@ -250,9 +250,9 @@ and one is the Devkit's.
 - **The Devkit ignores the planted files.** An app's `npm run lint` ends with
   `prettier --check .`, which would stop with `EACCES` on each planted file. Prettier reads no
   environment variable for its ignore files, and the adapter may not write a tracked file of
-  the tree, so the app template's
-  [`.prettierignore`](https://github.com/aidlc-sandbox/reference/blob/v0.7.0/devkit/app-template/.prettierignore)
-  lists them, under a comment that says whose they are. A Devkit of the company's own lists
+  the tree, so the app template's `.prettierignore`, in the Reference repository at its
+  [pinned tag](reference.md#environments), lists them, under a comment that says whose they
+  are. A Devkit of the company's own lists
   them too when it runs this adapter. A service's build has no such tool.
 - **Nothing the build ran is published.** The engine, its containers and the working tree stay
   on the Agent's runner; `publish` applies the patch on a fresh one.
