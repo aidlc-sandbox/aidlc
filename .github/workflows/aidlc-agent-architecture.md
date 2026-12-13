@@ -111,7 +111,7 @@ jobs:
     needs:
       - activation
       - safe_outputs
-    if: always() && needs.safe_outputs.result == 'success' && (needs.safe_outputs.outputs.created_pr_number != '' || inputs.pull_request != 0)
+    if: always() && needs.safe_outputs.result == 'success' && (needs.safe_outputs.outputs.created_pr_number != '' || (inputs.pull_request != 0 && needs.safe_outputs.outputs.comment_id != ''))
     runs-on: ubuntu-latest
     environment: agent
     permissions:
@@ -152,10 +152,7 @@ jobs:
           COMMENT_ID: ${{ needs.safe_outputs.outputs.comment_id }}
           PREFIX: ${{ needs.activation.outputs.artifact_prefix }}
           RETENTION_DAYS: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || github.retention_days }}
-        run: |-
-          set -euo pipefail
-          (cd .aidlc-record/home && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
-          node .aidlc-record/home/product/scripts/gh-aw-record.ts "$RUNNER_TEMP/gh-aw-artifacts"
+        run: node .aidlc-record/home/product/scripts/gh-aw-record.ts "$RUNNER_TEMP/gh-aw-artifacts"
 checkout:
   repository: ${{ inputs.repository }}
   ref: ${{ inputs.ref }}

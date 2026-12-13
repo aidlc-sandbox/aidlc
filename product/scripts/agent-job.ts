@@ -139,7 +139,8 @@ import {
   type RetrospectiveTarget,
 } from "./core/retrospective-work.ts";
 import type { GhAwFrame } from "./core/gh-aw-publication.ts";
-import { GH_AW_AGENT_OUTPUT, GH_AW_RECORD_CONTEXT, bundleChange, ghAwRequestsProblem, ghAwTransport } from "./core/gh-aw-workflow.ts";
+import { GH_AW_RECORD_CONTEXT } from "./core/gh-aw-record.ts";
+import { GH_AW_AGENT_OUTPUT, bundleChange, ghAwRequestsProblem, ghAwTransport } from "./core/gh-aw-workflow.ts";
 
 const RUN_FILES = { prompt: "prompt.md", invocation: "invocation.json", transcript: "transcript.jsonl", record: "record.json", canary: "canary.json" };
 const CHANGES_FILES = { patch: "changes.patch", body: "pull-request.md", reply: "revision-reply.md", record: "record.json" };
@@ -482,17 +483,19 @@ function prepare(home: string, tree: string, view: string, run: string, referenc
     if (work.contract && existsSync(join(current.folder, REVISION_FILES.contract))) cpSync(join(current.folder, REVISION_FILES.contract), paths.contractDiff);
   }
 
+  let recordContext: PreRunRecordContext | null = null;
   if (c.runtime === "gh-aw") {
     // The prompt is compiled once: what this execution is, and the frame of what it publishes, are files.
     writeFileSync(paths.executionFile, executionNote(work));
-    const { frame, recordContext } = ghAwFrame(c, work, tree, referencePaths, revision ?? null);
+    const ghAw = ghAwFrame(c, work, tree, referencePaths, revision ?? null);
+    const frame = ghAw.frame;
+    recordContext = ghAw.recordContext;
     writeFileSync(paths.publishFile, `${JSON.stringify(frame, null, 2)}\n`);
-    // Uploaded before the Agent starts, for the job that measures the record after the run.
-    mkdirSync(run, { recursive: true });
-    writeFileSync(join(run, GH_AW_RECORD_CONTEXT), `${JSON.stringify(recordContext, null, 2)}\n`);
   }
 
   mkdirSync(run, { recursive: true });
+  // Uploaded before the Agent starts, for the job that measures the record after the run.
+  if (recordContext) writeFileSync(join(run, GH_AW_RECORD_CONTEXT), `${JSON.stringify(recordContext, null, 2)}\n`);
   writeFileSync(join(run, RUN_FILES.prompt), agentPrompt(work, c.body));
   writeFileSync(join(run, RUN_FILES.invocation), `${JSON.stringify(claudeCodeInvocation(c.definition, { instructionFile: paths.instructionFile, productView: view, workingTree: resolve(tree) }), null, 2)}\n`);
 

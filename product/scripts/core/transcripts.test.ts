@@ -83,6 +83,14 @@ test("a run the App may not read, a recent run with no transcript, an unknown an
   assert.ok("mark" in none && none.mark.status === "unreadable" && /no token/.test(none.mark.reason));
 });
 
+test("gh-aw's artifact of the Agent is unreadable without a download: it holds no transcript.jsonl and takes nothing of the budget", () => {
+  const ghAw: Execution = { repository: DELIVERY, run: "400", attempt: 1, artifact: "84d70929-agent", startedAt: "2026-12-10T08:13:00Z" };
+  const plans = transcriptPlans([ghAw, planning], new Map([[executionKey(ghAw), listed([5, "84d70929-agent", false, 900])], [executionKey(planning), listed([7, "transcript-planning-DEP-1", false, 900])]]), NOW, 1000);
+  const mark = plans.get(executionKey(ghAw))!;
+  assert.ok("mark" in mark && mark.mark.status === "unreadable" && /`84d70929-agent` is gh-aw's artifact of the Agent/.test(mark.mark.reason));
+  assert.ok("download" in plans.get(executionKey(planning))!);
+});
+
 test("the budget leaves out a transcript that would not fit and keeps the smaller ones after it", () => {
   const executions = [planning, code, stopped];
   const listings = new Map([

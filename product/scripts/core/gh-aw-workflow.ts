@@ -34,12 +34,11 @@ import type { FullAgentDefinition } from "./agent-work.ts";
 import { PLACEHOLDERS } from "./path-check.ts";
 import { CONSUMED_CONTRACTS, OWN_CONTRACT } from "./provisioning.ts";
 import { EVIDENCE_PACK } from "./retrospective-check.ts";
+import { GH_AW_RECORD_ARTIFACTS, GH_AW_RECORD_CONTEXT } from "./gh-aw-record.ts";
 
 /** Where the agent job builds the Agent's view and keeps its run files: under `/tmp`, which the sandbox shares. */
 export const GH_AW_VIEW = "/tmp/aidlc/view";
 export const GH_AW_RUN = "/tmp/aidlc/run";
-/** The Agent record's context, which the agent job writes to its run folder and uploads before the Agent starts. */
-export const GH_AW_RECORD_CONTEXT = "record-context.json";
 /** The product script the Agent runs to print its title, body and reply for the safe outputs. */
 export const GH_AW_PUBLISH_SCRIPT = `${GH_AW_VIEW}/product/scripts/gh-aw-publish.ts`;
 
@@ -233,7 +232,7 @@ function agentSteps(): Array<Record<string, unknown>> {
     {
       name: "Keep the Agent record's context for the record job",
       uses: ACTIONS.uploadArtifact,
-      with: { name: `${ARTIFACT_PREFIX}record-context`, path: `${GH_AW_RUN}/${GH_AW_RECORD_CONTEXT}`, "if-no-files-found": "error", "retention-days": 1 },
+      with: { name: `${ARTIFACT_PREFIX}${GH_AW_RECORD_ARTIFACTS.context}`, path: `${GH_AW_RUN}/${GH_AW_RECORD_CONTEXT}`, "if-no-files-found": "error", "retention-days": 1 },
     },
     {
       name: "Bring the Contract copies in line with the approved Contracts",
@@ -303,7 +302,9 @@ function safeOutputsSteps(): Array<Record<string, unknown>> {
 /**
  * The job that measures the Agent record once gh-aw's `safe_outputs` has published, from the
  * artifacts the agent and detection jobs uploaded (gh-aw-record.ts). gh-aw adds `detection` to
- * its needs, and makes its own `conclusion` wait for it. It checks out the product alone, reads the artifacts as data, and writes
+ * its needs and runs it only when detection passed: a job that downloads artifacts may not run
+ * on a detection that warned (`detection-gate: status-only` refuses it, gh-aw v1.2.2). It makes
+ * its own `conclusion` wait for it. It checks out the product alone, reads the artifacts as data, and writes
  * with the agent App's token; the run's token only reads the product. A job that fails leaves the
  * record written before the run, which links the run, and never fails the call: the Work item
  * is published.
@@ -311,8 +312,8 @@ function safeOutputsSteps(): Array<Record<string, unknown>> {
 function recordJob(): Record<string, unknown> {
   return {
     needs: ["activation", "safe_outputs"],
-    // A proposal reported incomplete opens no pull request: there is no record to write.
-    if: "always() && needs.safe_outputs.result == 'success' && (needs.safe_outputs.outputs.created_pr_number != '' || inputs.pull_request != 0)",
+    // An execution reported incomplete publishes nothing: no pull request opened, no reply posted.
+    if: "always() && needs.safe_outputs.result == 'success' && (needs.safe_outputs.outputs.created_pr_number != '' || (inputs.pull_request != 0 && needs.safe_outputs.outputs.comment_id != ''))",
     "runs-on": "ubuntu-latest",
     environment: "agent",
     permissions: { contents: "read" },
@@ -321,7 +322,7 @@ function recordJob(): Record<string, unknown> {
     steps: [
       { name: "Check out the product", uses: ACTIONS.checkout, with: { repository: "${{ job.workflow_repository }}", ref: "${{ job.workflow_sha }}", "sparse-checkout": "product", path: ".aidlc-record/home", "persist-credentials": false } },
       { uses: ACTIONS.setupNode, with: { "node-version": 24 } },
-      { name: "Download the Agent's and the detector's artifacts and the record's context", uses: ACTIONS.downloadArtifact, with: { pattern: `${ARTIFACT_PREFIX}{record-context,agent,detection}`, path: "${{ runner.temp }}/gh-aw-artifacts" } },
+      { name: "Download the Agent's and the detector's artifacts and the record's context", uses: ACTIONS.downloadArtifact, with: { pattern: `${ARTIFACT_PREFIX}{${Object.values(GH_AW_RECORD_ARTIFACTS).join(",")}}`, path: "${{ runner.temp }}/gh-aw-artifacts" } },
       {
         name: "Mint the agent App token for the working repository",
         id: "app-token",
@@ -338,7 +339,8 @@ function recordJob(): Record<string, unknown> {
           PREFIX: ARTIFACT_PREFIX,
           RETENTION_DAYS: "${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || github.retention_days }}",
         },
-        run: ["set -euo pipefail", "(cd .aidlc-record/home && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)", 'node .aidlc-record/home/product/scripts/gh-aw-record.ts "$RUNNER_TEMP/gh-aw-artifacts"'].join("\n"),
+        // The script and what it imports need no package: nothing is installed.
+        run: 'node .aidlc-record/home/product/scripts/gh-aw-record.ts "$RUNNER_TEMP/gh-aw-artifacts"',
       },
     ],
   };

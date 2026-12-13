@@ -19,6 +19,12 @@ Tests call the core only, with `node:test` and hand-written fixtures shaped like
 the prototypes saw, one case per rule named in a ticket or an ADR. Executors and workflows are
 never tested on their own: the Run of the Vertical slice in the sandbox is their only test.
 
+One exception: the Agent record on `gh-aw` is read from files `gh-aw` writes and the sandbox
+cannot write again, since it pays for no engine. Its tests read the artifacts of two real runs,
+copied unchanged into `checks/fixtures/gh-aw-runs/` before they expired, with the engine's own
+transcript to check them against ([Agents and Runtimes](agents-and-runtimes.md#the-agent-record-on-gh-aw)).
+They live outside `product/`, whose scripts every Agent's view carries.
+
 The static checks of the home repository follow the same split. Their cores live in `checks/`
 and read a snapshot of files; `checks/run.ts` reads the working tree and runs them.
 

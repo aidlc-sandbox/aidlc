@@ -29,13 +29,21 @@
 
 import type { AgentRecord } from "./agent-record.ts";
 
+/** The artifacts the record job downloads, each named `<prefix><name>`. */
+export const GH_AW_RECORD_ARTIFACTS = { context: "record-context", agent: "agent", detection: "detection" } as const;
+/** The Agent record's context, which the agent job writes to its run folder and uploads, before the Agent starts, as `<prefix>record-context`. */
+export const GH_AW_RECORD_CONTEXT = "record-context.json";
+
+/** The artifacts the record reads. */
+type ArtifactKind = "agent" | "detection";
+
 /** One downloaded artifact: its name and its files by path. */
 export type GhAwArtifact = { name: string; files: Readonly<Record<string, string>> };
 
 export type GhAwArtifacts = {
   /** The prefix of this call's artifacts, which names the missing ones. */
   prefix: string;
-  /** `<prefix>agent`, null when it was not uploaded. */
+  /** `<prefix>agent`, null when it was not uploaded or not downloaded. */
   agent: GhAwArtifact | null;
   /** `<prefix>detection`, null when it was not uploaded. */
   detection: GhAwArtifact | null;
@@ -60,7 +68,7 @@ const FIREWALL = "sandbox/firewall/logs/audit.jsonl";
 const SYNTHETIC_MODEL = "<synthetic>";
 
 export function ghAwRecord(artifacts: GhAwArtifacts): GhAwRecord {
-  const files = new Files(artifacts);
+  const files = new ArtifactReader(artifacts);
   const session = files.read("agent", SESSION);
   const usage = files.object("agent", USAGE);
   const firewall = files.read("agent", FIREWALL);
@@ -75,7 +83,7 @@ export function ghAwRecord(artifacts: GhAwArtifacts): GhAwRecord {
 }
 
 /** The model, outcome, duration, requests and refused tools of the Agent's session. */
-function sessionOf(session: string | null, files: Files): Pick<GhAwRecord, "model" | "outcome" | "durationMs" | "turns" | "permissionDenials"> {
+function sessionOf(session: string | null, files: ArtifactReader): Pick<GhAwRecord, "model" | "outcome" | "durationMs" | "turns" | "permissionDenials"> {
   if (session === null) return { model: null, outcome: null, durationMs: null, turns: null, permissionDenials: [] };
   const events = session.split("\n").flatMap(parseLine);
   const data = (event: Json) => asObject(event["data"]);
@@ -84,6 +92,8 @@ function sessionOf(session: string | null, files: Files): Pick<GhAwRecord, "mode
   const finals = results.filter((result) => typeof result["status"] === "string");
   const final = finals.find((result) => result["status"] !== "success") ?? finals.at(-1);
   if (final === undefined) files.note("agent", SESSION, "holds no result of the Agent's session");
+  const model = text(data(init ?? {})["model"]);
+  if (model === null) files.note("agent", SESSION, "names no model");
 
   const requests = new Set<string>();
   for (const event of events) {
@@ -101,16 +111,18 @@ function sessionOf(session: string | null, files: Files): Pick<GhAwRecord, "mode
     }
   }
 
+  // No event that names its message is no count of requests, not a count of zero.
+  if (requests.size === 0) files.note("agent", SESSION, "names no model request");
   return {
-    model: text(data(init ?? {})["model"]),
+    model,
     outcome: final ? text(final["status"]) : null,
     durationMs: sum(finals.map((result) => result["durationMs"])),
-    turns: requests.size,
+    turns: requests.size === 0 ? null : requests.size,
     permissionDenials: [...denials.values()],
   };
 }
 
-function tokensOf(usage: Json | null, files: Files): AgentRecord["tokens"] {
+function tokensOf(usage: Json | null, files: ArtifactReader): AgentRecord["tokens"] {
   if (usage === null) return null;
   const [input, output, cacheRead, cacheCreation] = ["input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"].map((key) => count(usage[key]));
   if (input == null || output == null || cacheRead == null || cacheCreation == null) {
@@ -134,7 +146,7 @@ function firewallOf(log: string): NonNullable<GhAwRecord["firewallDenials"]> {
 }
 
 /** Threat detection's AI credits; "did not run" when its execution never started. */
-function detectionOf(files: Files): GhAwRecord["detection"] {
+function detectionOf(files: ArtifactReader): GhAwRecord["detection"] {
   const execution = files.object("detection", "execution.json");
   if (execution === null) return null;
   if (execution["state"] === "not_started") return "did not run";
@@ -142,8 +154,8 @@ function detectionOf(files: Files): GhAwRecord["detection"] {
   return usage === null ? null : files.counted(usage, "detection", "detection_usage.json", "ai_credits", "no AI credits");
 }
 
-/** The artifacts' files, and what could not be read of them. */
-class Files {
+/** Reads the artifacts' files, and keeps what could not be read of them. */
+class ArtifactReader {
   readonly missing: string[] = [];
   private readonly artifacts: GhAwArtifacts;
 
@@ -152,7 +164,7 @@ class Files {
   }
 
   /** A file's text; null, and named, when its artifact or the file is not there. */
-  read(which: "agent" | "detection", path: string): string | null {
+  read(which: ArtifactKind, path: string): string | null {
     const artifact = this.artifacts[which];
     if (artifact === null) {
       const named = `\`${this.artifacts.prefix}${which}\` was not uploaded`;
@@ -165,7 +177,7 @@ class Files {
   }
 
   /** A file that holds one JSON object; null, and named, when it is not there or not one. */
-  object(which: "agent" | "detection", path: string): Json | null {
+  object(which: ArtifactKind, path: string): Json | null {
     const content = this.read(which, path);
     if (content === null) return null;
     try {
@@ -177,13 +189,13 @@ class Files {
   }
 
   /** A count in an object read from a file; null, and named, when it is not one. */
-  counted(object: Json, which: "agent" | "detection", path: string, key: string, absent: string): number | null {
+  counted(object: Json, which: ArtifactKind, path: string, key: string, absent: string): number | null {
     const value = count(object[key]);
     if (value === null) this.note(which, path, `has ${absent}`);
     return value;
   }
 
-  note(which: "agent" | "detection", path: string, problem: string): void {
+  note(which: ArtifactKind, path: string, problem: string): void {
     this.missing.push(`\`${path}\` of \`${this.artifacts[which]?.name ?? `${this.artifacts.prefix}${which}`}\` ${problem}`);
   }
 }

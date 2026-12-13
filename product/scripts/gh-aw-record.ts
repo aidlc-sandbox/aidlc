@@ -13,8 +13,7 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { ghAwRecord, type GhAwArtifact } from "./core/gh-aw-record.ts";
-import { GH_AW_RECORD_CONTEXT } from "./core/gh-aw-workflow.ts";
+import { GH_AW_RECORD_ARTIFACTS, GH_AW_RECORD_CONTEXT, ghAwRecord, type GhAwArtifact } from "./core/gh-aw-record.ts";
 import { ghAwRecordSection, withMeasuredRecord, type PreRunRecordContext } from "./core/pull-request-body.ts";
 import { call, summary } from "./github.ts";
 
@@ -53,11 +52,11 @@ async function main(folder: string): Promise<void> {
   const retentionDays = Number(required("RETENTION_DAYS"));
   if (!Number.isInteger(pullRequest) || pullRequest <= 0) throw new Error(`PULL_REQUEST is ${process.env["PULL_REQUEST"]}: no pull request to write the record on`);
 
-  const contextFile = join(folder, `${prefix}record-context`, GH_AW_RECORD_CONTEXT);
-  if (!existsSync(contextFile)) throw new Error(`\`${prefix}record-context\` was not downloaded: the record written before the run stays`);
+  const contextFile = join(folder, `${prefix}${GH_AW_RECORD_ARTIFACTS.context}`, GH_AW_RECORD_CONTEXT);
+  if (!existsSync(contextFile)) throw new Error(`\`${prefix}${GH_AW_RECORD_ARTIFACTS.context}\` was not downloaded: the record written before the run stays`);
   const context = JSON.parse(readFileSync(contextFile, "utf8")) as PreRunRecordContext;
-  const record = ghAwRecord({ prefix, agent: artifact(folder, `${prefix}agent`), detection: artifact(folder, `${prefix}detection`) });
-  const transcript = `${prefix}agent`;
+  const record = ghAwRecord({ prefix, agent: artifact(folder, `${prefix}${GH_AW_RECORD_ARTIFACTS.agent}`), detection: artifact(folder, `${prefix}${GH_AW_RECORD_ARTIFACTS.detection}`) });
+  const transcript = `${prefix}${GH_AW_RECORD_ARTIFACTS.agent}`;
   const section = ghAwRecordSection(record, { ...context, transcript: { artifact: transcript, retentionDays } });
 
   const targets = [

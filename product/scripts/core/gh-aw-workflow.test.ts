@@ -100,7 +100,7 @@ test("the record job runs after gh-aw's safe outputs with the agent App's token 
   assert.deepEqual(job.needs, ["activation", "safe_outputs"], "gh-aw's conclusion waits for every job, so the record cannot wait for it");
   assert.match(job.if, /always\(\)/);
   assert.match(job.if, /needs\.safe_outputs\.result == 'success'/);
-  assert.match(job.if, /needs\.safe_outputs\.outputs\.created_pr_number != '' \|\| inputs\.pull_request != 0/, "a pull request was opened or revised");
+  assert.match(job.if, /needs\.safe_outputs\.outputs\.created_pr_number != '' \|\| \(inputs\.pull_request != 0 && needs\.safe_outputs\.outputs\.comment_id != ''\)/, "a pull request was opened, or a Revision replied");
   assert.equal(job["continue-on-error"], true, "a record left as written before the run never stops the Work item");
   assert.deepEqual(job.permissions, { contents: "read" }, "the run's token only reads the product");
   const steps = job.steps as Array<Record<string, any>>;
@@ -122,7 +122,7 @@ test("the record job runs after gh-aw's safe outputs with the agent App's token 
     "permission-pull-requests": "write",
   });
   const run = steps.at(-1)!;
-  assert.match(run.run, /node \.aidlc-record\/home\/product\/scripts\/gh-aw-record\.ts /);
+  assert.equal(run.run, 'node .aidlc-record/home/product/scripts/gh-aw-record.ts "$RUNNER_TEMP/gh-aw-artifacts"', "nothing is installed: the script imports no package");
   assert.equal(run.env.GH_TOKEN, "${{ steps.app-token.outputs.token }}");
   assert.equal(run.env.PULL_REQUEST, "${{ needs.safe_outputs.outputs.created_pr_number || inputs.pull_request }}");
   assert.equal(run.env.COMMENT_ID, "${{ needs.safe_outputs.outputs.comment_id }}");

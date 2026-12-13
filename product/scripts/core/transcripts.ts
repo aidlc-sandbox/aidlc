@@ -9,7 +9,8 @@
 // - `expired`, when the artifact is past its retention, or gone with a run older than it;
 // - `unreadable`, with the reason: no Agent record names the execution, the App may not read the
 //   run, the run holds no transcript of that attempt, the download failed, or the view's budget is
-//   spent.
+//   spent. The record of an execution on gh-aw names gh-aw's artifact of the Agent, which holds
+//   no `transcript.jsonl`: it is marked without a download.
 //
 // Only the executions behind events are read, never every execution of the Run. Nothing here
 // fails the job: a transcript that cannot be read is missing evidence, which the Agent declares.
@@ -25,6 +26,9 @@ export const TRANSCRIPT_RETENTION_DAYS = 30;
  * upload, not the Agent's context.
  */
 export const TRANSCRIPT_BUDGET_BYTES = 200 * 1024 * 1024;
+
+/** What the name of every transcript artifact of the Claude Code adapter starts with. */
+const TRANSCRIPT_ARTIFACT = "transcript-";
 
 /** The files of a transcript artifact the view keeps, at the artifact's root. */
 export const TRANSCRIPT_FILES = ["transcript.jsonl", "stderr.txt"] as const;
@@ -65,6 +69,10 @@ export function transcriptPlans(
   let left = budget;
   for (const execution of executions) {
     const key = executionKey(execution);
+    if (execution.artifact !== null && !execution.artifact.startsWith(TRANSCRIPT_ARTIFACT)) {
+      plans.set(key, { mark: unreadable(`\`${execution.artifact}\` is gh-aw's artifact of the Agent, which holds no transcript.jsonl: the engine's transcript is its agent-stdio.log, which the view does not take`) });
+      continue;
+    }
     const listing = listings?.get(key);
     const plan = listing === undefined ? { mark: unreadable("no token that may read the Actions of the Run's repositories was given") } : planOf(execution, listing, now);
     if ("download" in plan) {
@@ -84,7 +92,7 @@ function planOf(execution: Execution, listing: RunArtifacts, now: string): Trans
   if (listing.status === 401 || listing.status === 403) return { mark: unreadable(`the agent App may not read the artifacts of ${run} (answered ${listing.status})`) };
   if (listing.status === 404 || listing.status === 410) return { mark: pastRetention(execution, now) ? expired(`${run} is gone, and older than the ${TRANSCRIPT_RETENTION_DAYS} days a transcript is kept`) : unreadable(`${run} is not found`) };
   if (listing.status !== 200) return { mark: unreadable(`listing the artifacts of ${run} answered ${listing.status}`) };
-  const pattern = new RegExp(`^transcript-.+-${execution.attempt}$`);
+  const pattern = new RegExp(`^${TRANSCRIPT_ARTIFACT}.+-${execution.attempt}$`);
   const artifact = listing.artifacts.find((a) => (execution.artifact === null ? pattern.test(a.name) : a.name === execution.artifact));
   const name = execution.artifact === null ? `the transcript of attempt ${execution.attempt}` : `\`${execution.artifact}\``;
   if (artifact === undefined) return { mark: pastRetention(execution, now) ? expired(`${run} no longer holds ${name}`) : unreadable(`${run} holds no ${name}: its Agent may not have started`) };

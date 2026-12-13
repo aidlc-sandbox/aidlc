@@ -252,8 +252,8 @@ Agent record is measured after the run from `gh-aw`'s artifacts
 ([Agents and Runtimes](agents-and-runtimes.md#the-agent-record-on-gh-aw)), with the same
 duration, turns and tokens, so agent time and Agent usage are computed alike. The record has no
 subscription windows, so the utilization deltas do not exist; its cost in AI credits is not
-summed by the report. An execution whose record job failed keeps the record written before the
-run and is not counted. The corporate environment has
+summed by the report. An execution whose record was not measured keeps the one written before
+the run, which names no transcript, and is not counted. The corporate environment has
 no planted cases, so that section says so. The artifact is readable by whoever can read the home
 repository.
 

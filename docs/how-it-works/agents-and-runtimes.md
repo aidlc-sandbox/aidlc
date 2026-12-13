@@ -543,11 +543,13 @@ have. The job has not run on a real execution: the sandbox pays for no engine
 first run, and the first count of turns on `gh-aw`, are the acceptance pass's.
 
 `gh-aw`'s `conclusion` waits for every job of the workflow, so `record` cannot wait for it, and
-the `<prefix>usage` artifact that `conclusion` uploads is not read. A proposal that ended
-incomplete opens no pull request and gets no record. A `record` that fails leaves the record
-written before the run, which links the run, and fails nothing else: the Work item is
-published. The Retrospective's `read` finds no `transcript.jsonl` in `<prefix>agent`, so it
-marks the transcript of an execution on `gh-aw` unreadable, and the Agent declares it.
+the `<prefix>usage` artifact that `conclusion` uploads is not read. `gh-aw` also runs a job
+that downloads artifacts only when threat detection passed, so after a detector that warned,
+or one that did not run, the record stays as written before the run. So does an execution
+reported incomplete, which publishes nothing, and a `record` that fails, which fails nothing
+else: the Work item is published, and the record written before the run links the run. The
+Retrospective's `read` marks the transcript of an execution on `gh-aw` unreadable without
+downloading `<prefix>agent`, which holds no `transcript.jsonl`, and the Agent declares it.
 
 ## The code quality bar
 
