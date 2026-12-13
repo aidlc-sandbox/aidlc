@@ -14,6 +14,10 @@ The five default triage roles (`needs-triage`, `needs-info`, `ready-for-agent`, 
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
+## A public repository
+
+Everything in the repository is written in English, whatever language the session is held in: files, commit messages, pull requests, tickets. The company the Product is built for is the fictional Northwind Lending: the repository names no real employer or customer, no person's e-mail address and no path on a developer's machine.
+
 ## Product documentation
 
 A pull request that changes `product/` or `.github/` updates, in the same pull request, the affected pages of the Product documentation (`docs/how-it-works/`) and of the Adoption guide (`docs/adoption/`, once it exists). Pages never repeat a configured value: they link the generated reference page, the ADRs and `GLOSSARY.md`, and every page ends with a Portability section.

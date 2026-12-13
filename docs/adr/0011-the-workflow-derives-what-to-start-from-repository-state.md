@@ -73,6 +73,10 @@ compute the same work item cannot both start it.
   provisioning finishes: the first push to a new repository is the provisioning App's.
   Planning is therefore run by the start-run workflow itself, and Code relies on a target
   repository existing by the time its Stories gate passes.
+- Every reaction of the Product starts from an event: a GitHub trigger, a repository dispatch,
+  a call pushed out of Jira. Nothing polls and no workflow runs on a schedule, a scheduled
+  reconcile included: what a failure left undone is started by a re-run or by the next event
+  (the developer's standing rule of 2026-12-05, recorded on 2026-12-13).
 - "Next work" is a function of a snapshot of the repositories, so it is tested without
   GitHub.
 - The run scope changes only through a pull request that the App opens. A dispatch `scope` in
