@@ -216,11 +216,10 @@ its own process list, so it cannot read the token from the CLI's process. It can
 CLI's configuration, the folders on the `PATH` or some files of the working tree's `.git`. And
 it does not see the runner's container sockets, since a Docker socket is root on the runner.
 The sandbox also leaves files at the root of the working tree that the Agent's user cannot
-read, such as `.bashrc` and `.gitconfig`: a tool that reads every file of the tree, like an
-app's `prettier --check .`, fails on them with `EACCES`, so in the Vertical slice an app's
-`npm run lint` never passed in the Agent's own run, only in CI.
-Two things a build needs are therefore the adapter's to give
-([ADR-0012](../adr/0012-guardrails-limit-what-an-agent-can-reach-not-what-it-can-run.md)).
+read, such as `.bashrc` and `.mcp.json`: a tool that reads every file of the tree stops on
+them. Two things a build needs are therefore the adapter's to give
+([ADR-0012](../adr/0012-guardrails-limit-what-an-agent-can-reach-not-what-it-can-run.md)),
+and one is the Devkit's.
 
 - **On a service the Agent runs the whole `./mvnw verify`:** the formatter check, the layer
   test, the unit tests, the tests on Dev Services with their containers, the OpenAPI match
@@ -248,6 +247,13 @@ Two things a build needs are therefore the adapter's to give
   adapter sets `GIT_COMMON_DIR` to the working tree's git directory in every Agent's
   environment, which git and Spotless both read before the file.
 - **On an app the Agent runs the build, the lint and the tests,** which start no container.
+- **The Devkit ignores the planted files.** An app's `npm run lint` ends with
+  `prettier --check .`, which would stop with `EACCES` on each planted file. Prettier reads no
+  environment variable for its ignore files, and the adapter may not write a tracked file of
+  the tree, so the app template's
+  [`.prettierignore`](https://github.com/aidlc-sandbox/reference/blob/v0.7.0/devkit/app-template/.prettierignore)
+  lists them, under a comment that says whose they are. A Devkit of the company's own lists
+  them too when it runs this adapter. A service's build has no such tool.
 - **Nothing the build ran is published.** The engine, its containers and the working tree stay
   on the Agent's runner; `publish` applies the patch on a fresh one.
 
@@ -662,6 +668,9 @@ needs them installed, or another engine that is no more than an unprivileged use
 place is a step before the Agent, as Copilot's
 [setup steps](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/customize-the-agent-environment)
 are, and it is unverified there: Early check 3 of the [Roadmap](../roadmap.md#early-checks).
+
+The files the Claude Code CLI's sandbox plants exist only on this adapter. On `gh-aw` nothing
+is planted, and the lines of the app template's `.prettierignore` that name them match nothing.
 
 The Code Agent on an app installs nothing: the adapter runs `npm ci` before it, from the public
 npm registry. A corporate runner reaches the company's npm mirror instead, with its address in
