@@ -236,7 +236,7 @@ export type FailedCheck = { check: string; skipped: boolean; failedNeeds: string
  * other than `success`, a cancelled or skipped check included, since it is required. A skipped
  * check names the checks it needs (`checkNeeds`) that did not pass, the reason GitHub skipped it.
  */
-export function failedChecks(needs: unknown, prerequisites: Readonly<Record<string, readonly string[]>>): FailedCheck[] {
+export function failedChecks(needs: unknown, needsOf: Readonly<Record<string, readonly string[]>>): FailedCheck[] {
   const results = isRecord(needs) ? needs : {};
   const resultOf = (job: string): unknown => {
     const need = results[job];
@@ -245,7 +245,7 @@ export function failedChecks(needs: unknown, prerequisites: Readonly<Record<stri
   const failed: string[] = CHECK_JOBS.filter((job) => resultOf(job) !== "success");
   return failed.map((check) => {
     const skipped = resultOf(check) === "skipped";
-    return { check, skipped, failedNeeds: skipped ? (prerequisites[check] ?? []).filter((need) => failed.includes(need)) : [] };
+    return { check, skipped, failedNeeds: skipped ? (needsOf[check] ?? []).filter((need) => failed.includes(need)) : [] };
   });
 }
 
@@ -270,37 +270,48 @@ function excerpt(output: string): string {
 
 /**
  * The agent App's comment on a red draft: each failed check with the rules and Standards its
- * output names, then its output; apart from them, each check GitHub skipped because a check it
- * needs failed, which ran nothing. A Revision of the draft reads it as `checks.md`.
+ * output names, then its output; after them, each check GitHub skipped, which ran nothing, with
+ * the checks it needs that failed. A Revision of the draft reads it as `checks.md`.
  */
 export function redDraftComment(input: { story: string | null; code: string | null; failed: ReadonlyArray<FailedCheck & { output: string | null }>; runUrl: string; commit: string }): string {
-  const after = input.failed.filter((f) => f.skipped && f.failedNeeds.length > 0);
-  const failed = input.failed.filter((f) => !after.includes(f));
-  const names = (checks: ReadonlyArray<{ check: string }>): string => checks.map((f) => `\`checks / ${f.check}\``).join(", ");
+  const failed = input.failed.filter((f) => !f.skipped);
+  const skipped = input.failed.filter((f) => f.skipped);
+  const names = (checks: ReadonlyArray<{ check: string }>): string => checks.map((f) => heading(f.check)).join(", ");
+  const count = (n: number): string => (n === 1 ? "One required check" : `${n} required checks`);
+  const commit = `\`${input.commit.slice(0, 7)}\``;
+  const state =
+    failed.length > 0
+      ? `${count(failed.length)} failed on ${commit}: ${names(failed)}.${skipped.length > 0 ? ` Skipped: ${names(skipped)}.` : ""}`
+      : `${count(skipped.length)} ${skipped.length === 1 ? "was" : "were"} skipped on ${commit}: ${names(skipped)}.`;
   const lines = [
     CHECKS_MARKER,
     `> [!CAUTION]`,
-    `> **This draft is red.** ${failed.length === 1 ? "One required check" : `${failed.length} required checks`} failed on \`${input.commit.slice(0, 7)}\`: ${names(failed)}.${after.length > 0 ? ` Skipped because a check ${after.length === 1 ? "it needs" : "they need"} failed: ${names(after)}.` : ""} It stays a draft until every check passes. A "Request changes" review starts a Revision that receives this comment.`,
+    `> **This draft is red.** ${state} It stays a draft until every check passes. A "Request changes" review starts a Revision that receives this comment.`,
     "",
   ];
-  for (const f of input.failed) {
-    lines.push(`### \`checks / ${f.check}\``, "");
-    if (f.skipped && f.failedNeeds.length > 0) {
-      const needs = f.failedNeeds.map((n) => `\`${n}\``);
-      lines.push(`Skipped because ${needs.join(" and ")} failed: it runs once ${needs.length === 1 ? `${needs[0]} passes` : "they pass"}.`, "");
-      continue;
-    }
-    if (f.skipped) {
-      lines.push(`Skipped, though no check it needs failed: read the job in [the run](${input.runUrl}).`, "");
-      continue;
-    }
+  for (const f of failed) {
     const ids = f.output !== null && input.code !== null ? identifiersInOutput(f.output, input.code) : [];
-    lines.push(ids.length > 0 ? `Touches ${ids.join(", ")}.` : "Names no rule or Standard.", "");
+    lines.push(`### ${heading(f.check)}`, "", ids.length > 0 ? `Touches ${ids.join(", ")}.` : "Names no rule or Standard.", "");
     if (f.output === null || excerpt(f.output) === "") lines.push(`No output was kept: read the job in [the run](${input.runUrl}).`, "");
     else lines.push("```text", excerpt(f.output).replace(/```/g, "'''"), "```", "");
   }
+  for (const f of skipped) {
+    const needs = f.failedNeeds.map((n) => `\`${n}\``);
+    lines.push(
+      `### ${heading(f.check)}`,
+      "",
+      needs.length > 0
+        ? `Skipped because ${needs.join(" and ")} failed: it runs once ${needs.length === 1 ? `${needs[0]} passes` : "they pass"}.`
+        : `Skipped, though no check it needs failed: read the job in [the run](${input.runUrl}).`,
+      "",
+    );
+  }
   lines.push(`[The run of the checks](${input.runUrl})${input.story ? ` · story \`${input.story}\`` : ""}`);
   return `${lines.join("\n")}\n`;
+}
+
+function heading(check: string): string {
+  return `\`checks / ${check}\``;
 }
 
 /**

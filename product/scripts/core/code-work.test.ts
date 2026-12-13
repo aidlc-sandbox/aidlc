@@ -215,14 +215,16 @@ test("the red-draft comment says a check was skipped, and why, apart from the fa
   assert.match(failedOnly, /> \*\*This draft is red\.\*\* One required check failed on `abcdef1`: `checks \/ devkit`\. It stays a draft/);
   assert.match(failedOnly, /### `checks \/ devkit`\n\nTouches DEP-BR-036\.\n\n```text\nDEP-BR-036 fails\n```/);
 
-  const withSkipped = comment([devkit, { check: "operations", skipped: true, failedNeeds: ["devkit"], output: null }]);
-  assert.match(withSkipped, /One required check failed on `abcdef1`: `checks \/ devkit`\. Skipped because a check it needs failed: `checks \/ operations`\. It stays a draft/);
-  assert.match(withSkipped, /### `checks \/ operations`\n\nSkipped because `devkit` failed: it runs once `devkit` passes\.\n\n\[The run/);
+  const operations = { check: "operations", skipped: true, failedNeeds: ["devkit"], output: null };
+  const withSkipped = comment([operations, devkit]);
+  assert.match(withSkipped, /One required check failed on `abcdef1`: `checks \/ devkit`\. Skipped: `checks \/ operations`\. It stays a draft/);
+  assert.match(withSkipped, /### `checks \/ devkit`[^]*### `checks \/ operations`\n\nSkipped because `devkit` failed: it runs once `devkit` passes\.\n\n\[The run/);
   assert.doesNotMatch(withSkipped, /No output was kept|Names no rule/);
 
   const skippedAlone = comment([{ check: "operations", skipped: true, failedNeeds: [], output: null }]);
-  assert.match(skippedAlone, /One required check failed on `abcdef1`: `checks \/ operations`\. It stays a draft/);
+  assert.match(skippedAlone, /> \*\*This draft is red\.\*\* One required check was skipped on `abcdef1`: `checks \/ operations`\. It stays a draft/);
   assert.match(skippedAlone, /### `checks \/ operations`\n\nSkipped, though no check it needs failed: read the job in \[the run\]\(https:\/\/github.com\/o\/r\/actions\/runs\/1\)\.\n\n\[The run/);
+  assert.doesNotMatch(skippedAlone, /failed on/);
 });
 
 test("a long output keeps its last lines, and a fence in it cannot close the block", () => {

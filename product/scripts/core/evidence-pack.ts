@@ -11,8 +11,9 @@
 //     agent App's pull request, under the fixed heading of gaps.ts;
 //   - `stopped:<comment id>`, a "Work item stopped" comment with its cause, and
 //     `stopped:<owner/name>:<branch>`, a claim with no pull request that "next work" finds stopped;
-//   - `red-draft:<comment id>`, the agent App's failed-checks comment, which names every failed
-//     check (the agent App has no Checks permission, so the check runs are not read);
+//   - `red-draft:<comment id>`, the agent App's failed-checks comment, which names every check
+//     that did not pass, a skipped one included (the agent App has no Checks permission, so the
+//     check runs are not read);
 //   - `denials:<run id>/<transcript artifact>`, one execution refused a tool, with its denials;
 //   - `commit:<sha>`, a commit a person (anyone but the agent App) pushed onto a Work item's branch;
 //   - `closed:<owner/name>#<n>`, a Work item pull request closed without a merge.
@@ -219,7 +220,7 @@ export function evidencePack(snapshot: WorkSnapshot, histories: readonly Reposit
             at: comment.createdAt,
             ...after(comment.createdAt),
             url,
-            commit: comment.body.match(/failed on `([0-9a-f]{7,40})`/)?.[1] ?? null,
+            commit: comment.body.match(/(?:failed|skipped) on `([0-9a-f]{7,40})`/)?.[1] ?? null,
             checks: [...comment.body.matchAll(/^### `checks \/ ([^`]+)`/gm)].map((m) => m[1]!),
           });
         }
