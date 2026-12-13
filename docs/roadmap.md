@@ -37,8 +37,8 @@ flowchart LR
 | [3 Many runs](#wave-3-many-runs) | Several Bounded contexts build on each other through approved Contracts and the Catalog | Wave 1 (a pinned product tag, migration of stubs) and Wave 2 (existing target repositories) |
 | [4 Learning](#wave-4-learning) | The Product measures and corrects itself | At least one measured corporate Run; the `replay` runtime and the regression suite also need the usage budget measured |
 
-**Counts.** The register holds 81 rows: 13 Blockers, 17 Accepted risks, 50 Improvements (22 in
-Wave 2, 2 in Wave 3, 4 in Wave 4, 22 Unscheduled) and 1 taken up. Each row appears once on this
+**Counts.** The register holds 81 rows: 12 Blockers, 17 Accepted risks, 50 Improvements (22 in
+Wave 2, 2 in Wave 3, 4 in Wave 4, 22 Unscheduled) and 2 taken up. Each row appears once on this
 page.
 
 ## Levels
@@ -106,7 +106,6 @@ or Corporate only step stays in the Adoption guide.
 | [Closing the window between the last check and the Proxy reviewer's review][jira], after Early check 10 | Integrity of the Gate |
 | [A network allow-list for the agent's Bash][agents], on `gh-aw` its firewall, to verify | Exfiltration of code and specifications |
 | [A complete Agent record on the `gh-aw` adapter (duration, turns, tokens, denials)][agents] | Without it agent time, and so the success criteria, cannot be measured |
-| [A security analyzer of workflows (`zizmor`)][testing] | One step, and the workflows hold tokens |
 | [The reads that private repositories need: every job that reads another repository with the workflow's own token, the home repository's `test` included][agents] | A Run in private repositories fails at its first read ([GitHub](adoption/github.md), step 9; [acceptance checklist](adoption/README.md#acceptance-checklist), item 7) |
 
 ### Adoption guide steps
@@ -268,6 +267,7 @@ Out of scope work of the [Release 1 map][outofscope] that does not enter the Roa
 | Cut | Built as |
 | --- | --- |
 | [The evaluation stage (judge, root-cause attribution, improvement loop)][scope] | The [Retrospective](how-it-works/retrospective.md) ([ADR-0018](adr/0018-a-run-is-followed-by-a-retrospective-that-changes-nothing-outside-its-delivery-repository.md)), proven on the Vertical slice ([its Retrospective][retroslice]). Its own Cuts are in Waves 2 to 4. |
+| [A security analyzer of workflows (`zizmor`)][testing] | A step of the workflow `test`, with its accepted findings and their reasons in `.github/zizmor.yml` ([Testing](how-it-works/testing.md#the-workflow-test)) |
 
 ## Revisions
 

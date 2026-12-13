@@ -1,0 +1,77 @@
+# The findings of `zizmor` that the workflow `test` accepts, each with the reason it does not
+# apply. Entries name a workflow by its base name, as `zizmor` does, so one entry can cover a
+# home workflow and a skeleton stub of the same name. High findings are ignored line by line,
+# so that a new one in the same file still fails; Medium and Low findings that hold for a whole
+# file by design are ignored file by file. Never ignore a finding here without its reason.
+rules:
+  # Read-only tokens of the agent App over the whole organization: the Run's repositories (the
+  # Delivery repository and its Targets) are known only once the manifest is read, and only
+  # those that exist can be named. The provisioning App's tokens create those repositories, so
+  # they cannot be named first, and carry the App's whole permission set, which holds only what
+  # creating and configuring a Run repository needs (ADR-0008).
+  github-app:
+    ignore:
+      - agent.yml:271 # the Run's pull requests, reviews and issues, read for a Revision, an amendment or the Retrospective
+      - agent.yml:287 # the Run's Actions artifacts, the Retrospective's transcripts
+      - evaluate.yml:115 # the Run, read to compute "next work"
+      - evidence.yml:108 # the Run, read for its evidence pack
+      - jira-mirror.yml:102 # the Run, read to mirror it in Jira
+      - report.yml:115 # the Run, read for its run report
+      - review.yml:147 # the pull request and the Run's reviewers, read for the Gate
+      - provisioning.yml:117 # the organization token creates the Target repositories
+      - provisioning.yml:121
+      - provisioning.yml:157 # the new Targets' token configures them with the App's whole set
+      - start-run.yml:117 # the organization token creates the Delivery repository
+      - start-run.yml:121
+      - start-run.yml:152 # the new Delivery repository's token configures it with the App's whole set
+
+  # The Delivery and Target stubs and the home workflows they reach pass `secrets: inherit`
+  # because the callee runs in the caller's `agent` environment, whose secrets arrive only that
+  # way, and no repository or organization secret exists for `inherit` to pass besides (ADR-0008).
+  secrets-inherit:
+    ignore:
+      - agent.yml
+      - aidlc.yml
+      - checks.yml
+      - evaluate.yml
+      - retrospective.yml
+      - start-run.yml
+
+  # Job-level calls of the home repository's own reusable workflows. GitHub takes the called
+  # workflow from the caller's own commit, not from the runner's files, and a calling job has
+  # no step that could check anything out first. Moving to `$/` changes how every Run resolves
+  # the Product, and only a Run proves it.
+  self-repository:
+    ignore:
+      - agent.yml
+      - aidlc.yml
+      - evaluate.yml
+      - retrospective.yml
+      - start-run.yml
+
+  # The stubs call the Product at `main` by design (ADR-0008); a tag pinned per Run is a Cut of
+  # its own ("A product tag pinned per run").
+  unpinned-uses:
+    ignore:
+      - aidlc.yml:28
+      - checks.yml
+
+  # A pull request comment starts a Revision, as the stub's header says. The stub only calls the home workflow,
+  # whose Agent jobs guard on the login and get no more than read, both workflow invariants.
+  dangerous-triggers:
+    ignore:
+      - aidlc.yml:21
+
+  # The pinned Claude Code CLI, installed globally by the version the environment file names,
+  # which a global install cannot lock. In the `gh-aw` locks the compiler writes that install
+  # itself, so it is ignored here and the locks are never edited.
+  adhoc-packages:
+    ignore:
+      - agent.yml
+      - aidlc-agent-architecture.lock.yml
+      - aidlc-agent-code-app.lock.yml
+      - aidlc-agent-code-service.lock.yml
+      - aidlc-agent-design.lock.yml
+      - aidlc-agent-planning.lock.yml
+      - aidlc-agent-retrospective.lock.yml
+      - aidlc-agent-stories.lock.yml

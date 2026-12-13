@@ -15,6 +15,8 @@ concurrency:
 env:
   ACTIONLINT_VERSION: 1.7.12
   ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+  ZIZMOR_VERSION: 1.33.1
+  ZIZMOR_SHA256: 3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43
 
 jobs:
   test:
@@ -87,6 +89,22 @@ jobs:
 
       - name: actionlint on every home workflow
         run: actionlint -color
+
+      - name: Install zizmor
+        run: |
+          set -euo pipefail
+          archive="zizmor-x86_64-unknown-linux-gnu.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/zizmorcore/zizmor/releases/download/v${ZIZMOR_VERSION}/$archive"
+          echo "$ZIZMOR_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" zizmor
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      # Every workflow and action of the home repository and of the Product's skeletons, the
+      # generated gh-aw locks included. Offline, so the result depends only on the commit; the
+      # findings it accepts are in its configuration, each with its reason.
+      - name: zizmor on every workflow and action
+        run: zizmor --offline --strict-collection --format github --config .github/zizmor.yml .github product
 
       - name: Name the Reference repository and the tag the sandbox pins
         id: reference

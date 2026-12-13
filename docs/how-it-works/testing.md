@@ -33,6 +33,7 @@ secret and no environment. The ruleset of `main` requires it.
 | Unit tests | A core that decides wrongly for a rule |
 | `gh-aw` generation | A committed `gh-aw` source or lock file that differs from a fresh generation, for the environment the home repository's variable names, with the pinned `gh-aw`, or that does not compile ([Agents and Runtimes](agents-and-runtimes.md#how-the-gh-aw-adapter-runs-an-agent)) |
 | `actionlint` | A malformed home workflow; the generated lock files are left to `gh aw compile` |
+| `zizmor` | A security finding of [`zizmor`](https://docs.zizmor.sh/audits/), offline and at the version the workflow pins, in any workflow or action of `.github/` or `product/` (the skeletons' stubs and the generated `gh-aw` lock files included) or in the Dependabot configuration, that its configuration `.github/zizmor.yml` does not accept with a reason |
 | Reference checkout | Nothing by itself: it checks out the Reference repository, at the tag the sandbox environment file pins, into `.reference/`, so that the configuration check can read its index files for the Agent definitions' `reads` |
 | Workflow invariants | An Agent job outside the `agent` environment, without the login guard (on `github.actor` and `github.triggering_actor`, with no `||`, and with a status function only next to the job's own guard) or with more than read permissions; `pull_request_target`; a workflow, or a job with steps, that grants the run's token write outside a generated `gh-aw` lock file; a job that calls a generated `gh-aw` workflow without the login guard, or that calls a workflow reaching one and grants other than what its jobs ask for, and any other calling job that grants write; a workflow that, with all it calls, each as often as it is called, passes the size GitHub starts a run within; an action or another repository's reusable workflow not pinned by SHA, also inside local composite actions; a skeleton stub that does not pass `secrets: inherit`; the `gate` environment or the Proxy reviewer's token in any job but the guarded `record` of `review` |
 | Skill structure | A Skill without numbered steps, a linked template or a self-check |
@@ -49,6 +50,7 @@ flowchart LR
   test --> unit[node:test on the cores]
   test --> ghaw[gh-aw generation, no drift]
   test --> lint[actionlint]
+  test --> zizmor[zizmor]
   test --> refco[Reference checkout into .reference/]
   refco --> checks[checks/run.ts]
   checks --> inv[Workflow invariants]
@@ -63,8 +65,12 @@ flowchart LR
 Locally, run `npm ci`, then `npm run typecheck`, `npm test` and `npm run check`. Before
 `npm run check`, check out the Reference repository into `.reference/` at the tag that
 `node checks/reference-pin.ts sandbox` names: without it, the configuration check reports every
-Agent definition that `reads` Reference material. The `gh-aw` generation and `actionlint` run
-only in CI, unless run by hand.
+Agent definition that `reads` Reference material. The `gh-aw` generation, `actionlint` and
+`zizmor` run only in CI, unless run by hand.
+
+A new `zizmor` finding is fixed, or accepted in `.github/zizmor.yml` with a one-line reason
+that names it and says why it does not apply. A finding in a generated `gh-aw` lock file is
+accepted there too, never by editing the lock.
 
 ## Generated files
 
