@@ -190,8 +190,9 @@ guardrails come with it: the refusal of agent configuration and the read-only vi
 agent job before the Agent, and the path check runs in its `safe_outputs` job, where no code of
 the Agent ran, on the change rebuilt from `gh-aw`'s bundle, before any safe output publishes.
 `gh-aw` adds its own layers: its network firewall, its threat detection and its
-`allowed-files` and `protected-files`. The Agent record holds only what is known before the
-Agent starts, plus a link to the workflow run. The fixed denials differ: the Claude engine of
+`allowed-files` and `protected-files`. The Agent record is measured after the run from
+`gh-aw`'s artifacts, and its refusals include the domains the firewall blocked
+([Agents and Runtimes](agents-and-runtimes.md#the-agent-record-on-gh-aw)). The fixed denials differ: the Claude engine of
 `gh-aw` allows `Task` and `Skill`, and with the pull request outputs it allows `git add`,
 `git commit` and their like, so only the prompt keeps the Agent from git. Both are accepted
 differences of the [runtime mapping table](../../product/runtime-mapping.md): what is published

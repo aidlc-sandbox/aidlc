@@ -34,6 +34,7 @@ import type { FullAgentDefinition } from "./agent-work.ts";
 import { PLACEHOLDERS } from "./path-check.ts";
 import { CONSUMED_CONTRACTS, OWN_CONTRACT } from "./provisioning.ts";
 import { EVIDENCE_PACK } from "./retrospective-check.ts";
+import { GH_AW_RECORD_ARTIFACTS, GH_AW_RECORD_CONTEXT } from "./gh-aw-record.ts";
 
 /** Where the agent job builds the Agent's view and keeps its run files: under `/tmp`, which the sandbox shares. */
 export const GH_AW_VIEW = "/tmp/aidlc/view";
@@ -80,7 +81,12 @@ const ACTIONS = {
   setupNode: "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
   setupJava: "actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880",
   downloadArtifact: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
+  uploadArtifact: "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+  appToken: "actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc",
 };
+
+/** gh-aw's prefix of this call's artifact names. */
+const ARTIFACT_PREFIX = "${{ needs.activation.outputs.artifact_prefix }}";
 
 // The token is for the repository the Agent works in. Without `repositories`, gh-aw mints it for
 // the repository of the event, which is the Delivery repository when Code runs on a Target and the
@@ -224,6 +230,11 @@ function agentSteps(): Array<Record<string, unknown>> {
       ].join("\n"),
     },
     {
+      name: "Keep the Agent record's context for the record job",
+      uses: ACTIONS.uploadArtifact,
+      with: { name: `${ARTIFACT_PREFIX}${GH_AW_RECORD_ARTIFACTS.context}`, path: `${GH_AW_RUN}/${GH_AW_RECORD_CONTEXT}`, "if-no-files-found": "error", "retention-days": 1 },
+    },
+    {
       name: "Bring the Contract copies in line with the approved Contracts",
       if: "inputs.stage == 'code'",
       env: { ...SCRIPT_ENV, VIEW: GH_AW_VIEW },
@@ -286,6 +297,53 @@ function safeOutputsSteps(): Array<Record<string, unknown>> {
       ].join("\n"),
     },
   ];
+}
+
+/**
+ * The job that measures the Agent record once gh-aw's `safe_outputs` has published, from the
+ * artifacts the agent and detection jobs uploaded (gh-aw-record.ts). gh-aw adds `detection` to
+ * its needs and runs it only when detection passed: a job that downloads artifacts may not run
+ * on a detection that warned (`detection-gate: status-only` refuses it, gh-aw v1.2.2). It makes
+ * its own `conclusion` wait for it. It checks out the product alone, reads the artifacts as data, and writes
+ * with the agent App's token; the run's token only reads the product. A job that fails leaves the
+ * record written before the run, which links the run, and never fails the call: the Work item
+ * is published.
+ */
+function recordJob(): Record<string, unknown> {
+  return {
+    needs: ["activation", "safe_outputs"],
+    // An execution reported incomplete publishes nothing: no pull request opened, no reply posted.
+    if: "always() && needs.safe_outputs.result == 'success' && (needs.safe_outputs.outputs.created_pr_number != '' || (inputs.pull_request != 0 && needs.safe_outputs.outputs.comment_id != ''))",
+    "runs-on": "ubuntu-latest",
+    environment: "agent",
+    permissions: { contents: "read" },
+    "timeout-minutes": 10,
+    "continue-on-error": true,
+    steps: [
+      { name: "Check out the product", uses: ACTIONS.checkout, with: { repository: "${{ job.workflow_repository }}", ref: "${{ job.workflow_sha }}", "sparse-checkout": "product", path: ".aidlc-record/home", "persist-credentials": false } },
+      { uses: ACTIONS.setupNode, with: { "node-version": 24 } },
+      { name: "Download the Agent's and the detector's artifacts and the record's context", uses: ACTIONS.downloadArtifact, with: { pattern: `${ARTIFACT_PREFIX}{${Object.values(GH_AW_RECORD_ARTIFACTS).join(",")}}`, path: "${{ runner.temp }}/gh-aw-artifacts" } },
+      {
+        name: "Mint the agent App token for the working repository",
+        id: "app-token",
+        uses: ACTIONS.appToken,
+        with: { "client-id": "${{ secrets.AGENT_CLIENT_ID }}", "private-key": "${{ secrets.AGENT_PRIVATE_KEY }}", owner: "${{ github.repository_owner }}", repositories: "${{ inputs.repository_name }}", "permission-pull-requests": "write" },
+      },
+      {
+        name: "Write the measured Agent record in place of the one written before the run",
+        env: {
+          GH_TOKEN: "${{ steps.app-token.outputs.token }}",
+          REPOSITORY: "${{ inputs.repository }}",
+          PULL_REQUEST: "${{ needs.safe_outputs.outputs.created_pr_number || inputs.pull_request }}",
+          COMMENT_ID: "${{ needs.safe_outputs.outputs.comment_id }}",
+          PREFIX: ARTIFACT_PREFIX,
+          RETENTION_DAYS: "${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || github.retention_days }}",
+        },
+        // The script and what it imports need no package: nothing is installed.
+        run: 'node .aidlc-record/home/product/scripts/gh-aw-record.ts "$RUNNER_TEMP/gh-aw-artifacts"',
+      },
+    ],
+  };
 }
 
 function withoutFrontMatter(text: string): string {
@@ -413,7 +471,7 @@ export function ghAwFrontMatter(source: Pick<GhAwSource, "definition" | "environ
     "max-turns": definition.max_turns,
     "timeout-minutes": definition.timeout,
     // Room for the setup before the Agent, as the Claude Code adapter's job_timeout.
-    jobs: { agent: { "timeout-minutes": definition.timeout + 15 } },
+    jobs: { agent: { "timeout-minutes": definition.timeout + 15 }, record: recordJob() },
     // The working tree: main for a proposal, the pull request's head for a Revision; never a pull request checkout.
     checkout: { repository: "${{ inputs.repository }}", ref: "${{ inputs.ref }}", "pull-request": false, "fetch-depth": 0 },
     network: { allowed: network(definition) },

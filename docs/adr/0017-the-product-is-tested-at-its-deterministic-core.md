@@ -31,7 +31,10 @@ every pull request and push, and the ruleset of `main` requires it. Changes to `
 - **Python.** Rejected. A second toolchain next to Node, which `gh-aw`, the frontend Target and
   Actions scripts need anyway, and no official GitHub SDK.
 - **Fixtures recorded from the live APIs.** Rejected. They carry identifiers of the sandbox,
-  age, and need recording again. Hand-written fixtures follow the shapes the prototypes saw.
+  age, and need recording again. Hand-written fixtures follow the shapes the prototypes saw. One
+  exception (amended on 2026-12-13): the files `gh-aw` writes of a run, which the sandbox cannot
+  record again without paying for an engine, are kept as copied from two real runs, outside
+  `product/`, for the core of the Agent record on `gh-aw`.
 - **A `replay` runtime** that copies a prepared output instead of calling the model, so the
   workflows run end to end at no usage cost. Cut for speed; it is the first remedy if the
   budget runs out during development.

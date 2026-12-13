@@ -94,6 +94,47 @@ test("the front matter maps engine, limits, drafts, checkout, branches and the A
   assert.ok((document["network"].allowed as string[]).includes("java"));
 });
 
+test("the record job runs after gh-aw's safe outputs with the agent App's token alone, and runs no code of the Run", () => {
+  const document = ghAwFrontMatter(source(planning)) as Record<string, any>;
+  const job = document["jobs"].record;
+  assert.deepEqual(job.needs, ["activation", "safe_outputs"], "gh-aw's conclusion waits for every job, so the record cannot wait for it");
+  assert.match(job.if, /always\(\)/);
+  assert.match(job.if, /needs\.safe_outputs\.result == 'success'/);
+  assert.match(job.if, /needs\.safe_outputs\.outputs\.created_pr_number != '' \|\| \(inputs\.pull_request != 0 && needs\.safe_outputs\.outputs\.comment_id != ''\)/, "a pull request was opened, or a Revision replied");
+  assert.equal(job["continue-on-error"], true, "a record left as written before the run never stops the Work item");
+  assert.deepEqual(job.permissions, { contents: "read" }, "the run's token only reads the product");
+  const steps = job.steps as Array<Record<string, any>>;
+  const checkouts = steps.filter((step) => String(step.uses).startsWith("actions/checkout@"));
+  assert.deepEqual(
+    checkouts.map((step) => step.with),
+    [{ repository: "${{ job.workflow_repository }}", ref: "${{ job.workflow_sha }}", "sparse-checkout": "product", path: ".aidlc-record/home", "persist-credentials": false }],
+    "the product only, never the working repository",
+  );
+  const download = steps.find((step) => String(step.uses).startsWith("actions/download-artifact@"))!;
+  assert.equal(download.with.pattern, "${{ needs.activation.outputs.artifact_prefix }}{record-context,agent,detection}");
+  const tokens = steps.filter((step) => String(step.uses).startsWith("actions/create-github-app-token@"));
+  assert.equal(tokens.length, 1);
+  assert.deepEqual(tokens[0]!.with, {
+    "client-id": "${{ secrets.AGENT_CLIENT_ID }}",
+    "private-key": "${{ secrets.AGENT_PRIVATE_KEY }}",
+    owner: "${{ github.repository_owner }}",
+    repositories: "${{ inputs.repository_name }}",
+    "permission-pull-requests": "write",
+  });
+  const run = steps.at(-1)!;
+  assert.equal(run.run, 'node .aidlc-record/home/product/scripts/gh-aw-record.ts "$RUNNER_TEMP/gh-aw-artifacts"', "nothing is installed: the script imports no package");
+  assert.equal(run.env.GH_TOKEN, "${{ steps.app-token.outputs.token }}");
+  assert.equal(run.env.PULL_REQUEST, "${{ needs.safe_outputs.outputs.created_pr_number || inputs.pull_request }}");
+  assert.equal(run.env.COMMENT_ID, "${{ needs.safe_outputs.outputs.comment_id }}");
+  assert.equal(run.env.RETENTION_DAYS, "${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || github.retention_days }}");
+
+  // The context is uploaded once the view is built, before the Agent starts.
+  const agentSteps = document["steps"] as Array<Record<string, any>>;
+  const upload = agentSteps.findIndex((step) => String(step.uses).startsWith("actions/upload-artifact@"));
+  assert.ok(upload > agentSteps.findIndex((step) => /agent-job\.ts" prepare /.test(String(step.run))));
+  assert.deepEqual(agentSteps[upload]!.with, { name: "${{ needs.activation.outputs.artifact_prefix }}record-context", path: "/tmp/aidlc/run/record-context.json", "if-no-files-found": "error", "retention-days": 1 });
+});
+
 test("document Stages open ready pull requests; copilot has no CLI version; detection can be off", () => {
   const document = ghAwFrontMatter(source(planning, corporate)) as Record<string, any>;
   assert.equal(document["safe-outputs"]["create-pull-request"].draft, false);

@@ -63,7 +63,10 @@ request as the finding.
    [ADR-0013's checklist](../adr/0013-release-1-builds-both-runtime-adapters.md#the-move-as-a-checklist)),
    on `gh-aw` with `engine: copilot`:
    1. the same gate loop as the [proof loop][proof]: a proposal, one "Request changes" that
-      starts a Revision, the merge, and the next Work item started by the merge;
+      starts a Revision, the merge, and the next Work item started by the merge; the body and
+      the Revision's reply each end with the measured
+      [Agent record](../how-it-works/agents-and-runtimes.md#the-agent-record-on-gh-aw), with
+      turns, tokens and AI credits and no "Not read" row;
    2. then the Vertical slice with its five planted cases, on the synthetic specification,
       with the report read against the planted cases' key as the [slice][slice] read it. The
       pass reads a copy of the sandbox's Reference repository at its pinned tag, and needs the

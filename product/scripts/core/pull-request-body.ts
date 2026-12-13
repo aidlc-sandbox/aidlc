@@ -19,6 +19,7 @@
 
 import { createHash } from "node:crypto";
 import type { AgentRecord, UtilizationWindow } from "./agent-record.ts";
+import type { GhAwRecord } from "./gh-aw-record.ts";
 import { answersMarker, refName, withoutAnswersMarkers, type PullRequestRef } from "./gaps.ts";
 
 /**
@@ -306,21 +307,7 @@ export function agentRecordSection(record: AgentRecord, context: RecordContext):
     ],
     ["Transcript", `artifact \`${context.transcript.artifact}\` of [the run](${context.transcript.runUrl}), kept ${context.transcript.retentionDays} days`],
   ];
-  return [
-    `<details><summary><b>${context.label ?? "Agent record"}</b> · ${summary.join(" · ")}</summary>`,
-    "",
-    "| | |",
-    "| --- | --- |",
-    ...rows.map(([name, value]) => `| ${name} | ${value} |`),
-    "",
-    "**Inputs**",
-    "",
-    "| Input | Origin |",
-    "| --- | --- |",
-    ...context.inputs.map((input) => `| ${cell(input.input)} | ${cell(input.origin)} |`),
-    "",
-    "</details>",
-  ].join("\n");
+  return recordTable(context.label, summary.join(" · "), rows, context.inputs);
 }
 
 /** What the gh-aw adapter knows before the Agent runs: its record holds that and a link to the run (ADR-0013). */
@@ -342,8 +329,77 @@ export function preRunRecordSection(context: PreRunRecordContext): string {
     ["Ran", `from ${context.startedAt.slice(0, 16).replace("T", " ")} UTC, at most ${context.maxTurns} turns`],
     ["How it ran", `turns, tokens, denials and the transcript are in [the run](${context.runUrl}): \`gh aw audit\` with its id`],
   ];
+  return recordTable(context.label, `<code>${context.agent}</code> · ${shortModel(context.model) ?? context.model} · ${BEFORE_THE_RUN}`, rows, context.inputs);
+}
+
+/** What the gh-aw adapter's record job knows: the context written before the run, and where the transcript is. */
+export type GhAwRecordContext = PreRunRecordContext & {
+  /** gh-aw's `<prefix>agent` artifact of the run, which holds the engine's transcript. */
+  transcript: { artifact: string; retentionDays: number };
+};
+
+/**
+ * The Agent record on gh-aw, measured from the run's artifacts (gh-aw-record.ts): the rows of the
+ * Claude Code adapter's, which the run report reads alike, with the cost in AI credits in place
+ * of the subscription's windows, the firewall's denials among the refusals, and what could not
+ * be read.
+ */
+export function ghAwRecordSection(record: GhAwRecord, context: GhAwRecordContext): string {
+  const firewall = (record.firewallDenials ?? []).map((d) => `firewall(${d.domain}, ${d.requests} ${d.requests === 1 ? "request" : "requests"})`);
+  const denials = [...record.permissionDenials.map((d) => `${d.tool}(${truncate(d.input, 80)})`), ...firewall];
+  const summary = [
+    `<code>${context.agent}</code>`,
+    shortModel(record.model ?? context.model),
+    record.durationMs === null ? null : minutes(record.durationMs),
+    record.turns === null ? null : `${record.turns} ${record.turns === 1 ? "turn" : "turns"}`,
+    `${denials.length} ${denials.length === 1 ? "denial" : "denials"}`,
+  ].filter((part): part is string => part !== null);
+  const tokens = record.tokens;
+  const detection = record.detection === "did not run" ? "; threat detection did not run" : record.detection === null ? "; threat detection not reported" : `, and ${credits(record.detection)} for threat detection`;
+  const rows: Array<[string, string]> = [
+    ["Agent", `\`${context.agent}\`, defined in [\`product/agents/${context.agent}.md\`](${context.definitionUrl})`],
+    ["Product", `\`${context.productRepository}@${short(context.productSha)}\``],
+    ["Runtime", `${context.runtime}, gh-aw adapter`],
+    ["Model", `\`${record.model ?? context.model}\`, effort \`${context.effort}\``],
+    [
+      "Ran",
+      [
+        `${context.startedAt.slice(0, 16).replace("T", " ")} UTC`,
+        record.durationMs === null ? "duration not reported" : duration(record.durationMs),
+        `${record.turns ?? "?"} of ${context.maxTurns} turns`,
+        `ended \`${record.outcome ?? "without a result"}\``,
+      ].join(", "),
+    ],
+    ["Tokens", tokens === null ? "not reported" : `${thousands(tokens.input + tokens.cacheRead + tokens.cacheCreation)} in (${thousands(tokens.cacheRead)} from cache), ${thousands(tokens.output)} out`],
+    ["Cost", `${record.aiCredits === null ? "not reported" : credits(record.aiCredits)}${detection}`],
+    ["Denied", denials.length === 0 ? "none" : denials.map((d) => `\`${cell(d).replaceAll("`", "'")}\``).join("<br>")],
+    ["Transcript", `artifact \`${context.transcript.artifact}\` of [the run](${context.runUrl}), kept ${context.transcript.retentionDays} days`],
+    ...(record.missing.length > 0 ? [["Not read", record.missing.map(cell).join("<br>")] as [string, string]] : []),
+  ];
+  return recordTable(context.label, summary.join(" · "), rows, context.inputs);
+}
+
+/** The summary of the record the gh-aw adapter writes before the run, which the record job replaces. */
+const BEFORE_THE_RUN = "before the run";
+
+/** Each Agent record in a text, from its `<details>` to its `</details>`. */
+const RECORD_SECTION = /<details><summary><b>Agent record[^<]*<\/b>((?:(?!<\/summary>)[\s\S])*)<\/summary>[\s\S]*?<\/details>/g;
+
+/**
+ * A body or a reply with the measured record in place of the one written before the run, or of
+ * the measured record of the same transcript artifact, which a re-run of the record job finds;
+ * null when it holds neither.
+ */
+export function withMeasuredRecord(text: string, measured: string, transcriptArtifact: string): string | null {
+  const ours = [...text.matchAll(RECORD_SECTION)].find((match) => match[1]!.trimEnd().endsWith(BEFORE_THE_RUN) || match[0].includes(`artifact \`${transcriptArtifact}\` of`));
+  if (ours === undefined) return null;
+  return text.slice(0, ours.index) + measured + text.slice(ours.index + ours[0].length);
+}
+
+/** A record: its collapsed summary, its rows, and its inputs. */
+function recordTable(label: string | undefined, summary: string, rows: ReadonlyArray<[string, string]>, inputs: RecordContext["inputs"]): string {
   return [
-    `<details><summary><b>${context.label ?? "Agent record"}</b> · <code>${context.agent}</code> · ${shortModel(context.model) ?? context.model} · before the run</summary>`,
+    `<details><summary><b>${label ?? "Agent record"}</b> · ${summary}</summary>`,
     "",
     "| | |",
     "| --- | --- |",
@@ -353,7 +409,7 @@ export function preRunRecordSection(context: PreRunRecordContext): string {
     "",
     "| Input | Origin |",
     "| --- | --- |",
-    ...context.inputs.map((input) => `| ${cell(input.input)} | ${cell(input.origin)} |`),
+    ...inputs.map((input) => `| ${cell(input.input)} | ${cell(input.origin)} |`),
     "",
     "</details>",
   ].join("\n");
@@ -435,6 +491,11 @@ function duration(ms: number): string {
   const m = Math.floor(total / 60);
   const s = total % 60;
   return m === 0 ? `${s} s` : `${m} min ${s} s`;
+}
+
+/** AI credits to the hundredth. */
+function credits(n: number): string {
+  return `${n.toFixed(2)} AI credits`;
 }
 
 function thousands(n: number): string {
