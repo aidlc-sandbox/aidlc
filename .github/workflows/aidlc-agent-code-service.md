@@ -162,6 +162,11 @@ network:
   allowed:
     - defaults
     - java
+sandbox:
+  agent:
+    id: awf
+    mounts:
+      - /home/runner/.m2:/home/runner/.m2:rw
 tools:
   github: false
   edit:
@@ -264,24 +269,29 @@ steps:
       READ_INPUTS: ${{ inputs.read_inputs }}
       VIEW: /tmp/aidlc/view
     run: node "$RUNNER_TEMP/aidlc-home/product/scripts/agent-job.ts" align "$RUNNER_TEMP/aidlc-home" "$GITHUB_WORKSPACE"
-  - if: inputs.target_kind == 'service'
-    uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+  - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
     with:
       distribution: temurin
       java-version: 21
+      overwrite-settings: false
+  - name: Replace Java's cacerts link with a copy of its target, which the sandbox's CA store hides
+    run: |-
+      set -euo pipefail
+      cacerts="$JAVA_HOME/lib/security/cacerts"
+      if [ -L "$cacerts" ]; then
+        target="$(readlink -f "$cacerts")"
+        sudo=(); if [ ! -w "$(dirname "$cacerts")" ]; then sudo=(sudo); fi
+        "${sudo[@]}" cp --remove-destination "$target" "$cacerts"
+      fi
+      test -f "$cacerts" && test ! -L "$cacerts"
   - name: Build and install the Devkit libraries locally
-    if: inputs.target_kind == 'service'
     run: |-
       set -euo pipefail
       node "$RUNNER_TEMP/aidlc-home/product/scripts/devkit.ts" libraries "$RUNNER_TEMP/aidlc-reference" | while read -r library; do
         (cd "$RUNNER_TEMP/aidlc-reference/$library" && ./mvnw -B -ntp install -DskipTests)
       done
   - name: Install kustomize into the view
-    if: inputs.target_kind == 'service'
     run: node "$RUNNER_TEMP/aidlc-home/product/scripts/deploy-tools.ts" install /tmp/aidlc/view/tools kustomize
-  - name: Install the application's dependencies
-    if: inputs.target_kind == 'app'
-    run: npm ci --no-audit --no-fund
   - name: Lock the view and remove the checkouts it was built from
     run: |-
       set -euo pipefail
