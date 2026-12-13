@@ -62,7 +62,9 @@ of `aidlc-sandbox/probe-awf`'s new workflow `lock`, which reads the `setup-java`
 them with the lock's `awf` invocation and `code-service`'s allow-list: `./mvnw -DskipTests verify`
 ended in `BUILD SUCCESS` inside `awf`, with 28 requests to `repo.maven.apache.org` in Squid's log
 and `example.com` refused. A test of the generator's core shows the mount, the `setup-java`
-input and the `cacerts` step written for a service and not for an app.
+input and the `cacerts` step written for a service and not for an app. `aidlc-sandbox/probe-02`'s
+`tree`, a skipped job calling this branch's `aidlc.yml`, ended `skipped`, not `startup_failure`
+([run 49178185980](https://github.com/aidlc-sandbox/probe-02/actions/runs/49178185980)).
 
 **Not verified:** a real `gh-aw` run of `code-service` with an engine (it needs a paid engine
 credential: the acceptance pass's); the tests on Dev Services, which need the engine route of
