@@ -1,0 +1,108 @@
+# Throwaway, for ticket 06 of wave-0-sandbox: never merged. The steps from "Install the
+# application's dependencies" to "Run the Agent" are copied from agent.yml, with the guard's
+# outputs written out, for `code-app` on an app Target.
+name: probe-06
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  agent:
+    if: github.head_ref == 'probe/06-app-template' && github.event.pull_request.head.repo.full_name == github.repository && github.actor == 'fabio-vitali'
+    runs-on: ubuntu-latest
+    environment: agent
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Name the folders
+        run: |
+          {
+            echo "VIEW=$RUNNER_TEMP/aidlc"
+            echo "RUN=$RUNNER_TEMP/aidlc-run"
+          } >> "$GITHUB_ENV"
+
+      - name: Check out the product
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          sparse-checkout: |
+            product
+            .github/probe-06
+          path: home
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        working-directory: home
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Check out the working tree, a throwaway Target
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: aidlc-sandbox/probe-79
+          ref: app-target
+          path: work
+          persist-credentials: false
+
+      - name: What prepare gives the CLI
+        run: node home/.github/probe-06/prepare.ts home "$GITHUB_WORKSPACE/work" "$VIEW" "$RUN"
+
+      - name: Install the application's dependencies
+        working-directory: work
+        run: npm ci --no-audit --no-fund
+
+      - name: Remove the product's checkout
+        run: rm -rf home
+
+      - name: Install the Bash sandbox and the pinned Claude Code CLI
+        env:
+          CLI_VERSION: 2.1.337
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          npm install -g --no-fund --no-audit "@anthropic-ai/claude-code@$CLI_VERSION"
+          claude --version
+
+      - name: Run the Agent
+        id: run
+        timeout-minutes: 45
+        working-directory: work
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set -uo pipefail
+          mapfile -t args < <(jq -r '.args[]' "$RUN/invocation.json")
+          while IFS='=' read -r name value; do export "$name=$value"; done < <(jq -r '.env | to_entries[] | "\(.key)=\(.value)"' "$RUN/invocation.json")
+          claude -p "$(cat "$RUN/prompt.md")" "${args[@]}" < /dev/null > "$RUN/transcript.jsonl" 2> "$RUN/stderr.txt"
+          echo "The CLI exited with $?" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the transcript
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: transcript-probe-06
+          path: |
+            ${{ runner.temp }}/aidlc-run/transcript.jsonl
+            ${{ runner.temp }}/aidlc-run/stderr.txt
+          retention-days: 7
+          if-no-files-found: warn
+
+      - name: What the Agent answered
+        if: always()
+        run: |
+          cat "$RUN/stderr.txt" || true
+          jq -r 'select(.type == "result") | "turns \(.num_turns), \(.subtype), denials \(.permission_denials | length)\n\n\(.result)"' "$RUN/transcript.jsonl" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "--- what each command printed, from the transcript"
+          jq -r 'select(.type == "user") | .message.content[]? | select(.type == "tool_result") | (.content | if type == "array" then map(.text? // "") | join("\n") else . end)' "$RUN/transcript.jsonl"
+          echo "--- the working tree after the Agent"
+          git -C work status --short | head -30
+          ls -la work | head -40
