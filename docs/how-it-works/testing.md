@@ -110,6 +110,14 @@ every Target's `main`,
   a run is seen only by starting one: before a change to the home workflows is merged, a
   throwaway repository calls the branch's stubs with every job skipped, and the change is merged
   only if that run is not a `startup_failure`.
+- **A step that needs the `agent` environment's secrets** is tried before the merge from a draft
+  pull request of the home repository, never merged, that carries a throwaway workflow: the
+  environment admits a pull request's merge ref
+  ([reference](reference.md)). The trial runs what the Agent's Skills run, the self-check
+  included, since a fix that passes the failing command can break the one next to it.
+- **A job run by hand** on a developer's machine takes its environment from the `env` of that
+  job and step in the workflow, never from what the script reads. A variable the script needs
+  and the step does not set is a defect of the workflow, and only such a run shows it.
 - **Changes to `product/` and `.github/`** go through a pull request. The admin bypass of the
   ruleset stays for `.scratch/` and `docs/`; for the developer, green before merge on the
   Product is a discipline, since the bypass also passes the check.
