@@ -115,9 +115,9 @@ of the home repository. `timeout` and `max_turns` follow the
 [tuning rule](../how-it-works/measuring.md#tuning-the-limits).
 
 - **Done when:** the tuning's pull request is merged, or it is written down that nothing changes.
-- **Verified** ([slice][slice]): nothing changes. The two Code Agents and Architecture were
-  raised (aidlc#72) from turns read as the CLI's `num_turns`, then put back once the records
-  counted requests: no execution used two thirds of its `max_turns`.
+- **Verified** ([slice][slice]): `max_turns` was raised for the two Code Agents and for
+  Architecture (aidlc#72) from turns read as the CLI's `num_turns`, then put back once the
+  records counted model requests, of which no execution had used two thirds of its limit.
 
 ### 8. The Retrospective
 

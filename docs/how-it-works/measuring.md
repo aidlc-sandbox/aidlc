@@ -223,9 +223,10 @@ in the epics and stories on `main`. Code for a changed Contract has a line of it
 Each Agent definition carries a `timeout` and a `max_turns`
 ([reference](reference.md#agent-definitions)). They stop different things: the `timeout` stops
 slow work, and `max_turns` stops a fast loop of short requests before the `timeout` does. A limit
-that never fires is no signal, and one that fires on converging work stops the Run for nothing.
+should fire on a loop and never on work that converges.
 
-After the first corporate Run, and after each Run since, the operator reads the
+After the first Run in the [Corporate environment](../../GLOSSARY.md#environments), and after
+each Run since, the operator reads the
 [Agent records](guardrails-and-audit.md#the-agent-record) the report sums and sets each Agent's
 limits by one rule:
 - its `max_turns` is twice its largest count of model requests in one execution, rounded up to
@@ -236,7 +237,7 @@ limits by one rule:
 
 The change is one pull request of the home repository
 ([Operating a Run](../adoption/operating-a-run.md#7-tune-once-from-the-report)). Until the first
-corporate Run the limits stay those the Vertical slice held: one execution of a small slice is too
+such Run the limits stay those the Vertical slice held: one execution of a small slice is too
 little to lower a roomy limit by the rule.
 
 There is no warning near a limit: the record's "N of M turns" and, when the limit is reached, the
@@ -275,10 +276,10 @@ The definitions do not change. In the corporate environment the repositories are
 before the build runs, since the build runs the Run's code. With Copilot through `gh-aw` the
 Agent record is measured after the run from `gh-aw`'s artifacts
 ([Agents and Runtimes](agents-and-runtimes.md#the-agent-record-on-gh-aw)), with the same
-duration, turns and tokens, so agent time and Agent usage are computed alike. The [tuning rule](#tuning-the-limits) reads
-the record's requests and durations, so it holds wherever the record counts requests: the Claude
-Code adapter and `gh-aw` with `engine: claude`, which passes the same `--max-turns`; how
-`engine: copilot` counts its turns is unverified
+duration, turns and tokens, so agent time and Agent usage are computed alike. The
+[tuning rule](#tuning-the-limits) reads the record's requests and durations, so it holds
+wherever the record counts requests: the Claude Code adapter and `gh-aw` with `engine: claude`,
+which passes the same `--max-turns`; how `engine: copilot` counts its turns is unverified
 ([runtime mapping](../../product/runtime-mapping.md)). The record has no
 subscription windows, so the utilization deltas do not exist; its cost in AI credits is not
 summed by the report. An execution whose record was not measured keeps the one written before
