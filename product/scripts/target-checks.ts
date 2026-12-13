@@ -17,10 +17,11 @@
 //     The OpenAPI operations of the code stories' Tasks are in the document the build stored.
 //   catalog-reuse <target> <delivery> <reference>
 //     No REST client or topic of a Catalog entry outside the Target's `reuses`.
-//   verdict <reports> <out>
+//   verdict <home> <reports> <out>
 //     After the checks of a draft code pull request (core: core/code-work.ts): reads their results
-//     from NEEDS (`toJSON(needs)`) and the output each failed check kept as <reports>/<check>.txt, writes
-//     the red-draft comment to <out>/checks.md and prints `red`. HEAD_REF names the branch,
+//     from NEEDS (`toJSON(needs)`), the checks each one needs from <home>'s
+//     .github/workflows/target-checks.yml, and the output each failed check kept as
+//     <reports>/<check>.txt, writes the red-draft comment to <out>/checks.md and prints `red`. HEAD_REF names the branch,
 //     HEAD_SHA the commit checked and RUN_URL the run.
 //   red <home> <checks.md>
 //     With the agent App's token (GH_TOKEN): posts the red-draft comment on pull request NUMBER
@@ -64,7 +65,7 @@ import {
   type Target,
 } from "./core/target-checks.ts";
 import { output, required } from "./repository.ts";
-import { APP_SOURCES, CHECK_JOBS, designSystemProblems, FDS_001_ALLOWED, failedChecks, redDraftComment, storyAndCodeOf } from "./core/code-work.ts";
+import { APP_SOURCES, CHECK_JOBS, checkNeeds, designSystemProblems, FDS_001_ALLOWED, failedChecks, redDraftComment, storyAndCodeOf } from "./core/code-work.ts";
 import { OPERATOR, ownersOfPaths, type Ownership } from "./core/ownership.ts";
 import { call, paged, summary } from "./github.ts";
 
@@ -181,8 +182,9 @@ function catalogReuse(target: string, delivery: string, reference: string): void
   finish(problems, `no REST client or topic of ${t.id} matches a Catalog entry outside its reuses (${reuses.join(", ") || "none"}); ${catalog.length} entries read`);
 }
 
-function verdict(reports: string, out: string): void {
-  const failed = failedChecks(JSON.parse(required("NEEDS")) as unknown);
+function verdict(home: string, reports: string, out: string): void {
+  const workflow: unknown = parse(readFileSync(join(home, ".github/workflows/target-checks.yml"), "utf8"));
+  const failed = failedChecks(JSON.parse(required("NEEDS")) as unknown, checkNeeds(workflow));
   if (failed.length === 0) {
     output({ red: "false" });
     console.log("ok   every required check passed");
@@ -192,9 +194,9 @@ function verdict(reports: string, out: string): void {
   const comment = redDraftComment({
     story,
     code,
-    failed: failed.map((check) => {
-      const file = join(reports, `${check}.txt`);
-      return { check, output: existsSync(file) ? readFileSync(file, "utf8") : null };
+    failed: failed.map((f) => {
+      const file = join(reports, `${f.check}.txt`);
+      return { ...f, output: existsSync(file) ? readFileSync(file, "utf8") : null };
     }),
     runUrl: required("RUN_URL"),
     commit: required("HEAD_SHA"),
@@ -202,7 +204,7 @@ function verdict(reports: string, out: string): void {
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, "checks.md"), comment);
   output({ red: "true" });
-  console.log(`red: ${failed.map((c) => `checks / ${c}`).join(", ")}`);
+  console.log(`red: ${failed.map((f) => `checks / ${f.check}${f.skipped ? " (skipped)" : ""}`).join(", ")}`);
 }
 
 async function red(home: string, checksFile: string): Promise<void> {
@@ -251,12 +253,12 @@ try {
   else if (command === "rule-tests" && args.length === 2) ruleTests(args[0]!, args[1]!);
   else if (command === "operations" && args.length === 3) operations(args[0]!, args[1]!, args[2]!);
   else if (command === "catalog-reuse" && args.length === 3) catalogReuse(args[0]!, args[1]!, args[2]!);
-  else if (command === "verdict" && args.length === 2) verdict(args[0]!, args[1]!);
+  else if (command === "verdict" && args.length === 3) verdict(args[0]!, args[1]!, args[2]!);
   else if (command === "red" && args.length === 2) await red(args[0]!, args[1]!);
   else if (command === "self-check" && args.length === 1) selfCheck(args[0]!);
   else {
     console.error(
-      `usage: target-checks.ts context <home> <base> | contracts <target> <delivery> | rule-tests <target> <delivery> | operations <target> <delivery> <served openapi.yaml> | catalog-reuse <target> <delivery> <reference> | verdict <reports> <out> | red <home> <checks.md> | self-check <work.json>; the checks are ${CHECK_JOBS.join(", ")}`,
+      `usage: target-checks.ts context <home> <base> | contracts <target> <delivery> | rule-tests <target> <delivery> | operations <target> <delivery> <served openapi.yaml> | catalog-reuse <target> <delivery> <reference> | verdict <home> <reports> <out> | red <home> <checks.md> | self-check <work.json>; the checks are ${CHECK_JOBS.join(", ")}`,
     );
     process.exitCode = 2;
   }

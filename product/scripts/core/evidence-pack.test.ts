@@ -211,8 +211,8 @@ function history(): HistoryPullRequest[] {
             story: "DEP-E01-S01",
             code: "DEP",
             failed: [
-              { check: "rule-tests", output: "::error::DEP-BR-001 has no test" },
-              { check: "devkit", output: null },
+              { check: "rule-tests", skipped: false, failedNeeds: [], output: "::error::DEP-BR-001 has no test" },
+              { check: "devkit", skipped: false, failedNeeds: [], output: null },
             ],
             runUrl: `https://github.com/${SERVICE}/actions/runs/77`,
             commit: "f00dfeed00",

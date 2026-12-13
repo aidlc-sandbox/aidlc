@@ -581,12 +581,15 @@ jobs:
     outputs:
       red: ${{ steps.verdict.outputs.red }}
     steps:
+      # The workflows too: the checks each check needs are read from this file.
       - name: Check out the product at the commit this workflow runs from
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
-          sparse-checkout: product
+          sparse-checkout: |
+            product
+            .github/workflows
           path: home
           persist-credentials: false
 
@@ -614,7 +617,7 @@ jobs:
           HEAD_REF: ${{ github.head_ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: node home/product/scripts/target-checks.ts verdict reports "$RUNNER_TEMP/verdict"
+        run: node home/product/scripts/target-checks.ts verdict home reports "$RUNNER_TEMP/verdict"
 
       - name: Keep the red-draft comment
         if: steps.verdict.outputs.red == 'true'
