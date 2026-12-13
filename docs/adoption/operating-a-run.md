@@ -111,11 +111,13 @@ unless something goes wrong ([below](#when-something-goes-wrong)).
 
 Read the Agent records the report summarises (durations against `timeout`, turns against
 `max_turns`, refused commands) and change what they show is wrong, once, through a pull request
-of the home repository.
+of the home repository. `timeout` and `max_turns` follow the
+[tuning rule](../how-it-works/measuring.md#tuning-the-limits).
 
 - **Done when:** the tuning's pull request is merged, or it is written down that nothing changes.
-- **Verified** ([slice][slice]): `max_turns` was raised for the two Code Agents and for
-  Architecture (aidlc#72).
+- **Verified** ([slice][slice]): nothing changes. The two Code Agents and Architecture were
+  raised (aidlc#72) from turns read as the CLI's `num_turns`, then put back once the records
+  counted requests: no execution used two thirds of its `max_turns`.
 
 ### 8. The Retrospective
 
