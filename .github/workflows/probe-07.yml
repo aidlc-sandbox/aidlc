@@ -1,0 +1,162 @@
+# Throwaway, for ticket 07 of wave-0-sandbox: never merged. `agent` copies agent.yml's steps
+# from "Install kustomize into the view" to "Run the Agent", with the guard's outputs written out,
+# for `code-service` on a service Target; `deployment` copies the steps of `checks / deployment`
+# on the same Target.
+name: probe-07
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  agent:
+    if: github.head_ref == 'probe/07-deployment-overlays' && github.event.pull_request.head.repo.full_name == github.repository && github.actor == 'fabio-vitali'
+    runs-on: ubuntu-latest
+    environment: agent
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Name the folders
+        run: |
+          {
+            echo "VIEW=$RUNNER_TEMP/aidlc"
+            echo "RUN=$RUNNER_TEMP/aidlc-run"
+          } >> "$GITHUB_ENV"
+
+      - name: Check out the product
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          sparse-checkout: |
+            product
+            .github/probe-07
+          path: home
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        working-directory: home
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Check out the working tree, a throwaway Target
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: aidlc-sandbox/probe-79
+          ref: service-target
+          path: work
+          persist-credentials: false
+
+      - name: What prepare gives the CLI
+        run: |
+          set -euo pipefail
+          node home/.github/probe-07/prepare.ts home "$GITHUB_WORKSPACE/work" "$VIEW" "$RUN"
+          (cd "$VIEW" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
+
+      - name: Install kustomize into the view
+        run: |
+          set -euo pipefail
+          node home/product/scripts/deploy-tools.ts install "$VIEW/tools" kustomize
+          echo "- \`kustomize\` installed in the view's \`tools/\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Lock the view and remove the checkouts it was built from
+        run: |
+          set -euo pipefail
+          node home/product/scripts/agent-job.ts lock "$VIEW"
+          rm -rf home
+
+      - name: Install the Bash sandbox and the pinned Claude Code CLI
+        env:
+          CLI_VERSION: 2.1.337
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          npm install -g --no-fund --no-audit "@anthropic-ai/claude-code@$CLI_VERSION"
+          claude --version
+
+      - name: Run the Agent
+        id: run
+        timeout-minutes: 20
+        working-directory: work
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set -uo pipefail
+          mapfile -t args < <(jq -r '.args[]' "$RUN/invocation.json")
+          while IFS='=' read -r name value; do export "$name=$value"; done < <(jq -r '.env | to_entries[] | "\(.key)=\(.value)"' "$RUN/invocation.json")
+          claude -p "$(cat "$RUN/prompt.md")" "${args[@]}" < /dev/null > "$RUN/transcript.jsonl" 2> "$RUN/stderr.txt"
+          echo "The CLI exited with $?" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the transcript
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: transcript-probe-07
+          path: |
+            ${{ runner.temp }}/aidlc-run/transcript.jsonl
+            ${{ runner.temp }}/aidlc-run/stderr.txt
+          retention-days: 7
+          if-no-files-found: warn
+
+      - name: What the Agent answered
+        if: always()
+        run: |
+          cat "$RUN/stderr.txt" || true
+          jq -r 'select(.type == "result") | "turns \(.num_turns), \(.subtype), denials \(.permission_denials | length)\n\n\(.result)"' "$RUN/transcript.jsonl" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "--- what each command printed, from the transcript"
+          jq -r 'select(.type == "user") | .message.content[]? | select(.type == "tool_result") | (.content | if type == "array" then map(.text? // "") | join("\n") else . end)' "$RUN/transcript.jsonl"
+          echo "--- the working tree after the Agent"
+          git -C work status --short | head -30
+
+  deployment:
+    if: github.head_ref == 'probe/07-deployment-overlays' && github.event.pull_request.head.repo.full_name == github.repository && github.actor == 'fabio-vitali'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the Target repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: aidlc-sandbox/probe-79
+          ref: service-target
+          path: target
+          persist-credentials: false
+
+      - name: Check out the product at the commit this workflow runs from
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          sparse-checkout: product
+          path: home
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install kustomize and kubeconform
+        run: node home/product/scripts/deploy-tools.ts install "$RUNNER_TEMP"
+
+      - name: Every overlay builds and validates
+        working-directory: target
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          overlays=(deploy/overlays/*/)
+          mkdir -p "$RUNNER_TEMP/check"
+          out="$RUNNER_TEMP/check/deployment.txt"
+          for overlay in "${overlays[@]}"; do
+            overlay="${overlay%/}"
+            "$RUNNER_TEMP/kustomize" build "$overlay" > "$RUNNER_TEMP/manifests.yaml" 2>> "$out" || { echo "::error file=$overlay::kustomize build $overlay failed" | tee -a "$out"; exit 1; }
+            "$RUNNER_TEMP/kubeconform" -strict -summary "$RUNNER_TEMP/manifests.yaml" >> "$out" 2>&1 || { echo "::error file=$overlay::kubeconform rejected what $overlay builds" | tee -a "$out"; exit 1; }
+            echo "ok   $overlay builds and validates" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          cat "$out"
