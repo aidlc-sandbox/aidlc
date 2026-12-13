@@ -31,8 +31,41 @@ firewall, to verify", in its verification. In the same pull request:
 
 **Blocked by:** 07 (both change the generated agent steps)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Generator core tests for a service and an app
-- [ ] The probe run is linked, `BUILD SUCCESS` inside `awf`
-- [ ] Product documentation and Adoption guide pages that describe a service's build on `gh-aw`; the Roadmap, the register of cuts, ADR-0012
+- [x] Generator core tests for a service and an app
+- [x] The probe run is linked, `BUILD SUCCESS` inside `awf`
+- [x] Product documentation and Adoption guide pages that describe a service's build on `gh-aw`; the Roadmap, the register of cuts, ADR-0012
+
+## Comments
+
+**2026-12-14, resolved.** The generator writes the three fixes into the workflow of a definition
+that builds with Maven (`code-service`) and into no other; the Java steps and the app's `npm ci`
+are no longer written, skipped by an `if` on `target_kind`, into all seven workflows.
+
+- **Fault 2 deviates from this ticket.** `overwrite-settings: false` did not work: it spares only
+  a `settings.xml` that exists, and with none there `setup-java` still wrote one in `~/.m2`, so
+  `awf` skipped its proxy and Maven could not resolve the Quarkus plugin
+  ([run 10](https://github.com/aidlc-sandbox/probe-awf/actions/runs/49177511282)). The generator
+  writes `settings-path: ${{ runner.temp }}/setup-java` instead. The draft upstream report and
+  the probe's record are corrected.
+- **The mount names `/home/runner`.** `gh-aw` single-quotes a custom mount in the lock, so
+  `${HOME}` would reach `awf` unexpanded (seen by compiling a scratch workflow). A corporate
+  runner's home is checked with Early check 3, as the decision's Portability said.
+- **The `cacerts` fallback was not needed.** The copy of the link's target is a file of 120
+  entries inside `awf`, and Java trusts Maven Central with it. The step uses `sudo` only when the
+  JDK's folder is not writable (on `ubuntu-latest` it is `/usr/lib/jvm`, root's).
+
+**Verified live:** [run 11](https://github.com/aidlc-sandbox/probe-awf/actions/runs/49177821991)
+of `aidlc-sandbox/probe-awf`'s new workflow `lock`, which reads the `setup-java` inputs, the
+`cacerts` step and the `~/.m2` mount from the regenerated lock at this branch's commit and runs
+them with the lock's `awf` invocation and `code-service`'s allow-list: `./mvnw -DskipTests verify`
+ended in `BUILD SUCCESS` inside `awf`, with 28 requests to `repo.maven.apache.org` in Squid's log
+and `example.com` refused. A test of the generator's core shows the mount, the `setup-java`
+input and the `cacerts` step written for a service and not for an app. `aidlc-sandbox/probe-02`'s
+`tree`, a skipped job calling this branch's `aidlc.yml`, ended `skipped`, not `startup_failure`
+([run 49178185980](https://github.com/aidlc-sandbox/probe-02/actions/runs/49178185980)).
+
+**Not verified:** a real `gh-aw` run of `code-service` with an engine (it needs a paid engine
+credential: the acceptance pass's); the tests on Dev Services, which need the engine route of
+Early check 3; a self-hosted runner.

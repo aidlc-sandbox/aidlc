@@ -94,6 +94,30 @@ test("the front matter maps engine, limits, drafts, checkout, branches and the A
   assert.ok((document["network"].allowed as string[]).includes("java"));
 });
 
+test("a service's Java build works inside awf: ~/.m2 mounted, no settings.xml before awf's, Java's cacerts a file; none of it for an app", () => {
+  const app: FullAgentDefinition = { ...planning, name: "code-app", commands: ["npm", "node"], writes: ["src/app/**"] };
+  const serviceDocument = ghAwFrontMatter(source(service)) as Record<string, any>;
+  const appDocument = ghAwFrontMatter(source(app)) as Record<string, any>;
+
+  assert.deepEqual(serviceDocument["sandbox"], { agent: { id: "awf", mounts: ["/home/runner/.m2:/home/runner/.m2:rw"] } }, "awf mounts an empty home without .m2");
+  assert.equal(appDocument["sandbox"], undefined);
+
+  const serviceSteps = serviceDocument["steps"] as Array<Record<string, any>>;
+  const appSteps = appDocument["steps"] as Array<Record<string, any>>;
+  const setupJava = serviceSteps.filter((step) => String(step.uses).startsWith("actions/setup-java@"));
+  assert.equal(setupJava.length, 1);
+  assert.equal(setupJava[0]!.with["settings-path"], "${{ runner.temp }}/setup-java", "a settings.xml in ~/.m2 keeps awf's own, with its proxy, from being written; overwrite-settings: false still writes one where there is none");
+  assert.equal(appSteps.some((step) => String(step.uses).startsWith("actions/setup-java@")), false);
+
+  const cacerts = serviceSteps.findIndex((step) => /cacerts/.test(String(step.run)));
+  assert.ok(cacerts > serviceSteps.indexOf(setupJava[0]!), "after setup-java has set JAVA_HOME");
+  assert.match(serviceSteps[cacerts]!.run, /\$JAVA_HOME\/lib\/security\/cacerts/);
+  assert.match(serviceSteps[cacerts]!.run, /readlink -f/, "the link's target, which awf's CA overlay hides");
+  assert.equal(appSteps.some((step) => /cacerts/.test(String(step.run))), false);
+  assert.equal(appSteps.some((step) => /devkit\.ts|kustomize/.test(String(step.run))), false, "an app builds no Devkit library and deploys with no kustomize");
+  assert.equal(serviceSteps.some((step) => /npm ci --no-audit --no-fund$/.test(String(step.run))), false, "a service installs no application dependencies");
+});
+
 test("the record job runs after gh-aw's safe outputs with the agent App's token alone, and runs no code of the Run", () => {
   const document = ghAwFrontMatter(source(planning)) as Record<string, any>;
   const job = document["jobs"].record;

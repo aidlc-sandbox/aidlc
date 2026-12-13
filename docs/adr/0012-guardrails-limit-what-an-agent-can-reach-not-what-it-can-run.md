@@ -77,6 +77,9 @@ They are not a sandbox.
   - a privileged Docker-in-Docker: root on the runner's kernel;
   - a rootless engine as the runner's own user: its containers write what the scrub denies the
     agent's shell, the CLI's configuration and the folders on the `PATH`.
+
+  On `gh-aw` (amended on 2026-12-14) the Product gives the build no engine: the route is the
+  company's, Early check 3 of the Roadmap.
 - **Who started the agent.** Limits never depend on who started an agent. The origin of each
   input is recorded, so a check on an untrusted origin (a Jira account) can be added without
   changing this model.

@@ -12,6 +12,20 @@ engine key. Nine runs on 2026-12-12; each fixed what the previous one exposed:
 - [run 9, 48962698868](https://github.com/aidlc-sandbox/probe-awf/actions/runs/48962698868):
   with the three fixes below; every route builds the service. Firewall logs are its artifacts.
 
+Two more on 2026-12-14, by [A service's build on `gh-aw`](../../wave-0-sandbox/issues/08-a-services-build-on-gh-aw.md),
+with the workflow `lock`: the fixes read from the regenerated `aidlc-agent-code-service.lock.yml`
+(its `setup-java` inputs, its `cacerts` step and its `~/.m2` mount), and neither the probe's
+removal of `settings.xml` nor its truststore:
+
+- [run 10, 49177511282](https://github.com/aidlc-sandbox/probe-awf/actions/runs/49177511282):
+  `overwrite-settings: false`; `setup-java` still wrote `~/.m2/settings.xml`, `awf` skipped its
+  proxy, and Maven could not resolve the Quarkus plugin. The `cacerts` copy worked: a file of
+  120 entries inside `awf`;
+- [run 11, 49177821991](https://github.com/aidlc-sandbox/probe-awf/actions/runs/49177821991):
+  `settings-path` under the runner's temporary folder; `awf` wrote its proxy, and
+  `./mvnw -DskipTests verify` ended in `BUILD SUCCESS` with 28 requests to
+  `repo.maven.apache.org` in Squid's log and `example.com` refused.
+
 ## Installing and starting `awf`
 
 - `github/gh-aw-actions/setup` runs outside a compiled workflow: `install_awf_binary.sh v0.29.11
@@ -55,8 +69,9 @@ libraries into `~/.m2` and runs `actions/setup-java` before `awf`:
 2. **`setup-java`'s `~/.m2/settings.xml` keeps `awf`'s Maven proxy out.** `awf` writes a
    `settings.xml` with its proxy only when none exists; `setup-java` writes one (a `github`
    server) first. Maven ignores `JAVA_TOOL_OPTIONS`' proxy, connects directly and finds no
-   route. Fixed in the probe by removing that file before `awf` (`overwrite-settings: false` in
-   `setup-java` would do the same).
+   route. Fixed in the probe by removing that file before `awf`. `overwrite-settings: false` in
+   `setup-java` does not do the same: it spares only a file that exists and still writes one
+   where there is none (run 10 below); `settings-path` outside `~/.m2` does (run 11).
 3. **Java trusts no certificate.** Temurin's `lib/security/cacerts` is a link to
    `/etc/ssl/certs/adoptium/cacerts`; `awf` overlays `/etc/ssl/certs` with its filtered CA store
    and carries over only `java/cacerts`, so the link dangles: "the trustAnchors parameter must be

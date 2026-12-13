@@ -264,9 +264,10 @@ and one is the Devkit's.
 - **Nothing the build ran is published.** The engine, its containers and the working tree stay
   on the Agent's runner; `publish` applies the patch on a fresh one.
 
-On the `gh-aw` adapter the Agent runs inside the firewall's container, which has no container
-socket: there the tests on Dev Services do not start, the Agent says so in its body, and the
-draft's checks run them first.
+On the `gh-aw` adapter the Agent runs inside the firewall's container, and the Product gives it
+no container engine: there the build and the unit tests run, the tests on Dev Services do not
+start, the Agent says so in its body, and the draft's checks run them first
+([A service's build on `gh-aw`](#a-services-build-on-gh-aw)).
 
 ### Code for a changed Contract
 
@@ -472,7 +473,8 @@ per branch. In the generated workflow:
    and build the same view as the Claude Code adapter, with two more inputs: `execution.md`,
    which says whether this execution proposes, revises or amends (the prompt is compiled once),
    and the frame of what it publishes. For Code they install the Devkit and `kustomize` in the
-   view's `tools/` (service) or the application's dependencies (app), and bring the Contract
+   view's `tools/` (service) or the application's dependencies (app), make a service's build
+   work inside the firewall ([below](#a-services-build-on-gh-aw)), and bring the Contract
    copies in line; for the Retrospective they add the
    Product, the Targets and the diffs and commit the evidence pack, as `agent` does;
 2. the Agent runs in `gh-aw`'s sandbox, behind its network firewall. When its Skill's
@@ -525,6 +527,39 @@ every workflow tree, a stub's included, under a budget ([How the Product is test
 a prompt that grows too far fails `test`, not the Runs. The budget stays under the largest tree
 seen to start, and the room left is small: another Agent, or Skills that grow by much, need a
 tree that calls `agent` fewer times.
+
+### A service's build on `gh-aw`
+
+The firewall's container mounts an empty home and its own store of certificate authorities, and
+three of its faults stop every Maven build there, whatever the engine. The generator fixes them
+in the workflow of a definition that builds with Maven, `code-service`, and in no other; nothing
+of it is in the Skill:
+
+- **`~/.m2` enters the sandbox,** read-write, through `sandbox.agent.mounts`: the Devkit
+  libraries installed before the Agent are in it, and the Maven wrapper writes there.
+- **`setup-java` writes its `settings.xml` outside `~/.m2`** (`settings-path`), so the
+  firewall finds none there and writes its own, with its proxy; Maven reads no other proxy
+  setting. `overwrite-settings: false` would not do: it spares only a file that exists.
+- **Java's `cacerts` is a file.** On the runner it is a link into `/etc/ssl/certs`, which the
+  firewall replaces with its own store: a step before the Agent puts a copy of the link's target
+  in its place. The firewall intercepts no TLS, so the public authorities are the ones Java
+  needs.
+
+With them the build reaches Maven Central through the firewall's proxy, and only what the
+`java` ecosystem admits: `./mvnw -DskipTests verify` ended in `BUILD SUCCESS` inside the firewall
+on the regenerated workflow's own steps ([the probe's run](https://github.com/aidlc-sandbox/probe-awf/actions/runs/49177821991)). The tests on Dev
+Services need a container engine, which the Product does not give on `gh-aw`: two routes were
+probed ([What each route printed](../../.scratch/sandbox-before-production/assets/14-what-each-route-printed.md)), and which one a service's build takes is the
+company's choice, Early check 3 of the [Roadmap](../roadmap.md#early-checks)
+([ADR-0012](../adr/0012-guardrails-limit-what-an-agent-can-reach-not-what-it-can-run.md)). Until
+then a service's Code Agent on `gh-aw` cannot run them in its own run: more red drafts and
+more Revisions, and no check lost, since the Target's required checks run `./mvnw verify` on
+every pull request.
+
+The firewall has two limits the Product leaves as they are: every listener of the runner on an
+address other than loopback answers the Agent through the gateway of the firewall's network,
+with no proxy and no log, and its API proxy opens `api.github.com` at start. Each fault is
+removed from the generator once `gh-aw` fixes it, at the next pin.
 
 ### The Agent record on `gh-aw`
 
@@ -679,10 +714,12 @@ token, which sees only public repositories: private ones need a token that can r
 The container engine of a service's build needs systemd and a rootless Podman on the runner
 that runs the Agent: GitHub's hosted Ubuntu runners have both. A corporate self-hosted runner
 needs them installed, or another engine that is no more than an unprivileged user, named in
-`DOCKER_HOST` before the Agent starts. The `gh-aw` adapter has none yet, on either engine: its
-place is a step before the Agent, as Copilot's
-[setup steps](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/customize-the-agent-environment)
-are, and it is unverified there: Early check 3 of the [Roadmap](../roadmap.md#early-checks).
+`DOCKER_HOST` before the Agent starts. The `gh-aw` adapter gives none, on either engine: the
+route is the company's, from where its runners run, Early check 3 of the
+[Roadmap](../roadmap.md#early-checks). The generated `code-service` mounts the `~/.m2` of
+`/home/runner`, the home of GitHub's hosted runners, since `gh-aw` expands no variable in a
+mount, and copies Java's `cacerts` where `setup-java` puts Java: a runner with another home, or
+whose Java's `cacerts` is already a file, is checked by the same Early check.
 
 The files the Claude Code CLI's sandbox plants exist only on this adapter. On `gh-aw` nothing
 is planted, and the lines of the app template's `.prettierignore` that name them match nothing.

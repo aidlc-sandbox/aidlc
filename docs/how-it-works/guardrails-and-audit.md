@@ -189,7 +189,9 @@ definition is compiled into one workflow per Agent
 guardrails come with it: the refusal of agent configuration and the read-only view run in its
 agent job before the Agent, and the path check runs in its `safe_outputs` job, where no code of
 the Agent ran, on the change rebuilt from `gh-aw`'s bundle, before any safe output publishes.
-`gh-aw` adds its own layers: its network firewall, its threat detection and its
+`gh-aw` adds its own layers: its network firewall, which gives a service's build no container
+engine and has two limits ([Agents and Runtimes](agents-and-runtimes.md#a-services-build-on-gh-aw)),
+its threat detection and its
 `allowed-files` and `protected-files`. The Agent record is measured after the run from
 `gh-aw`'s artifacts, and its refusals include the domains the firewall blocked
 ([Agents and Runtimes](agents-and-runtimes.md#the-agent-record-on-gh-aw)). The fixed denials differ: the Claude engine of

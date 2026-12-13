@@ -144,10 +144,67 @@ function isCodeAgent(definition: Pick<FullAgentDefinition, "name">): boolean {
   return definition.name.startsWith("code-");
 }
 
+/** A definition that runs Maven builds a service; one that runs npm builds an app. */
+function buildsJava(definition: Pick<FullAgentDefinition, "commands">): boolean {
+  return (definition.commands ?? []).some((c) => c.includes("mvnw") || c.startsWith("mvn"));
+}
+
+function buildsNode(definition: Pick<FullAgentDefinition, "commands">): boolean {
+  return (definition.commands ?? []).some((c) => c.startsWith("npm"));
+}
+
 /** The firewall's ecosystems: Code builds and tests (ADR-0013's accepted difference: the CLI adapter does not filter the network). */
-function network(definition: Pick<FullAgentDefinition, "name" | "commands">): string[] {
-  const commands = definition.commands ?? [];
-  return ["defaults", ...(commands.some((c) => c.includes("mvnw") || c.startsWith("mvn")) ? ["java"] : []), ...(commands.some((c) => c.startsWith("npm")) ? ["node"] : [])];
+function network(definition: Pick<FullAgentDefinition, "commands">): string[] {
+  return ["defaults", ...(buildsJava(definition) ? ["java"] : []), ...(buildsNode(definition) ? ["node"] : [])];
+}
+
+// A service's build inside `awf` (ticket 08 of wave-0-sandbox; the probe's record is
+// .scratch/sandbox-before-production/assets/14-what-each-route-printed.md). Three faults stop
+// every Maven build, whatever the engine; each is fixed here, and a fault fixed upstream is
+// removed at the next pin of `gh-aw`.
+// 1. `awf` mounts an empty home with an allow-list of tool folders, and `.m2` is not one: the
+//    Devkit libraries installed before the Agent are invisible and the wrapper cannot write. The
+//    home is named, since `gh-aw` quotes a mount and no variable of it is expanded: it is
+//    GitHub-hosted `ubuntu-latest`'s, and a corporate runner's is checked with Early check 3.
+// 2. `awf` writes a `settings.xml` with its Maven proxy only when there is none, and `setup-java`
+//    writes one first: Maven would then connect directly and find no route. `setup-java` writes
+//    it elsewhere: `overwrite-settings: false` spares only a file that exists, and still writes
+//    one where there is none (seen in the probe's run 10).
+// 3. Temurin's `cacerts` on the runner is a link into `/etc/ssl/certs`, which `awf` overlays with
+//    its own CA store: the link dangles and Java trusts no certificate. A copy of its target
+//    replaces it before the Agent. `awf` intercepts no TLS without `--ssl-bump`, so the public
+//    CAs are the ones Java needs.
+const RUNNER_HOME = "/home/runner";
+const GH_AW_MAVEN_MOUNT = `${RUNNER_HOME}/.m2:${RUNNER_HOME}/.m2:rw`;
+
+/** The steps of a service's build: Java, the Devkit libraries, kustomize, a `cacerts` the sandbox can read. */
+function serviceBuildSteps(): Array<Record<string, unknown>> {
+  return [
+    { uses: ACTIONS.setupJava, with: { distribution: "temurin", "java-version": 21, "settings-path": "${{ runner.temp }}/setup-java" } },
+    {
+      name: "Replace Java's cacerts link with a copy of its target, which the sandbox's CA store hides",
+      run: [
+        "set -euo pipefail",
+        'cacerts="$JAVA_HOME/lib/security/cacerts"',
+        'if [ -L "$cacerts" ]; then',
+        '  target="$(readlink -f "$cacerts")"',
+        '  sudo=(); if [ ! -w "$(dirname "$cacerts")" ]; then sudo=(sudo); fi',
+        '  "${sudo[@]}" cp --remove-destination "$target" "$cacerts"',
+        "fi",
+        'test -f "$cacerts" && test ! -L "$cacerts"',
+      ].join("\n"),
+    },
+    {
+      name: "Build and install the Devkit libraries locally",
+      run: [
+        "set -euo pipefail",
+        'node "$RUNNER_TEMP/aidlc-home/product/scripts/devkit.ts" libraries "$RUNNER_TEMP/aidlc-reference" | while read -r library; do',
+        '  (cd "$RUNNER_TEMP/aidlc-reference/$library" && ./mvnw -B -ntp install -DskipTests)',
+        "done",
+      ].join("\n"),
+    },
+    { name: "Install kustomize into the view", run: `node "$RUNNER_TEMP/aidlc-home/product/scripts/deploy-tools.ts" install ${GH_AW_VIEW}/tools kustomize` },
+  ];
 }
 
 /** The inputs the reusable workflow `agent` passes: its own, and what its `guard` and `read` decided. */
@@ -198,8 +255,8 @@ function checkoutOutside(name: string, path: string, w: Record<string, string>, 
   ];
 }
 
-/** The agent job's steps before the Agent: the same view as the Claude Code adapter's, at GH_AW_VIEW. */
-function agentSteps(): Array<Record<string, unknown>> {
+/** The agent job's steps before the Agent: the same view as the Claude Code adapter's, at GH_AW_VIEW, then the Target's build. */
+function agentSteps(definition: Pick<FullAgentDefinition, "commands">): Array<Record<string, unknown>> {
   return [
     // The workflows too: the Retrospective's view holds them.
     ...checkoutOutside("Check out the product at the commit this workflow runs from", "home", {
@@ -240,23 +297,8 @@ function agentSteps(): Array<Record<string, unknown>> {
       env: { ...SCRIPT_ENV, VIEW: GH_AW_VIEW },
       run: `node "$RUNNER_TEMP/aidlc-home/product/scripts/agent-job.ts" align "$RUNNER_TEMP/aidlc-home" "$GITHUB_WORKSPACE"`,
     },
-    { if: "inputs.target_kind == 'service'", uses: ACTIONS.setupJava, with: { distribution: "temurin", "java-version": 21 } },
-    {
-      name: "Build and install the Devkit libraries locally",
-      if: "inputs.target_kind == 'service'",
-      run: [
-        "set -euo pipefail",
-        'node "$RUNNER_TEMP/aidlc-home/product/scripts/devkit.ts" libraries "$RUNNER_TEMP/aidlc-reference" | while read -r library; do',
-        '  (cd "$RUNNER_TEMP/aidlc-reference/$library" && ./mvnw -B -ntp install -DskipTests)',
-        "done",
-      ].join("\n"),
-    },
-    {
-      name: "Install kustomize into the view",
-      if: "inputs.target_kind == 'service'",
-      run: `node "$RUNNER_TEMP/aidlc-home/product/scripts/deploy-tools.ts" install ${GH_AW_VIEW}/tools kustomize`,
-    },
-    { name: "Install the application's dependencies", if: "inputs.target_kind == 'app'", run: "npm ci --no-audit --no-fund" },
+    ...(buildsJava(definition) ? serviceBuildSteps() : []),
+    ...(buildsNode(definition) ? [{ name: "Install the application's dependencies", run: "npm ci --no-audit --no-fund" }] : []),
     {
       name: "Lock the view and remove the checkouts it was built from",
       run: [
@@ -480,13 +522,14 @@ export function ghAwFrontMatter(source: Pick<GhAwSource, "definition" | "environ
     // The working tree: main for a proposal, the pull request's head for a Revision; never a pull request checkout.
     checkout: { repository: "${{ inputs.repository }}", ref: "${{ inputs.ref }}", "pull-request": false, "fetch-depth": 0 },
     network: { allowed: network(definition) },
+    ...(buildsJava(definition) ? { sandbox: { agent: { id: "awf", mounts: [GH_AW_MAVEN_MOUNT] } } } : {}),
     tools: {
       // The reviews reach the Agent as files of its view, read by the shared `read` job.
       github: false,
       ...(has("edit") ? { edit: null } : {}),
       bash: has("execute") ? ghAwBash(definition) : false,
     },
-    steps: agentSteps(),
+    steps: agentSteps(definition),
     "safe-outputs": {
       // gh-aw opens no issue of its own: a run that stops is the Work item's status and the Operator's notice.
       "report-failure-as-issue": false,
