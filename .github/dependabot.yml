@@ -4,7 +4,13 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # A week before a new release is proposed, so a compromised one is likely pulled first.
+    cooldown:
+      default-days: 7
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
+    # A week before a new release is proposed, so a compromised one is likely pulled first.
+    cooldown:
+      default-days: 7

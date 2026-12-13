@@ -133,7 +133,7 @@ The level of relevance of each cut and the order in which cuts are taken up are 
 
 | Cut | Decided in | To take it up again |
 | --- | --- | --- |
-| A security analyzer of workflows (`zizmor`) | [How the product itself is tested](issues/38-how-the-product-itself-is-tested.md) | One more step in the workflow `test`, with its findings triaged once. |
+| A security analyzer of workflows (`zizmor`) | [How the product itself is tested](issues/38-how-the-product-itself-is-tested.md) | Taken up on 2026-12-13: a step of the workflow `test` ([its ticket](../wave-0-sandbox/issues/01-a-security-analyzer-of-workflows.md)). |
 | A `replay` runtime that runs the workflows end to end at no usage cost | [How the product itself is tested](issues/38-how-the-product-itself-is-tested.md) | A `runtime: replay` in the environment file, whose adapter copies a prepared output from fixtures instead of calling `claude -p`. First remedy if the usage budget runs out during development. |
 | A regression suite of Agents on fixed inputs | [How the product itself is tested](issues/38-how-the-product-itself-is-tested.md) | A dispatched workflow that runs each Stage's Agent on a frozen input and checks its planted cases and output structure; it needs the usage budget measured first. It also covers the Retrospective Agent, on a frozen evidence pack with known causes ([Retrospective spec](../evaluation-stage/spec.md#out-of-scope)). |
 
