@@ -276,6 +276,9 @@ steps:
       node "$RUNNER_TEMP/aidlc-home/product/scripts/devkit.ts" libraries "$RUNNER_TEMP/aidlc-reference" | while read -r library; do
         (cd "$RUNNER_TEMP/aidlc-reference/$library" && ./mvnw -B -ntp install -DskipTests)
       done
+  - name: Install kustomize into the view
+    if: inputs.target_kind == 'service'
+    run: node "$RUNNER_TEMP/aidlc-home/product/scripts/deploy-tools.ts" install /tmp/aidlc/view/tools kustomize
   - name: Install the application's dependencies
     if: inputs.target_kind == 'app'
     run: npm ci --no-audit --no-fund
@@ -823,10 +826,12 @@ view), and `<delivery>` is `delivery.folder`. Every path under `docs/` below is 
 
 - `./mvnw -B -ntp verify` passes in your run, or the body says which tests could not start their
   containers and why.
-- The Contract and rule-test checks pass. Run them as one command line, from the working tree:
-  `node <product_scripts>/target-checks.ts self-check <work.json>`. It prints a line starting with
-  `ok` for each check when the Contract copies equal the approved Contracts and every rule and
-  example of the code stories has a test that names it; it names each problem otherwise.
+- The Contract, rule-test and deployment checks pass. Run them as one command line, from the
+  working tree: `node <product_scripts>/target-checks.ts self-check <work.json>`. It prints a line
+  starting with `ok` for each check when the Contract copies equal the approved Contracts, every
+  rule and example of the code stories has a test that names it, and every overlay under
+  `deploy/overlays/` builds with `kustomize build`; it names each problem otherwise, a failing
+  overlay with the first line of its error.
 - Every rule in `covers`, and every example of a section in `covers`, has a test whose method
   name or display name carries its qualified identifier, such as `DEP-BR-036` or `DEP_BR_036`.
   A comment does not count.

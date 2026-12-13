@@ -190,6 +190,7 @@ test("the view is one absolute folder with the instruction file, the inputs and 
   assert.equal(paths.instructionFile, "/t/aidlc/product/AGENTS.md");
   assert.equal(paths.workFile, "/t/aidlc/input/work.json");
   assert.equal(paths.pullRequestBody, "/t/aidlc/output/pull-request.md");
+  assert.equal(paths.kustomize, "/t/aidlc/tools/kustomize");
   assert.throws(() => viewPaths("relative/aidlc"), /absolute folder/);
 });
 

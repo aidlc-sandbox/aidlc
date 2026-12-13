@@ -18,6 +18,9 @@
 // - Catalog reuse (service): no REST client and no topic of the code matches a Catalog entry
 //   outside the `reuses` of the accepted architecture decisions for this Target. The entries are
 //   read from every entry's `integration.md`, which the Code Agent never sees;
+// - deployment overlays (service, the Code Agent's self-check only): every overlay under
+//   `deploy/overlays/` builds with `kustomize build`, each failure named with the first line of
+//   its error. `checks / deployment` runs the same build and validates with `kubeconform`;
 // - which draft the last job marks ready: a code pull request of this repository, still a draft.
 //
 // Every snapshot is already read; each core reports every problem, and an empty list means the
@@ -428,6 +431,36 @@ function properties(text: string): Array<[string, string]> {
     if (match) entries.push([match[1]!.replace(/\\(.)/g, "$1"), match[2]!.trim()]);
   }
   return entries;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Deployment overlays
+
+export const OVERLAYS = "deploy/overlays";
+
+export type DeploymentOverlaysSnapshot = {
+  /** Every folder under `deploy/overlays/`, as `deploy/overlays/<environment>`. */
+  overlays: readonly string[];
+  /** Where the self-check looks for `kustomize`, and whether it is there. */
+  kustomize: { path: string; found: boolean };
+  /** The error output of each overlay whose `kustomize build` failed, by overlay; the others built. */
+  failed: Readonly<Record<string, string>>;
+};
+
+/** The Code Agent's early copy of half of `checks / deployment`: every overlay builds. */
+export function checkDeploymentOverlays(snapshot: DeploymentOverlaysSnapshot): Problem[] {
+  const problems: Problem[] = [];
+  if (!snapshot.kustomize.found) problems.push({ path: snapshot.kustomize.path, message: "kustomize is not installed here, so no overlay was built: the agent job installs it into the view before the lock, for a service" });
+  if (snapshot.overlays.length === 0) problems.push({ path: OVERLAYS, message: `a service keeps its deployment descriptors in ${OVERLAYS}/<environment>, and it has none` });
+  for (const overlay of snapshot.overlays) {
+    const error = snapshot.failed[overlay];
+    if (error !== undefined) problems.push({ path: overlay, message: firstLine(error) ?? "kustomize build failed and printed no error" });
+  }
+  return problems;
+}
+
+function firstLine(text: string): string | null {
+  return text.split("\n").map((line) => line.trim()).find((line) => line !== "") ?? null;
 }
 
 // ---------------------------------------------------------------------------------------------

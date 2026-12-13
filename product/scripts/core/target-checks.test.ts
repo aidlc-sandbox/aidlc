@@ -4,6 +4,7 @@ import type { Artifact } from "./coverage.ts";
 import {
   catalogInterface,
   checkCatalogReuse,
+  checkDeploymentOverlays,
   checkContractCopies,
   checkRuleTests,
   checkServedOperations,
@@ -330,4 +331,42 @@ test("only a draft code pull request from a branch of this repository is marked 
   assert.equal(marksReady({ eventName: "pull_request", repository, pullRequest: { ...pr, headRef: "fix/typo" } }), false);
   assert.equal(marksReady({ eventName: "pull_request", repository, pullRequest: { ...pr, headRepository: "someone/fork" } }), false);
   assert.equal(marksReady({ eventName: "push", repository, pullRequest: null }), false);
+});
+
+// Deployment overlays -----------------------------------------------------------------------------
+
+const KUSTOMIZE = { path: "/tmp/aidlc/view/tools/kustomize", found: true };
+const OVERLAYS = ["deploy/overlays/dev", "deploy/overlays/prod", "deploy/overlays/test"];
+
+test("a service whose every overlay builds has no deployment problem", () => {
+  assert.deepEqual(checkDeploymentOverlays({ overlays: OVERLAYS, kustomize: KUSTOMIZE, failed: {} }), []);
+});
+
+test("every overlay that fails is named with the first line of its error, the others not", () => {
+  const glued = "Error: accumulating resources: accumulation err='accumulating resources from '../../base': map[string]interface {}(nil): yaml: line 4: mapping values are not allowed in this context'\n\nUsage:\n  kustomize build DIR [flags]\n";
+  const problems = checkDeploymentOverlays({
+    overlays: OVERLAYS,
+    kustomize: KUSTOMIZE,
+    failed: { "deploy/overlays/dev": glued, "deploy/overlays/test": "\n  Error: missing resource hpa.yaml  \nmore\n", "deploy/overlays/prod": "" },
+  });
+  assert.deepEqual(problems, [
+    { path: "deploy/overlays/dev", message: "Error: accumulating resources: accumulation err='accumulating resources from '../../base': map[string]interface {}(nil): yaml: line 4: mapping values are not allowed in this context'" },
+    { path: "deploy/overlays/prod", message: "kustomize build failed and printed no error" },
+    { path: "deploy/overlays/test", message: "Error: missing resource hpa.yaml" },
+  ]);
+});
+
+test("a service with no overlay fails with the CI's message", () => {
+  assert.deepEqual(checkDeploymentOverlays({ overlays: [], kustomize: KUSTOMIZE, failed: {} }), [
+    { path: "deploy/overlays", message: "a service keeps its deployment descriptors in deploy/overlays/<environment>, and it has none" },
+  ]);
+});
+
+test("a missing kustomize is a failure that names it, never a skipped check", () => {
+  const missing = { path: "/tmp/aidlc/view/tools/kustomize", message: "kustomize is not installed here, so no overlay was built: the agent job installs it into the view before the lock, for a service" };
+  assert.deepEqual(checkDeploymentOverlays({ overlays: OVERLAYS, kustomize: { ...KUSTOMIZE, found: false }, failed: {} }), [missing]);
+  assert.deepEqual(
+    checkDeploymentOverlays({ overlays: [], kustomize: { ...KUSTOMIZE, found: false }, failed: {} }).map((p) => p.path),
+    [missing.path, "deploy/overlays"],
+  );
 });
