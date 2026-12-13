@@ -129,15 +129,18 @@ for a service's build in the Agent's run, Node.js and Java through their setup a
 ### 8. The network of the runners
 
 The builds download from Maven Central and the npm registry; the `deployment` check downloads
-`kustomize` and `kubeconform` from their GitHub releases and the Kubernetes schemas from
-GitHub; on `gh-aw` the Agent runs behind `gh-aw`'s firewall, which admits its defaults and the
-`java` and `node` ecosystems ([Agents and Runtimes](../how-it-works/agents-and-runtimes.md#portability)).
+`kustomize` and `kubeconform` from their GitHub releases and the Kubernetes schemas from GitHub,
+and a service's agent job downloads `kustomize` the same way, before the Agent; on `gh-aw` the
+Agent runs behind `gh-aw`'s firewall, which admits its defaults and the `java` and `node`
+ecosystems ([Agents and Runtimes](../how-it-works/agents-and-runtimes.md#portability)).
 
 - **Done when:** a runner of the organization reaches each of those, or the company's mirrors
   stand in for them: the npm mirror in the runner's npm configuration, the Maven mirror in its
-  Maven settings, the two tools and the schemas mirrored. A self-hosted runner, if the company
-  requires one, has Chrome (or `CHROME` naming it), systemd and a rootless Podman, or another
-  container engine that is no more than an unprivileged user, named in `DOCKER_HOST`.
+  Maven settings, the two tools mirrored at the URLs of
+  [`deploy-tools.ts`](../../product/scripts/deploy-tools.ts), the one script that pins them for
+  the `deployment` check and the agent jobs, and the schemas mirrored. A self-hosted runner, if
+  the company requires one, has Chrome (or `CHROME` naming it), systemd and a rootless Podman, or
+  another container engine that is no more than an unprivileged user, named in `DOCKER_HOST`.
 - **Unverified.** The acceptance pass proves it: a Code Agent on a service and one on an app
   each build green in their own run on `gh-aw`, behind the firewall.
 

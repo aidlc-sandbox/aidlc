@@ -16,8 +16,8 @@
 #   only the Reference material it reads, work.json). The subscription token is in that one step
 #   and scrubbed from the Agent's shell. The job then carries the Agent's change out as a patch.
 #   For Code the working tree is the Target repository: before the Agent the job installs the
-#   Devkit libraries locally, copies the Delivery repository's files the Agent reads into the
-#   view, and brings the Contract copies in line with the approved Contracts.
+#   Devkit libraries and `kustomize` (service), copies the Delivery repository's files the Agent
+#   reads into the view, and brings the Contract copies in line with the approved Contracts.
 # - An Amendment (`stage: amend`, ADR-0016) runs the Agent of the Stage that owns the amended
 #   Artifact on `main` of the Delivery repository. `read` reads the Gaps it takes, from the pull
 #   requests `answers` names, and the Run's open pull requests with a read-only token for the
@@ -440,6 +440,15 @@ jobs:
             (cd "reference/$library" && ./mvnw -B -ntp install -DskipTests)
             echo "- Devkit library \`$library\` installed locally" >> "$GITHUB_STEP_SUMMARY"
           done
+
+      # A service: `kustomize`, at the pin of the product's one script, in the view's tools/, where
+      # the self-check runs it to build every deployment overlay. Locked read-only with the view.
+      - name: Install kustomize into the view
+        if: needs.guard.outputs.target_kind == 'service'
+        run: |
+          set -euo pipefail
+          node home/product/scripts/deploy-tools.ts install "$VIEW/tools" kustomize
+          echo "- \`kustomize\` installed in the view's \`tools/\`" >> "$GITHUB_STEP_SUMMARY"
 
       # An app: its dependencies in the working tree, from its lockfile, so that the Agent builds,
       # lints and tests without installing anything. node_modules is ignored by the template's

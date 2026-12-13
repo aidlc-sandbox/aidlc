@@ -276,6 +276,9 @@ steps:
       node "$RUNNER_TEMP/aidlc-home/product/scripts/devkit.ts" libraries "$RUNNER_TEMP/aidlc-reference" | while read -r library; do
         (cd "$RUNNER_TEMP/aidlc-reference/$library" && ./mvnw -B -ntp install -DskipTests)
       done
+  - name: Install kustomize into the view
+    if: inputs.target_kind == 'service'
+    run: node "$RUNNER_TEMP/aidlc-home/product/scripts/deploy-tools.ts" install /tmp/aidlc/view/tools kustomize
   - name: Install the application's dependencies
     if: inputs.target_kind == 'app'
     run: npm ci --no-audit --no-fund

@@ -180,6 +180,9 @@ The Code Work item works in a Target repository, and its callers also name the R
     also names are skipped;
   - for a service, Java and the Devkit libraries at the pinned tag are installed in the local
     Maven repository, since they are published nowhere. No build cache is saved after the Agent;
+  - for a service, `kustomize` is installed in the view's `tools/` folder by
+    [`deploy-tools.ts`](../../product/scripts/deploy-tools.ts), the one script that pins the
+    deployment tools, and is locked read-only with the view;
   - for a service, the adapter also starts the container engine its tests use
     ([below](#what-a-code-agents-build-can-run));
   - for an app, its dependencies are installed in the working tree from its lockfile, with
@@ -193,13 +196,17 @@ The Code Work item works in a Target repository, and its callers also name the R
   Maven build, the tests on Dev Services included; on an app the build, the lint with the
   design-system rules, and the tests with their `jest-axe` checks and coverage threshold. Then
   it runs `target-checks.ts self-check`: the Contract check, and on a service the rule-test
-  check, on an app a check that every template outside the design system's folder uses only
-  `ds-` components, the application's own components and plain HTML for text (FDS-001 of the
-  frontend Standards), as the Design's mocks are checked. No check of the CI overlay runs that
-  one: the Devkit's lint rejects Angular Material, and the Tech Lead sees the rest. The design
-  system's folder is not in an app's `writes`, so its wrappers cannot change. The Agent
-  reviews its change against the Standards, the story and, on an app, the Design before it
-  writes the body.
+  check and `kustomize build` of every overlay under `deploy/overlays/`, with the binary in its
+  view (never one on its `PATH`). Every overlay is built, and each one that fails is named with
+  the first line of its error; validation with `kubeconform` stays with
+  [`checks / deployment`](#the-code-quality-bar), since it needs the Kubernetes schemas from the
+  network. On an app, the self-check runs a check that every template outside the design
+  system's folder uses only `ds-` components, the application's own components and plain HTML
+  for text (FDS-001 of the frontend Standards), as the Design's mocks are checked. No check of
+  the CI overlay runs that one: the Devkit's lint rejects Angular Material, and the Tech Lead
+  sees the rest. The design system's folder is not in an app's `writes`, so its wrappers cannot
+  change. The Agent reviews its change against the Standards, the story and, on an app, the
+  Design before it writes the body.
 - **`publish`** brings the Contract copies in line again on the fresh checkout, runs the path
   check on the Agent's change alone (no Contract copy is ever in its `writes`), and with the
   App's token commits twice when the copies changed: the adapter's own commit of the copies,
@@ -464,8 +471,9 @@ per branch. In the generated workflow:
 1. the agent job's own steps, before the Agent, refuse agent configuration in the working tree
    and build the same view as the Claude Code adapter, with two more inputs: `execution.md`,
    which says whether this execution proposes, revises or amends (the prompt is compiled once),
-   and the frame of what it publishes. For Code they install the Devkit or the application's
-   dependencies and bring the Contract copies in line; for the Retrospective they add the
+   and the frame of what it publishes. For Code they install the Devkit and `kustomize` in the
+   view's `tools/` (service) or the application's dependencies (app), and bring the Contract
+   copies in line; for the Retrospective they add the
    Product, the Targets and the diffs and commit the evidence pack, as `agent` does;
 2. the Agent runs in `gh-aw`'s sandbox, behind its network firewall. When its Skill's
    self-check passes it runs `gh-aw-publish.ts`: first to commit its change on the Work item's
@@ -604,7 +612,10 @@ every one is required by the Target's ruleset; the list is on the
     `integration.md` at the pinned tag, which the Code Agent never sees
     ([ADR-0009](../adr/0009-a-stage-sees-only-the-reference-material-it-is-entitled-to.md)).
   - **`deployment`** (service): `kustomize build` of every overlay under `deploy/overlays/`, and
-    `kubeconform` in strict mode on what it builds. No cluster is touched.
+    `kubeconform` in strict mode on what it builds, at the pins of
+    [`deploy-tools.ts`](../../product/scripts/deploy-tools.ts); it stops at the first failure.
+    No cluster is touched. The Code Agent's self-check has already built every overlay with the
+    same `kustomize`; validation is this check's alone.
 
   For an app the four service checks pass with nothing to check, so both kinds report the same
   checks.
@@ -657,7 +668,11 @@ mapping table.
 The product's checks of a Target are product scripts and run the same under `gh-aw`, which
 only replaces how the Code Agent runs. `deployment` downloads `kustomize` and `kubeconform` from
 their GitHub releases, checked against their published checksums, and `kubeconform` downloads
-the Kubernetes schemas from GitHub; a corporate runner without that access needs them mirrored.
+the Kubernetes schemas from GitHub; the agent jobs of a service download `kustomize` the same
+way, before the Agent and its firewall. The versions, checksums and URLs are in one script,
+[`deploy-tools.ts`](../../product/scripts/deploy-tools.ts): a corporate runner without that
+access needs the tools mirrored there and the schemas mirrored. The self-check's build reads
+local files only, so `gh-aw`'s firewall needs no change.
 The checks read the Delivery repository and the Reference repository with the workflow's own
 token, which sees only public repositories: private ones need a token that can read them.
 

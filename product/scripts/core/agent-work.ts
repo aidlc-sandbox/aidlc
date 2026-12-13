@@ -14,6 +14,8 @@
 //              red draft, the failed checks (checks.md)
 //   output/    the one writable folder: the pull request body file and, for a Revision, the
 //              reply file
+//   tools/     a service's Code only: `kustomize`, which its self-check builds the deployment
+//              overlays with, installed by product/scripts/deploy-tools.ts
 // Everything but `output/` is made read-only before the Agent starts.
 //
 // Release 1 builds every Work item of "next work" here. The Code Work item works in a Target
@@ -318,6 +320,8 @@ export type ViewPaths = {
   output: string;
   pullRequestBody: string;
   revisionReply: string;
+  /** A service's Code only: the `kustomize` its self-check runs, never one on PATH. */
+  kustomize: string;
 };
 
 /** The layout of the Agent's view under `view`, an absolute folder outside the working tree. */
@@ -346,6 +350,7 @@ export function viewPaths(view: string): ViewPaths {
     output: `${view}/output`,
     pullRequestBody: `${view}/output/pull-request.md`,
     revisionReply: `${view}/output/revision-reply.md`,
+    kustomize: `${view}/tools/kustomize`,
   };
 }
 

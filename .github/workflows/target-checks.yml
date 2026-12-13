@@ -467,18 +467,14 @@ jobs:
           retention-days: 1
           overwrite: true
 
-  # `kustomize build` and `kubeconform` on every overlay of deploy/ (service). No cluster is
-  # touched.
+  # `kustomize build` and `kubeconform` on every overlay of deploy/ (service), at the pins of
+  # product/scripts/deploy-tools.ts. No cluster is touched. The Code Agent's self-check builds every
+  # overlay too, before the pull request; validation is this check's alone.
   deployment:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
-    env:
-      KUSTOMIZE_VERSION: v5.8.3
-      KUSTOMIZE_SHA256: cb9e31198d3f63b44848bd0afc4c8efc56e6cfef9c93a4a39a211940e6decd61
-      KUBECONFORM_VERSION: v0.8.0
-      KUBECONFORM_SHA256: 9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
     steps:
       - name: An app has nothing to check here
         if: inputs.kind != 'service'
@@ -492,16 +488,25 @@ jobs:
           path: target
           persist-credentials: false
 
+      - name: Check out the product at the commit this workflow runs from
+        if: inputs.kind == 'service'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: product
+          path: home
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: inputs.kind == 'service'
+        with:
+          node-version: 24
+
+      # The pins are the product's one script's, which the agent jobs' install reads too.
       - name: Install kustomize and kubeconform
         if: inputs.kind == 'service'
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP"
-          curl -sSfLo kustomize.tar.gz "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2F${KUSTOMIZE_VERSION}/kustomize_${KUSTOMIZE_VERSION}_linux_amd64.tar.gz"
-          curl -sSfLo kubeconform.tar.gz "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz"
-          printf '%s  kustomize.tar.gz\n%s  kubeconform.tar.gz\n' "$KUSTOMIZE_SHA256" "$KUBECONFORM_SHA256" | sha256sum -c -
-          tar -xzf kustomize.tar.gz kustomize
-          tar -xzf kubeconform.tar.gz kubeconform
+        run: node home/product/scripts/deploy-tools.ts install "$RUNNER_TEMP"
 
       - name: Every overlay builds and validates
         if: inputs.kind == 'service'

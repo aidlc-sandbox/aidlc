@@ -251,6 +251,11 @@ function agentSteps(): Array<Record<string, unknown>> {
         "done",
       ].join("\n"),
     },
+    {
+      name: "Install kustomize into the view",
+      if: "inputs.target_kind == 'service'",
+      run: `node "$RUNNER_TEMP/aidlc-home/product/scripts/deploy-tools.ts" install ${GH_AW_VIEW}/tools kustomize`,
+    },
     { name: "Install the application's dependencies", if: "inputs.target_kind == 'app'", run: "npm ci --no-audit --no-fund" },
     {
       name: "Lock the view and remove the checkouts it was built from",

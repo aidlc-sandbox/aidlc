@@ -29,18 +29,22 @@
 //   self-check <work.json>
 //     The Code Agent's own run of `contracts`, from its work.json: its working tree, the Delivery
 //     repository's files in its view, and its story as the branch's. Then, on a service,
-//     `rule-tests`; on an app, that every template uses the design system's components
-//     (FDS-001), which no check of the CI overlay runs: the Devkit's lint rejects Angular Material.
+//     `rule-tests` and the first half of `deployment`: `kustomize build` of every overlay under
+//     deploy/overlays/, with the binary at tools/kustomize of its view (never one on PATH), all of
+//     them built and each failure named; validation with `kubeconform` stays with the CI overlay.
+//     On an app, that every template uses the design system's components (FDS-001), which no
+//     check of the CI overlay runs: the Devkit's lint rejects Angular Material.
 //
 // GITHUB_REPOSITORY names the Target; DELIVERY the Delivery repository, for the messages. Each
 // check prints every problem and exits non-zero, or prints one line starting with "ok".
 
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { parse } from "yaml";
 import { frontMatterOf, readArtifacts, readYaml, report } from "./artifacts.ts";
 import { readEnvironments, readProduct } from "./configuration.ts";
+import { viewPaths } from "./core/agent-work.ts";
 import { contractOperations, CONTRACTS, DECISIONS, MANIFEST } from "./core/architecture.ts";
 import type { Problem } from "./core/coverage.ts";
 import { CONSUMED_CONTRACTS, deliveryNamedBy, OWN_CONTRACT, provisioningActors, STUB } from "./core/provisioning.ts";
@@ -51,12 +55,14 @@ import {
   catalogInterface,
   checkCatalogReuse,
   checkContractCopies,
+  checkDeploymentOverlays,
   checkRuleTests,
   checkServedOperations,
   codeStories,
   examplesOfIndex,
   MAIN_SOURCES,
   marksReady,
+  OVERLAYS,
   requiredTests,
   RESOURCES,
   reusesOf,
@@ -226,7 +232,7 @@ async function red(home: string, checksFile: string): Promise<void> {
 
 /** The Code Agent's self-check: the checks it can run itself, as the CI overlay runs them on its branch. */
 function selfCheck(workFile: string): void {
-  const work = JSON.parse(readFileSync(workFile, "utf8")) as { stage: string; work_item: string; repository: string; folders: { working_tree: string }; delivery: { repository: string; folder: string } | null };
+  const work = JSON.parse(readFileSync(workFile, "utf8")) as { stage: string; work_item: string; repository: string; folders: { working_tree: string; view: string }; delivery: { repository: string; folder: string } | null };
   if (work.stage !== "code" || work.delivery === null) throw new Error(`${workFile} is not a Code Work item`);
   // The values the CI overlay takes from its event, here from the Work item.
   process.env["GITHUB_REPOSITORY"] = work.repository;
@@ -237,7 +243,27 @@ function selfCheck(workFile: string): void {
   const t = targetOf(work.delivery.folder);
   if (t === null) return;
   if (t.kind === "app") designSystem(tree);
-  else ruleTests(tree, work.delivery.folder);
+  else {
+    ruleTests(tree, work.delivery.folder);
+    deploymentOverlays(tree, viewPaths(work.folders.view).kustomize);
+  }
+}
+
+/** A service's deployment overlays each build with `kustomize build`, all of them, from the working tree. */
+function deploymentOverlays(tree: string, kustomize: string): void {
+  const folder = join(tree, OVERLAYS);
+  const overlays = existsSync(folder) ? readdirSync(folder, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => `${OVERLAYS}/${e.name}`).sort() : [];
+  const found = existsSync(kustomize);
+  const failed: Record<string, string> = {};
+  if (found) {
+    for (const overlay of overlays) {
+      const build = spawnSync(kustomize, ["build", overlay], { cwd: tree, encoding: "utf8", stdio: ["ignore", "ignore", "pipe"] });
+      if (build.error) failed[overlay] = build.error.message;
+      else if (build.status !== 0) failed[overlay] = build.stderr;
+    }
+  }
+  const problems = checkDeploymentOverlays({ overlays, kustomize: { path: kustomize, found }, failed });
+  finish(problems, `${overlays.length} deployment overlays build with kustomize (${overlays.map((o) => o.slice(OVERLAYS.length + 1)).join(", ")}); kubeconform validates them in checks / deployment`);
 }
 
 /** An app's templates use the design system's components (FDS-001): the Code Agent's own check. */
