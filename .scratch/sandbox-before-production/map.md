@@ -39,6 +39,9 @@ made of the tickets the last ticket of this map orders.
   register of cuts in the same pull request.
 - All repository content is in English; the company is Northwind Lending. The Product never
   polls.
+- **Simple, agnostic, standard.** The Product stays simple, standard and free of any one
+  company's setup. What depends on the corporate environment is left to the company, with a
+  procedure clear enough for whoever takes it over.
 
 **Ready to hand off** (decided elsewhere, no decision ticket; the last ticket only orders them)
 
@@ -65,6 +68,7 @@ made of the tickets the last ticket of this map orders.
 - [Planted cases 4 and 5](issues/12-planted-cases-4-and-5.md): yes, Run DEP grows on the subscription as the sandbox's last work; DEP-E02 to the service's Code up to the DEP-BR-097 story (no app), DEP-E05 to Stories only; case 5 passes only with a Gap; case 4 promotes the reading-list Cut only for a failure of reading
 - [Probe `awf` without an engine](issues/14-probe-awf-without-an-engine.md): the allow-list holds at no cost; the socket route and route A (confined: pulls through Squid, no egress) both pass the service's 49 tests; three faults (`~/.m2`, `setup-java`'s `settings.xml`, Temurin's truststore) stop every Java build in the generated `code-service`; the agent reaches the runner's listeners ([record](assets/14-what-each-route-printed.md))
 - [The preflight](issues/15-the-preflight.md): the Product's only check of an environment, started by someone, never by a Run; its checks apply only as the environment file configures them; one catalog, four outcomes (`ok`, `fail`, `check by hand`, `not configured`), runnable by id or owner from a command or a `preflight` workflow; it absorbs Early checks 2, 7 and the parameter of 10; a model request proves the engine credential
+- [A service's build on `gh-aw`](issues/16-a-services-build-on-gh-aw.md): no engine from the Product on `gh-aw`; the generator fixes the three faults of the Java build (a mount, `overwrite-settings: false`, a real `cacerts`); Early check 3 stays corporate as a procedure with the two probed routes; the runner's listeners are checked by hand and reported upstream; until the company chooses, more red drafts and no lost check
 
 ## Not yet specified
 
