@@ -31,7 +31,8 @@
 // them: an app's `prettier --check .` fails with EACCES. They are the Devkit's to ignore, in the
 // app template's `.prettierignore`. The adapter has no way: Prettier reads no environment
 // variable for its ignore files, the command line is the template's own `npm run lint`, and the
-// adapter may not write a tracked file of the tree.
+// adapter may not write a tracked file of the tree. The sandbox plants an unreadable `.github`
+// too, but only where the tree has none, and every Target has one.
 
 export const ABSTRACT_TOOLS = ["read", "search", "edit", "execute"] as const;
 export type AbstractTool = (typeof ABSTRACT_TOOLS)[number];
