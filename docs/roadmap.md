@@ -267,7 +267,7 @@ Out of scope work of the [Release 1 map][outofscope] that does not enter the Roa
 | Cut | Built as |
 | --- | --- |
 | [The evaluation stage (judge, root-cause attribution, improvement loop)][scope] | The [Retrospective](how-it-works/retrospective.md) ([ADR-0018](adr/0018-a-run-is-followed-by-a-retrospective-that-changes-nothing-outside-its-delivery-repository.md)), proven on the Vertical slice ([its Retrospective][retroslice]). Its own Cuts are in Waves 2 to 4. |
-| [A security analyzer of workflows (`zizmor`)][testing] | A step of the workflow `test`, with its accepted findings and their reasons in `.github/zizmor.yml` ([Testing](how-it-works/testing.md#the-workflow-test)) |
+| [A security analyzer of workflows (`zizmor`)][testing] | A step of the workflow `test`, with its accepted findings and their reasons in `.github/zizmor.yml` ([Testing](how-it-works/testing.md#the-workflow-test)). |
 
 ## Revisions
 

@@ -68,9 +68,10 @@ Locally, run `npm ci`, then `npm run typecheck`, `npm test` and `npm run check`.
 Agent definition that `reads` Reference material. The `gh-aw` generation, `actionlint` and
 `zizmor` run only in CI, unless run by hand.
 
-A new `zizmor` finding is fixed, or accepted in `.github/zizmor.yml` with a one-line reason
-that names it and says why it does not apply. A finding in a generated `gh-aw` lock file is
-accepted there too, never by editing the lock.
+A new `zizmor` finding is fixed, or accepted in `.github/zizmor.yml` with a reason that names
+it and says why it does not apply. A finding in a generated `gh-aw` lock file is accepted there
+too, never by editing the lock. A High finding is accepted by its line, so an edit above that
+line makes `test` fail until the entry follows it.
 
 ## Generated files
 
