@@ -37,8 +37,8 @@ flowchart LR
 | [3 Many runs](#wave-3-many-runs) | Several Bounded contexts build on each other through approved Contracts and the Catalog | Wave 1 (a pinned product tag, migration of stubs) and Wave 2 (existing target repositories) |
 | [4 Learning](#wave-4-learning) | The Product measures and corrects itself | At least one measured corporate Run; the `replay` runtime and the regression suite also need the usage budget measured |
 
-**Counts.** The register holds 81 rows: 10 Blockers, 17 Accepted risks, 50 Improvements (22 in
-Wave 2, 2 in Wave 3, 4 in Wave 4, 22 Unscheduled) and 4 taken up. Each row appears once on this
+**Counts.** The register holds 81 rows: 9 Blockers, 17 Accepted risks, 50 Improvements (22 in
+Wave 2, 2 in Wave 3, 4 in Wave 4, 22 Unscheduled) and 5 taken up. Each row appears once on this
 page.
 
 ## Levels
@@ -99,10 +99,10 @@ the [Preflight](how-it-works/preflight.md), not an Early check; the numbers stay
    registry, how repositories are created.
 9. The size of the first real specification and its conformance to the format contract
    ([Operating a Run](adoption/operating-a-run.md), step 1).
-10. Whether GitHub refuses an approval on a superseded commit, and lets the Proxy reviewer
-    dismiss its own review (needed by the Blocker on the review window). Both were proven in the
-    sandbox, and the first corporate Run repeats the two calls. The parameter that carries the
-    refusal, `dismiss_stale_reviews_on_push`, is the Preflight's
+10. Whether GitHub refuses an approval on a superseded commit, which closes the review window
+    ([taken up](#taken-up)). Proven in the sandbox; it stays here because a corporate ruleset or
+    permission may differ, and the first corporate Run repeats the call. The parameter that
+    carries the refusal, `dismiss_stale_reviews_on_push`, is the Preflight's
     `gate.ruleset-stale-dismissal`.
 11. Legal review of `product/skills/PROVENANCE.md` and the licence notices.
 
@@ -112,7 +112,6 @@ the [Preflight](how-it-works/preflight.md), not an Early check; the numbers stay
 | --- | --- |
 | [A real Maven archetype and a real scaffolder][scope] | Corporate Targets must start from the company's templates |
 | [A dedicated repository for the workflow that receives the call from Jira][jira] | Whoever can edit the rule holds a token that can cancel runs and disable workflows of the home repository |
-| [Closing the window between the last check and the Proxy reviewer's review][jira], after Early check 10 | Integrity of the Gate |
 | [The reads that private repositories need: every job that reads another repository with the workflow's own token, the home repository's `test` included][agents] | A Run in private repositories fails at its first read ([GitHub](adoption/github.md), step 9; [acceptance checklist](adoption/README.md#acceptance-checklist), item 7) |
 
 ### Adoption guide steps
@@ -277,6 +276,7 @@ Out of scope work of the [Release 1 map][outofscope] that does not enter the Roa
 | [A security analyzer of workflows (`zizmor`)][testing] | A step of the workflow `test`, with its accepted findings and their reasons in `.github/zizmor.yml` ([Testing](how-it-works/testing.md#the-workflow-test)). |
 | [A network allow-list for the agent's Bash][agents], on `gh-aw` its firewall | Verified by [Probe `awf` without an engine][t14]: the firewall admits the registries of each Code Agent and refuses the rest, and the generated `code-service` builds a service through it ([Agents and Runtimes](how-it-works/agents-and-runtimes.md#a-services-build-on-gh-aw)). Two limits beside it: every runner listener on an address other than loopback answers the Agent through the firewall network's gateway, with no proxy and no log, checked by hand on the corporate runner in Early check 3; the firewall's API proxy opens `api.github.com`, a host on neither allow-list. |
 | [A complete Agent record on the `gh-aw` adapter (duration, turns, tokens, denials)][agents] | A job of each generated workflow, after its safe outputs, that measures the record from `gh-aw`'s artifacts ([Agents and Runtimes](how-it-works/agents-and-runtimes.md#the-agent-record-on-gh-aw)). Built on the artifacts of two real runs; verified on a real execution in the acceptance pass. |
+| [Closing the window between the last check and the Proxy reviewer's review][jira] | GitHub's own refusal of an approval for a superseded commit, under the ruleset's stale dismissal, which the Preflight verifies; `record` reports such a refused approval as superseded and the run ends green; no dismissal of the Product's own ([the decision][window], [Jira](how-it-works/jira.md#how-a-decision-is-recorded)). |
 
 ## Revisions
 
@@ -311,6 +311,7 @@ level until the first corporate Run revises it.
 [t14]: ../.scratch/sandbox-before-production/issues/14-probe-awf-without-an-engine.md
 [t16]: ../.scratch/sandbox-before-production/issues/16-a-services-build-on-gh-aw.md
 [t13]: ../.scratch/wave-0-sandbox/issues/13-the-early-checks-as-a-procedure.md
+[window]: ../.scratch/sandbox-before-production/issues/05-closing-the-review-window.md
 [routes]: ../.scratch/sandbox-before-production/assets/14-what-each-route-printed.md
 [slice]: ../.scratch/release-1/issues/74-run-the-vertical-slice.md
 [retroslice]: ../.scratch/evaluation-stage/issues/08-the-retrospective-of-the-vertical-slice.md

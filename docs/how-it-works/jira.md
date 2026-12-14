@@ -266,10 +266,22 @@ a confirmation comment; a holder who sees none knows the path failed, since Jira
 as decided either way. A confirmation that fails after the review is not tried again: the next
 wake finds the review and writes nothing.
 
-Between check 6 and the review a second or two pass. GitHub itself closes that window: it
-refuses a review whose `commit_id` is no longer the head ("This pull request has been updated
-since you started reviewing"), so `record` fails, the issue stays decided, and the wake of the
-push that moved the head refuses the decision by check 6.
+Between check 6 and the review a second or two pass. GitHub itself closes that window for an
+approval: under the `main` ruleset's stale dismissal (see [Approvals lapse](gate.md#a-revision))
+it refuses an approval whose `commit_id` is no longer the head, and one recorded anyway would
+not count ([Early check 10 in the sandbox](../../.scratch/sandbox-before-production/issues/04-early-check-10-in-the-sandbox.md)).
+When its approval is refused, `record` reads the pull request's head again. If the head moved,
+the decision is superseded: the job summary says the proposal moved while the decision was
+being recorded and that the wake of that push asks the holder again, nothing is written in
+Jira, and the run ends green. That wake refuses the decision by check 6, comments and moves the
+issue Back to review, so writing here would repeat the comment. If the head did not move, the
+refusal is an error and the run fails. The case is told by the head read again, never by the
+refusal's message, which is undocumented. The Product dismisses no review of its own.
+
+A Request changes on a superseded commit is accepted by GitHub, since stale dismissal dismisses
+approvals only. It fails closed: the merge stays blocked, the Request changes starts a Revision
+like any reviewer's, and the `issue` job moves the issue Back to review because it shows a
+commit that is not the head.
 
 A recorded approval counts like anyone's: the team of a Role decided in Jira holds only its
 Proxy reviewer (`roles.<role>.proxy_reviewer`, [reference](reference.md#environments)), so the
@@ -432,6 +444,9 @@ account is not the Proxy reviewer of the Role decided: a company with holders in
 several Roles needs a token per Proxy reviewer there, and `record` must pick it by Role. The
 issue type, statuses and transitions are the ids the script recorded, and the product's account
 is a service account with bearer authentication if the company prefers one. Chrome must be on the runner; GitHub's hosted runners have it.
+A decision recorded from Jira is safe from a moved head only where the `main` ruleset keeps
+stale dismissal, which the [Preflight](preflight.md) verifies; a runtime other than GitHub's
+rulesets needs its own refusal of a stale approval.
 
 The Jira mirror needs the ids of the project's Epic, Story and Sub-task types and the defaults of
 its required fields in the environment file, and the same token, whose `write:jira-work` scope

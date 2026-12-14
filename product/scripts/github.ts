@@ -30,13 +30,16 @@ export async function github(token: string, method: string, path: string, body?:
   return { status: response.status, body: parsed, date: response.headers.get("date"), expiration: response.headers.get("github-authentication-token-expiration") };
 }
 
+/** The error of a call GitHub answered with a status the caller did not expect, naming the call. */
+export function unexpected(method: string, path: string, response: Response): Error {
+  const message = typeof response.body === "object" && response.body !== null ? JSON.stringify(response.body) : String(response.body);
+  return new Error(`${method} ${path} answered ${response.status}: ${message.slice(0, 500)}`);
+}
+
 /** Calls the API and throws, naming the call, unless the status is one of `expected`. */
 export async function call(token: string, method: string, path: string, body?: unknown, expected: readonly number[] = [200, 201, 204]): Promise<unknown> {
   const response = await github(token, method, path, body);
-  if (!expected.includes(response.status)) {
-    const message = typeof response.body === "object" && response.body !== null ? JSON.stringify(response.body) : String(response.body);
-    throw new Error(`${method} ${path} answered ${response.status}: ${message.slice(0, 500)}`);
-  }
+  if (!expected.includes(response.status)) throw unexpected(method, path, response);
   return response.body;
 }
 

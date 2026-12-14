@@ -348,6 +348,24 @@ export function decisionPlan(issue: DecisionIssue, pr: DecisionPullRequest, cont
   };
 }
 
+/** What `record` makes of GitHub's answer to the Proxy reviewer's review. */
+export type ReviewAnswer = { kind: "recorded" } | { kind: "superseded"; why: string } | { kind: "failed" };
+
+/**
+ * GitHub's answer to the review `record` sent at `commitId`, told by the head read again after a
+ * refusal (`null` when it was not read), never by the refusal's message, which is undocumented. A refused approval and a moved
+ * head make "superseded": the ruleset's stale dismissal refuses an approval for a commit that is
+ * no longer the head, and the wake of that push asks the holder again.
+ */
+export function reviewAnswer(review: { event: "APPROVE" | "REQUEST_CHANGES"; commitId: string }, status: number, headAgain: string | null): ReviewAnswer {
+  if (status === 200) return { kind: "recorded" };
+  if (review.event !== "APPROVE" || status !== 422 || headAgain === null || headAgain === review.commitId) return { kind: "failed" };
+  return {
+    kind: "superseded",
+    why: `the proposal moved from ${review.commitId.slice(0, 7)} to ${headAgain.slice(0, 7)} while the decision was being recorded; the wake of that push asks the holder again`,
+  };
+}
+
 /** The body of the Proxy reviewer's review: the record of a Jira decision (ADR-0014). */
 export function reviewBody(decision: { approve: boolean; who: string; role: string; key: string; at: string; commit: string; texts: readonly string[]; media: number; edited: number; entry: string }): string {
   const lines = [

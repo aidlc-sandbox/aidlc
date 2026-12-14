@@ -121,7 +121,7 @@ The level of relevance of each cut and the order in which cuts are taken up are 
 | Images and attachments of a holder's comments | [Jira approval path and trust](issues/33-jira-approval-path-and-trust.md) | Upload them where the pull request can show them and link them from the review's body. |
 | Comments in Jira that belong to no Jira decision, and other people's comments | [Jira approval path and trust](issues/33-jira-approval-path-and-trust.md) | A second rule on "commented" (2 more steps each) and a pull request comment by the Proxy reviewer. |
 | A notification built by the product when the path from Jira fails, and a count of Automation steps | [Jira approval path and trust](issues/33-jira-approval-path-and-trust.md) | A step on failure that tells a named person or channel, and a read of the usage in the `review` job. |
-| Closing the window between the last check and the Proxy reviewer's review | [Jira approval path and trust](issues/33-jira-approval-path-and-trust.md) | Test whether an approval for a superseded commit counts and whether the Proxy reviewer can dismiss its own review; then let the reconciliation dismiss a review whose commit is not the head. |
+| Closing the window between the last check and the Proxy reviewer's review | [Jira approval path and trust](issues/33-jira-approval-path-and-trust.md) | Taken up on 2026-12-14: GitHub refuses an approval for a superseded commit under the ruleset's stale dismissal, which the Preflight verifies, and `record` reports such a refusal as superseded ([the decision](../sandbox-before-production/issues/05-closing-the-review-window.md)). The Product dismisses no review of its own. |
 
 ## Success criteria
 
