@@ -78,8 +78,9 @@ the [Preflight](how-it-works/preflight.md), not an Early check; the numbers stay
 
 1. The gate loop on `gh-aw` with `engine: copilot` ([Runtime](adoption/runtime.md), step 5).
 2. Now a check of the [Preflight](how-it-works/preflight.md), `engine.model-request`: one
-   request per alias, through the Copilot CLI, which errors on an alias the organization's
-   catalog lacks.
+   request per alias through the Copilot CLI, whose `--model` errors on an alias the
+   organization's catalog lacks. That path has never run: the first corporate Preflight proves
+   it.
 3. A container engine for Quarkus Dev Services inside the `gh-aw` agent sandbox. The Product
    gives the Code Agent none ([ticket 80][t80], [A service's build on `gh-aw`][t16]). Two routes
    are probed ([What each route printed][routes]), and the choice is the company's: its

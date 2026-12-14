@@ -141,6 +141,27 @@ export function preflightReport(results: readonly CheckResult[]): PreflightRepor
   return { red, results: ordered, markdown };
 }
 
+export type ModelRequest = { cli: "claude-code" | "copilot"; version: string; token: string };
+
+/**
+ * What the workflow's guard decides from the selection: the jobs that have checks to run, and
+ * the CLI to install, at its pinned version, with the token it requests with; none when the
+ * model request is not selected or its CLI is not pinned (then it is `not configured`).
+ */
+export function workflowPlan(checks: readonly Check[], environment: unknown): { jobs: HomeEnvironment[]; modelRequest: ModelRequest | null } {
+  const jobs = HOME_ENVIRONMENTS.filter((job) => checks.some((c) => jobOf(c) === job));
+  const { cli, field } = modelCli(environment);
+  const version = valueAt(environment, field);
+  const selected = checks.some((c) => c.id === MODEL_REQUEST) && typeof version === "string";
+  return { jobs, modelRequest: selected ? { cli, version: String(version), token: modelToken(environment) } : null };
+}
+
+/** The workflow's results, one per selected check: one that no job reported is a `fail` naming its job. */
+export function mergedResults(checks: readonly Check[], reported: readonly CheckResult[]): CheckResult[] {
+  const byId = new Map(reported.map((r) => [r.id, r]));
+  return checks.map((c) => byId.get(c.id) ?? { id: c.id, owner: c.owner, verifies: c.verifies, outcome: "fail", detail: `the ${jobOf(c)} job gave no result: read its log` });
+}
+
 // ---------------------------------------------------------------------------------------------
 // Reading the snapshot.
 
@@ -251,6 +272,7 @@ function settle(evaluate: Check["evaluate"]): Check["evaluate"] {
 // The catalog.
 
 const ORGANIZATION = "github.organization";
+const MODEL_REQUEST = "engine.model-request";
 
 function organization(context: PreflightContext): string {
   return String(valueAt(context.environment, ORGANIZATION));
@@ -570,13 +592,15 @@ function appCheck(app: keyof typeof APP_PERMISSIONS, line: number): Check {
 }
 
 /** The model token of the `agent` environment, as provisioning copies it: it follows `runtime` and `engine`. */
-function modelToken(environment: unknown): string {
+export function modelToken(environment: unknown): string {
   return agentSecrets(environment).at(-1)!;
 }
 
-/** The pinned CLI the model request goes through: Copilot's on `engine: copilot`, else Claude Code's. */
-export function modelCli(environment: unknown): "versions.claude_code_cli" | "versions.copilot_cli" {
-  return valueAt(environment, "runtime") === "gh-aw" && valueAt(environment, "engine") === "copilot" ? "versions.copilot_cli" : "versions.claude_code_cli";
+/** The pinned CLI the model request goes through, and its version's field: Copilot's on `engine: copilot`, else Claude Code's. */
+function modelCli(environment: unknown): { cli: "claude-code" | "copilot"; field: string } {
+  return valueAt(environment, "runtime") === "gh-aw" && valueAt(environment, "engine") === "copilot"
+    ? { cli: "copilot", field: "versions.copilot_cli" }
+    : { cli: "claude-code", field: "versions.claude_code_cli" };
 }
 
 /** How to renew the model token, in both environments that hold it. */
@@ -1029,10 +1053,10 @@ export const CATALOG: readonly Check[] = [
     }),
   },
   {
-    id: "engine.model-request",
+    id: MODEL_REQUEST,
     owner: "operator",
     verifies: "Adoption guide: Runtime, step 4; setup checklist, line 13",
-    needs: (environment) => [...runtimeFields(environment), modelCli(environment)],
+    needs: (environment) => [...runtimeFields(environment), modelCli(environment).field],
     runsIn: { environment: "agent", secret: "the model token" },
     evaluate: settle((context, reader) => {
       if (context.models.length === 0) return { outcome: "fail", detail: "no Agent definition names a model" };

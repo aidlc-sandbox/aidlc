@@ -38,13 +38,14 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { frontMatterOf } from "./artifacts.ts";
 import { readEnvironment, readProduct } from "./configuration.ts";
-import { agentSecrets } from "./core/repository-plan.ts";
 import {
   evaluateCheck,
   HOME_ENVIRONMENTS,
   jobOf,
   JIRA_SITE,
-  modelCli,
+  mergedResults,
+  modelToken,
+  workflowPlan,
   preflightReport,
   selectChecks,
   type Answer,
@@ -173,18 +174,10 @@ function output(values: Record<string, string>): void {
 function guard(): void {
   const context = workflowContext();
   const checks = selectedChecks(context);
-  const jobs = HOME_ENVIRONMENTS.filter((job) => checks.some((c) => jobOf(c) === job));
   const operator = valueAt(context.environment, "github.operator");
   if (typeof operator !== "string") throw new Error("github.operator has no value: nobody may start the preflight workflow");
-  const cli = modelCli(context.environment);
-  const version = valueAt(context.environment, cli);
-  const modelRequest = checks.some((c) => c.id === "engine.model-request") && typeof version === "string";
-  output({
-    actors: JSON.stringify([operator]),
-    jobs: JSON.stringify(jobs),
-    cli: modelRequest ? (cli === "versions.copilot_cli" ? "copilot" : "claude-code") : "",
-    cli_version: modelRequest ? String(version) : "",
-  });
+  const { jobs, modelRequest } = workflowPlan(checks, context.environment);
+  output({ actors: JSON.stringify([operator]), jobs: JSON.stringify(jobs), cli: modelRequest?.cli ?? "", cli_version: modelRequest?.version ?? "" });
   console.log(`${checks.length} checks: ${jobs.map((job) => `${job} ${checks.filter((c) => jobOf(c) === job).length}`).join(", ")}`);
 }
 
@@ -192,21 +185,30 @@ async function job(environmentName: string, file: string): Promise<void> {
   if (!(HOME_ENVIRONMENTS as readonly string[]).includes(environmentName)) throw new Error(`no job is called ${environmentName}: the jobs are ${HOME_ENVIRONMENTS.join(", ")}`);
   const context = workflowContext();
   const checks = selectedChecks(context).filter((c) => jobOf(c) === (environmentName as HomeEnvironment));
-  const results = await evaluate(checks, context, (key) => readInWorkflow(key, context));
+  const results = (await evaluate(checks, context, (key) => readInWorkflow(key, context))).map((r) => ({ ...r, detail: redacted(r.detail) }));
   writeFileSync(file, `${JSON.stringify(results, null, 2)}\n`);
   for (const r of results) console.log(`${r.outcome}: ${r.id}`);
+}
+
+/** The secrets a job holds, as its step's environment gives them. */
+const SECRETS = ["GH_TOKEN", "AGENT_APP_TOKEN", "PROVISIONING_APP_TOKEN", "PROXY_REVIEWER_TOKEN", "JIRA_API_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "COPILOT_GITHUB_TOKEN"];
+
+/** A detail with every secret's value taken out: an answer that quotes its credential reaches no artifact or summary. */
+function redacted(detail: string): string {
+  return SECRETS.map((name) => process.env[name]).reduce<string>((text, value) => (value && value.length >= 8 ? text.split(value).join("***") : text), detail);
 }
 
 async function readInWorkflow(key: string, context: PreflightContext): Promise<Answer> {
   if (key.startsWith("/")) return githubRead(process.env["GH_TOKEN"], key, "the provisioning App's token");
   const space = key.indexOf(" ");
+  if (space < 1) throw new Error(`the core asked for ${JSON.stringify(key)}, which is neither a path nor a secret's read`);
   const secret = key.slice(0, space);
   const rest = key.slice(space + 1);
   if (secret === "PROXY_REVIEWER_TOKEN") return githubRead(process.env["PROXY_REVIEWER_TOKEN"], rest, "PROXY_REVIEWER_TOKEN");
   if (secret === "AGENT_PRIVATE_KEY") return githubRead(process.env["AGENT_APP_TOKEN"], rest, "the agent App's token");
   if (secret === "PROVISIONING_PRIVATE_KEY") return githubRead(process.env["PROVISIONING_APP_TOKEN"], rest, "the provisioning App's token");
   if (secret === "JIRA_API_TOKEN") return jiraRead(rest, context);
-  if (secret === agentSecrets(context.environment).at(-1) && rest.startsWith("model ")) return modelRequest(secret, rest.slice("model ".length));
+  if (secret === modelToken(context.environment) && rest.startsWith("model ")) return modelRequest(secret, rest.slice("model ".length));
   throw new Error(`no reader for ${secret}`);
 }
 
@@ -247,7 +249,9 @@ const PROMPT = "Answer with the single word: ready";
 
 /** One minimal request, one line and one turn, through the runtime's pinned CLI, with no tool and no instruction file. */
 async function modelRequest(token: string, alias: string): Promise<Answer> {
-  const secret = { [token]: required(token) };
+  const value = process.env[token];
+  if (!value) return { status: 0, body: `${token} is empty in the agent environment` };
+  const secret = { [token]: value };
   const tail = (text: string): string => text.trim().split("\n").slice(-3).join(" ");
   if (token === "COPILOT_GITHUB_TOKEN") {
     // The CLI errors when the organization's Copilot catalog has no such model (Early check 2).
@@ -271,15 +275,10 @@ async function modelRequest(token: string, alias: string): Promise<Answer> {
 
 async function report(folder: string): Promise<void> {
   const context = workflowContext();
-  const checks = selectedChecks(context);
-  const reported = new Map<string, CheckResult>();
-  for (const file of filesUnder(folder).filter((f) => f.endsWith(".json"))) {
-    for (const result of JSON.parse(readFileSync(file, "utf8")) as CheckResult[]) reported.set(result.id, result);
-  }
-  const results = checks.map(
-    (c): CheckResult => reported.get(c.id) ?? { id: c.id, owner: c.owner, verifies: c.verifies, outcome: "fail", detail: `the ${jobOf(c)} job gave no result: read its log` },
-  );
-  const { red, markdown } = preflightReport(results);
+  const reported = filesUnder(folder)
+    .filter((f) => f.endsWith(".json"))
+    .flatMap((file) => JSON.parse(readFileSync(file, "utf8")) as CheckResult[]);
+  const { red, markdown } = preflightReport(mergedResults(selectedChecks(context), reported));
   console.log(markdown);
   const summary = process.env["GITHUB_STEP_SUMMARY"];
   if (summary) appendFileSync(summary, `${markdown}\n`);

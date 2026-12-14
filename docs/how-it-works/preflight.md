@@ -100,7 +100,8 @@ The workflow alone reads with the secrets of the home environments:
   Claude Code's, or Copilot's on `engine: copilot` (`versions.copilot_cli`). The CLI runs in an
   empty folder, with no tool, no instruction file and no MCP server. A token that only exists
   would let an expired one pass. On Copilot an alias the organization's catalog lacks is the
-  CLI's own error: formerly the Roadmap's Early check 2. The `provisioning`
+  CLI's own error: formerly the Roadmap's Early check 2. The Copilot CLI has no turn limit; the
+  prompt asks for one word, so the request costs one premium request per alias. The `provisioning`
   environment's copy of the model token, which provisioning writes into the Run repositories,
   is not requested: a job that runs the CLI belongs in the `agent` environment.
 - **Jira** (`jira.project`): the scripts' token reads the project, which has the issue types the

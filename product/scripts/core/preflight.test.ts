@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { parse } from "yaml";
 import { configuredSite } from "./jira-site.fixtures.ts";
 import type { SiteSnapshot } from "./jira-site.ts";
-import { applies, asSecret, evaluateCheck, HOME_ENVIRONMENTS as JOBS, jobOf, preflightReport, selectChecks, CATALOG, OWNERS, type Answer, type CheckResult, type PreflightContext } from "./preflight.ts";
+import { applies, asSecret, evaluateCheck, HOME_ENVIRONMENTS as JOBS, jobOf, mergedResults, workflowPlan, preflightReport, selectChecks, CATALOG, OWNERS, type Answer, type CheckResult, type PreflightContext } from "./preflight.ts";
 
 const read = (path: string): unknown => parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const product = read("../../config/product.yaml");
@@ -901,4 +901,23 @@ test("each Proxy reviewer can dispatch the home repository's review workflow: wr
   assert.equal(result.outcome, "fail");
   assert.match(result.detail, /aidlc-proxy-reviewer.*read/);
   assert.equal(run("home.proxy-reviewer-write", { ...world(), [path]: refused }).outcome, "check by hand");
+});
+
+test("the workflow's plan: the jobs that have checks, and the CLI and token of the model request", () => {
+  assert.deepEqual(workflowPlan(selectChecks({}, sandbox), sandbox), {
+    jobs: ["agent", "provisioning", "jira", "gate"],
+    modelRequest: { cli: "claude-code", version: "2.1.337", token: "CLAUDE_CODE_OAUTH_TOKEN" },
+  });
+  assert.deepEqual(workflowPlan(selectChecks({ id: "jira.site" }, sandbox), sandbox), { jobs: ["jira"], modelRequest: null });
+  const copilot = { ...(sandbox as object), runtime: "gh-aw", engine: "copilot", versions: { ...(sandbox as any).versions, copilot_cli: "1.0.40" } };
+  assert.deepEqual(workflowPlan(selectChecks({ id: "engine.model-request" }, copilot), copilot).modelRequest, { cli: "copilot", version: "1.0.40", token: "COPILOT_GITHUB_TOKEN" });
+  // No pinned CLI: the check is not configured, and nothing is installed.
+  assert.equal(workflowPlan(selectChecks({ id: "engine.model-request" }, corporate), corporate).modelRequest, null);
+});
+
+test("a selected check that no job reported is a fail that names its job", () => {
+  const checks = selectChecks({ owner: "jira-administrator" }, sandbox);
+  const merged = mergedResults(checks, [{ id: "jira.project", owner: "jira-administrator", verifies: "x", outcome: "ok", detail: "fine" }]);
+  assert.deepEqual(merged.map((r) => `${r.id} ${r.outcome}`), ["jira.project ok", "jira.site fail"]);
+  assert.match(merged[1]!.detail, /the jira job gave no result/);
 });
