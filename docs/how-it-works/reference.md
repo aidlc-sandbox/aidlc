@@ -135,6 +135,7 @@ Both files share [one schema](../../product/schemas/environment.schema.json) ([A
 | `runtime` | `gh-aw` | `claude-code` |
 | `engine` | `copilot` | `claude` |
 | `versions.claude_code_cli` | _unknown_ | `2.1.337` |
+| `versions.copilot_cli` | _unknown_ | _unknown_ |
 | `versions.gh_aw` | _unknown_ | `v1.2.2` |
 | `threat_detection` | _unknown_ | yes |
 | `github.organization` | _unknown_ | `aidlc-sandbox` |

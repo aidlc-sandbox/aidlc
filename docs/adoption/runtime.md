@@ -97,7 +97,7 @@ in the report ([Measuring](../how-it-works/measuring.md#portability)).
 
 - **Done when:** a proposal of each of the two models runs on Copilot with the model its record
   names, and the tuning's pull request is merged.
-- **Unverified.** Early check 2 of the [Roadmap](../roadmap.md#early-checks) for the aliases; the effort
+- **Unverified.** The [Preflight](../how-it-works/preflight.md)'s `engine.model-request` for the aliases; the effort
   suffix, `max_turns` and the message of the premium-request limit are "unverified on Copilot"
   rows of the [mapping table](../../product/runtime-mapping.md).
 

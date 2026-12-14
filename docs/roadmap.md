@@ -73,11 +73,14 @@ then the Blockers to build, the Adoption guide steps and the sandbox verificatio
 Unverified items whose failure would change the design, not just a setting. They come first,
 before the corporate setup is invested in
 ([acceptance checklist](adoption/README.md#acceptance-checklist), item 1). Every other Unverified
-or Corporate only step stays in the Adoption guide.
+or Corporate only step stays in the Adoption guide. A question an API can answer is a check of
+the [Preflight](how-it-works/preflight.md), not an Early check; the numbers stay as they were.
 
 1. The gate loop on `gh-aw` with `engine: copilot` ([Runtime](adoption/runtime.md), step 5).
-2. The `opus` and `sonnet` aliases in the organization's Copilot catalog
-   ([Prerequisites](adoption/prerequisites.md), step 2; [Runtime](adoption/runtime.md), step 4).
+2. Now a check of the [Preflight](how-it-works/preflight.md), `engine.model-request`: one
+   request per alias through the Copilot CLI, whose `--model` errors on an alias the
+   organization's catalog lacks. That path has never run: the first corporate Preflight proves
+   it.
 3. A container engine for Quarkus Dev Services inside the `gh-aw` agent sandbox. The Product
    gives the Code Agent none ([ticket 80][t80], [A service's build on `gh-aw`][t16]). Two routes
    are probed ([What each route printed][routes]), and the choice is the company's: its
@@ -90,14 +93,17 @@ or Corporate only step stays in the Adoption guide.
 5. One paid seat per Proxy reviewer ([Prerequisites](adoption/prerequisites.md), step 2).
 6. Jira "Send web request" to GitHub allowed, and the Automation quota of the company's plan
    ([Prerequisites](adoption/prerequisites.md), step 3; [Jira](adoption/jira.md), step 7).
-7. Reusable workflows across private or internal repositories ([GitHub](adoption/github.md),
-   step 5).
+7. Now a check of the [Preflight](how-it-works/preflight.md),
+   `home.reusable-workflows-access` ([GitHub](adoption/github.md), step 5).
 8. Northwind Lending's rules for repositories: one per microservice or not, the artifact
    registry, how repositories are created.
 9. The size of the first real specification and its conformance to the format contract
    ([Operating a Run](adoption/operating-a-run.md), step 1).
-10. Whether GitHub counts an approval on a superseded commit, and whether the Proxy reviewer can
-    dismiss its own review (needed by the Blocker on the review window).
+10. Whether GitHub refuses an approval on a superseded commit, and lets the Proxy reviewer
+    dismiss its own review (needed by the Blocker on the review window). Both were proven in the
+    sandbox, and the first corporate Run repeats the two calls. The parameter that carries the
+    refusal, `dismiss_stale_reviews_on_push`, is the Preflight's
+    `gate.ruleset-stale-dismissal`.
 11. Legal review of `product/skills/PROVENANCE.md` and the licence notices.
 
 ### Blockers to build

@@ -43,8 +43,9 @@ are private or internal; the corporate environment file already asks for private
 
 - **Done when:** the seats are assigned, the Copilot token's account shows an active Copilot
   licence, and the organization's Copilot model policy lists models for both aliases.
-- **Corporate only.** Whether both aliases resolve is Early check 2 of the
-  [Roadmap](../roadmap.md#early-checks).
+- **Corporate only.** Whether both aliases resolve is the
+  [Preflight](../how-it-works/preflight.md)'s `engine.model-request`, once
+  `versions.copilot_cli` is set.
 
 ### 3. A Jira Cloud site with Automation
 
@@ -111,9 +112,11 @@ on the Run's code nor Administration on the home repository.
   are `ok`: each installation has exactly the permissions above.
 - **Verified** ([slice][slice], [Retrospective of the slice][retro]): the slice created and
   provisioned its three repositories and opened every pull request with these permissions, and
-  the Retrospective read 14 transcripts with Actions read. That provisioning needs no Secrets
-  permission is not proven: the sandbox's installation still has it
-  ([setup checklist](../../product/config/environments/setup-checklist.md), line 11).
+  the Retrospective read 14 transcripts with Actions read. Provisioning writes environment
+  secrets, which GitHub grants with Environments write; the sandbox's installation lost Secrets
+  write before the Preflight's proof
+  ([setup checklist](../../product/config/environments/setup-checklist.md), line 11), and no
+  provisioning has run without it yet.
 
 ### 7. Runners
 

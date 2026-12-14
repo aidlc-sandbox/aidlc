@@ -2,7 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parse } from "yaml";
-import { applies, asSecret, evaluateCheck, preflightReport, selectChecks, CATALOG, OWNERS, type Answer, type CheckResult, type PreflightContext } from "./preflight.ts";
+import { configuredSite } from "./jira-site.fixtures.ts";
+import type { SiteSnapshot } from "./jira-site.ts";
+import { applies, asSecret, evaluateCheck, HOME_ENVIRONMENTS as JOBS, jobOf, mergedResults, workflowPlan, preflightReport, selectChecks, CATALOG, OWNERS, type Answer, type CheckResult, type PreflightContext } from "./preflight.ts";
 
 const read = (path: string): unknown => parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const product = read("../../config/product.yaml");
@@ -12,7 +14,7 @@ const corporate = read("../../config/environments/corporate.yaml");
 const ORG = "/orgs/aidlc-sandbox";
 
 function context(change: Partial<PreflightContext> = {}): PreflightContext {
-  return { product, environment: sandbox, environmentName: "sandbox", home: "aidlc-sandbox/aidlc", now: "2026-12-14T09:00:00Z", executor: "command", ...change };
+  return { product, environment: sandbox, environmentName: "sandbox", home: "aidlc-sandbox/aidlc", now: "2026-12-14T09:00:00Z", executor: "command", models: ["opus", "sonnet"], ...change };
 }
 
 const ok = (body: unknown): Answer => ({ status: 200, body });
@@ -62,6 +64,7 @@ function home(): Record<string, Answer> {
     [HOME]: ok({ full_name: "aidlc-sandbox/aidlc", visibility: "public" }),
     [`${HOME}/actions/variables/AIDLC_ENVIRONMENT`]: ok({ name: "AIDLC_ENVIRONMENT", value: "sandbox" }),
     [`${HOME}/actions/secrets`]: ok({ total_count: 0, secrets: [] }),
+    [`${HOME}/collaborators/aidlc-proxy-reviewer/permission`]: ok({ permission: "write", role_name: "write" }),
     ...Object.assign({}, ...Object.entries(HOME_ENVIRONMENTS).map(([name, e]) => environmentAnswers(HOME, name, e.secrets, e.branches))),
   };
 }
@@ -645,8 +648,10 @@ test("on corporate.yaml every check that applies is not configured, without a si
 
 test("the whole sandbox, well set up, is green but for what the command cannot read", () => {
   const results = selectChecks({}, sandbox).map((c) => run(c.id));
-  const notOk = results.filter((r) => r.outcome !== "ok").map((r) => `${r.id}: ${r.outcome}`);
-  assert.deepEqual(notOk, ["gate.proxy-reviewer-token: check by hand"]);
+  const notOk = results.filter((r) => r.outcome !== "ok").map((r) => r.id);
+  const withSecrets = ["home.agent-keys", "home.provisioning-keys", "gate.proxy-reviewer-token", "jira.project", "jira.site", "gate.jira-token", "engine.model-request"];
+  assert.deepEqual(notOk.sort(), [...withSecrets, "jira.automation-rule", "engine.usage-credits"].sort());
+  assert.ok(results.every((r) => r.outcome === "ok" || r.outcome === "check by hand"));
 });
 
 const result = (id: string, outcome: CheckResult["outcome"]): CheckResult => ({ id, owner: "operator", verifies: "setup checklist, line 1", outcome, detail: `${id} detail` });
@@ -679,4 +684,240 @@ test("a 404 on a repository the token cannot see is check by hand, not a fail of
     assert.match(result.detail, /does not exist or this token cannot see it/, id);
   }
   assert.equal(run("reference.pinned-tag", { ...world(), [REF]: notFound }).outcome, "check by hand");
+});
+
+// ---------------------------------------------------------------------------------------------
+// The checks the workflow makes with the secrets of the home environments.
+
+const workflow = (change: Partial<PreflightContext> = {}): PreflightContext => context({ executor: "workflow", ...change });
+const model = (alias: string): string => asSecret("CLAUDE_CODE_OAUTH_TOKEN", `model ${alias}`);
+const answered = (models: string[]): Answer => ok({ result: "ready", models });
+
+test("the model token answers one minimal request for each model alias the Agents use", () => {
+  const result = run("engine.model-request", { [model("opus")]: answered(["claude-opus-5-5"]), [model("sonnet")]: answered(["claude-sonnet-5-5"]) }, workflow());
+  assert.equal(result.outcome, "ok");
+  assert.match(result.detail, /opus answered as claude-opus-5-5/);
+  assert.match(result.detail, /sonnet answered as claude-sonnet-5-5/);
+});
+
+test("a model request the engine refuses is a fail with its answer and the renewal", () => {
+  const refusedModel: Answer = { status: 1, body: "Failed to authenticate. API Error: 401 OAuth access token is invalid." };
+  const result = run("engine.model-request", { [model("opus")]: refusedModel, [model("sonnet")]: answered(["claude-sonnet-5-5"]) }, workflow());
+  assert.equal(result.outcome, "fail");
+  assert.match(result.detail, /opus: Failed to authenticate/);
+  assert.match(result.detail, /claude setup-token/);
+  assert.match(result.detail, /gh secret set CLAUDE_CODE_OAUTH_TOKEN --env agent --repo aidlc-sandbox\/aidlc/);
+});
+
+test("the model request follows the runtime and the engine: the API key on gh-aw with Claude, the Copilot token on Copilot", () => {
+  const ghAw = (engine: string, copilotCli: string | null = "1.0.40"): unknown => ({ ...(sandbox as object), runtime: "gh-aw", engine, versions: { ...(sandbox as any).versions, copilot_cli: copilotCli } });
+  const key = (secret: string, alias: string): string => asSecret(secret, `model ${alias}`);
+  const claude = run("engine.model-request", { [key("ANTHROPIC_API_KEY", "opus")]: answered(["claude-opus-5-5"]), [key("ANTHROPIC_API_KEY", "sonnet")]: answered(["claude-sonnet-5-5"]) }, workflow({ environment: ghAw("claude") }));
+  assert.equal(claude.outcome, "ok");
+  // Early check 2: an alias the organization's Copilot catalog lacks is the CLI's error.
+  const unavailable: Answer = { status: 1, body: "Error: Model \"opus\" from --model flag is not available." };
+  const copilot = run("engine.model-request", { [key("COPILOT_GITHUB_TOKEN", "opus")]: unavailable, [key("COPILOT_GITHUB_TOKEN", "sonnet")]: answered(["sonnet"]) }, workflow({ environment: ghAw("copilot") }));
+  assert.equal(copilot.outcome, "fail");
+  assert.match(copilot.detail, /opus: Error: Model "opus" from --model flag is not available/);
+  assert.equal(run("engine.model-request", {}, workflow({ environment: ghAw("copilot", null) })).outcome, "not configured");
+});
+
+test("from the command, the model request is check by hand: run the preflight workflow", () => {
+  const result = run("engine.model-request", {});
+  assert.equal(result.outcome, "check by hand");
+  assert.match(result.detail, /run the preflight workflow with engine\.model-request/);
+});
+
+const INSTALLATION = "/installation/repositories?per_page=1";
+const minted = ok({ total_count: 12, repositories: [{ name: "aidlc" }] });
+const notMinted: Answer = { status: 0, body: "no token: the App's token could not be minted with this key" };
+
+test("the agent App's key of the agent environment mints a token its installation accepts", () => {
+  assert.equal(run("home.agent-keys", { [asSecret("AGENT_PRIVATE_KEY", INSTALLATION)]: minted }, workflow()).outcome, "ok");
+  const result = run("home.agent-keys", { [asSecret("AGENT_PRIVATE_KEY", INSTALLATION)]: notMinted }, workflow());
+  assert.equal(result.outcome, "fail");
+  assert.match(result.detail, /AGENT_CLIENT_ID and AGENT_PRIVATE_KEY of `agent`/);
+});
+
+test("the provisioning environment proves its own key and its copy of the agent App's", () => {
+  const both = { [asSecret("PROVISIONING_PRIVATE_KEY", INSTALLATION)]: minted, [asSecret("AGENT_PRIVATE_KEY", INSTALLATION)]: minted };
+  assert.equal(run("home.provisioning-keys", both, workflow()).outcome, "ok");
+  const result = run("home.provisioning-keys", { ...both, [asSecret("AGENT_PRIVATE_KEY", INSTALLATION)]: { status: 401, body: { message: "Bad credentials" } } }, workflow());
+  assert.equal(result.outcome, "fail");
+  assert.match(result.detail, /AGENT_CLIENT_ID and AGENT_PRIVATE_KEY of `provisioning`/);
+  assert.doesNotMatch(result.detail, /PROVISIONING_CLIENT_ID/);
+});
+
+const jira = (path: string): string => asSecret("JIRA_API_TOKEN", path);
+const status = (id: string, name: string, key: string) => ({ id, name, statusCategory: { key } });
+
+/** What the scripts' token reads of the sandbox's project. */
+function jiraProject(): Record<string, Answer> {
+  return {
+    [jira("/project/AIDLC")]: ok({ id: "10000", key: "AIDLC", issueTypes: [{ id: "10000", name: "Epic" }, { id: "10002", name: "Story" }, { id: "10001", name: "Subtask" }, { id: "10005", name: "Review" }] }),
+    [jira("/project/AIDLC/statuses")]: ok([
+      { id: "10000", name: "Epic", statuses: [status("10000", "To Do", "new")] },
+      {
+        id: "10005",
+        name: "Review",
+        statuses: [status("10002", "Waiting for review", "new"), status("10003", "Approved", "indeterminate"), status("10004", "Changes requested", "indeterminate"), status("10005", "Merged", "done"), status("6", "Closed", "done")],
+      },
+    ]),
+  };
+}
+
+test("the scripts' Jira token reads the project, which has the issue types and Review statuses the environment file names", () => {
+  const result = run("jira.project", jiraProject(), workflow());
+  assert.equal(result.outcome, "ok");
+});
+
+test("an issue type the project lacks, or a Review type with another name, is a fail", () => {
+  const answers = jiraProject();
+  answers[jira("/project/AIDLC")] = ok({ id: "10000", key: "AIDLC", issueTypes: [{ id: "10000", name: "Epic" }, { id: "10002", name: "Story" }, { id: "10005", name: "Bug" }] });
+  const result = run("jira.project", answers, workflow());
+  assert.equal(result.outcome, "fail");
+  assert.match(result.detail, /jira\.issue_types\.task.*10001/);
+  assert.match(result.detail, /jira\.issue_types\.review.*Bug/);
+});
+
+test("a Review status the workflow lacks, or under another name, is a fail", () => {
+  const answers = jiraProject();
+  const statuses = (answers[jira("/project/AIDLC/statuses")]!.body as any[])[1].statuses;
+  statuses.splice(3, 1);
+  statuses[0].name = "Open";
+  const result = run("jira.project", answers, workflow());
+  assert.equal(result.outcome, "fail");
+  assert.match(result.detail, /merged/);
+  assert.match(result.detail, /waiting_for_review.*Open/);
+});
+
+test("the scripts' Jira token refused is a fail with its renewal in both environments", () => {
+  const answers = { ...jiraProject(), [jira("/project/AIDLC")]: { status: 401, body: { code: 401, message: "Unauthorized" } } };
+  const result = run("jira.project", answers, workflow());
+  assert.equal(result.outcome, "fail");
+  assert.match(result.detail, /401/);
+  assert.match(result.detail, /--env jira/);
+  assert.match(result.detail, /--env gate/);
+});
+
+const SANDBOX_SITE = {
+  holder: "712020:76c95afb-a9e6-43db-855e-3b27bcea318b",
+  product: "557058:1ada7a4d-f524-4092-8473-09eb31f55d14",
+  feGroup: "5e1d9bed-8560-43c0-bfd4-9c785f5e94d5",
+  productGroup: "8561298e-43b7-4a28-8811-4e44bf235fcf",
+};
+const site = (change: (site: SiteSnapshot) => void = () => {}): Record<string, Answer> => ({ [jira("jira-site")]: ok(configuredSite(change, SANDBOX_SITE)) });
+
+test("a Jira site whose plan is Nothing to change, with the ids the environment file records, is ok", () => {
+  const result = run("jira.site", site(), workflow());
+  assert.equal(result.outcome, "ok");
+  assert.match(result.detail, /Nothing to change/);
+});
+
+test("the site's configuration refused to the scripts' token is check by hand: the administrator's plan", () => {
+  const answers = { [jira("jira-site")]: { status: 401, body: "GET /screens?maxResults=100 answered 401" } };
+  const result = run("jira.site", answers, workflow());
+  assert.equal(result.outcome, "check by hand");
+  assert.match(result.detail, /GET \/screens/);
+  assert.match(result.detail, /node product\/scripts\/jira-site\.ts plan/);
+});
+
+test("a site that differs from the plan is a fail that lists the differences", () => {
+  const result = run("jira.site", site((s) => (s.groups[0]!.members = [])), workflow());
+  assert.equal(result.outcome, "fail");
+  assert.match(result.detail, /add 712020:76c95afb-a9e6-43db-855e-3b27bcea318b to aidlc-functional-expert/);
+});
+
+test("an id the site has that the environment file does not record is a fail", () => {
+  const environment = structuredClone(sandbox) as any;
+  environment.jira.review_workflow.screen = "10009";
+  const result = run("jira.site", site(), workflow({ environment }));
+  assert.equal(result.outcome, "fail");
+  assert.match(result.detail, /jira\.review_workflow\.screen.*10009.*10003/);
+});
+
+test("the gate environment's copy of the Jira token reads the project", () => {
+  assert.equal(run("gate.jira-token", jiraProject(), workflow()).outcome, "ok");
+  const result = run("gate.jira-token", { [jira("/project/AIDLC")]: { status: 401, body: { message: "Unauthorized" } } }, workflow());
+  assert.equal(result.outcome, "fail");
+  assert.match(result.detail, /gh secret set JIRA_API_TOKEN --env gate/);
+  assert.equal(applies(check("gate.jira-token"), (() => { const e = structuredClone(sandbox) as any; for (const r of Object.values<any>(e.roles)) { r.jira_account_ids = []; r.proxy_reviewer = null; } return e; })()), false);
+});
+
+test("a setting with no API is check by hand from both executors, with where to look", () => {
+  for (const ctx of [context(), workflow()]) {
+    const credits = run("engine.usage-credits", {}, ctx);
+    assert.equal(credits.outcome, "check by hand");
+    assert.match(credits.detail, /claude\.ai/);
+    const rule = run("jira.automation-rule", {}, ctx);
+    assert.equal(rule.outcome, "check by hand");
+    assert.match(rule.detail, /AIDLC Review decision to GitHub/);
+  }
+});
+
+test("the usage credits concern the subscription only", () => {
+  assert.equal(applies(check("engine.usage-credits"), sandbox), true);
+  assert.equal(applies(check("engine.usage-credits"), corporate), false);
+});
+
+test("each check runs in the job of the environment whose secret it reads, and GitHub's reads in provisioning", () => {
+  const jobs = Object.fromEntries(JOBS.map((job) => [job, CATALOG.filter((c) => jobOf(c) === job).map((c) => c.id)]));
+  assert.deepEqual(jobs["agent"], ["home.agent-keys", "engine.model-request"]);
+  assert.deepEqual(jobs["jira"], ["jira.project", "jira.site"]);
+  assert.deepEqual(jobs["gate"], ["gate.proxy-reviewer-token", "gate.jira-token"]);
+  assert.ok(jobs["provisioning"]!.includes("home.provisioning-keys"));
+  assert.ok(jobs["provisioning"]!.includes("github.workflow-token"));
+  assert.ok(jobs["provisioning"]!.includes("engine.usage-credits"));
+});
+
+test("the whole sandbox, well set up, from the workflow, is green and by hand only where there is no API", () => {
+  const secrets: Record<string, Answer> = {
+    ...world(),
+    ...jiraProject(),
+    ...site(),
+    [asSecret("AGENT_PRIVATE_KEY", INSTALLATION)]: minted,
+    [asSecret("PROVISIONING_PRIVATE_KEY", INSTALLATION)]: minted,
+    [model("opus")]: answered(["claude-opus-5-5"]),
+    [model("sonnet")]: answered(["claude-sonnet-5-5"]),
+    [asSecret("PROXY_REVIEWER_TOKEN", "/user")]: { status: 200, body: { login: "aidlc-proxy-reviewer" }, expiration: "2027-12-07 00:00:00 UTC" },
+  };
+  const report = preflightReport(selectChecks({}, sandbox).map((c) => run(c.id, secrets, workflow())));
+  assert.equal(report.red, false);
+  assert.deepEqual(report.results.filter((r) => r.outcome !== "ok").map((r) => r.id).sort(), ["engine.usage-credits", "jira.automation-rule"]);
+});
+
+test("from the workflow, a read the App's token is refused is check by hand: run the command with an owner's token", () => {
+  const answers = { ...world(), [`${ORG}/actions/permissions/workflow`]: refused };
+  const result = run("github.workflow-token", answers, workflow());
+  assert.equal(result.outcome, "check by hand");
+  assert.match(result.detail, /403/);
+  assert.match(result.detail, /run the command with an owner's token: `node product\/scripts\/preflight\.ts --check github\.workflow-token`/);
+});
+
+test("each Proxy reviewer can dispatch the home repository's review workflow: write on it", () => {
+  const path = `${HOME}/collaborators/aidlc-proxy-reviewer/permission`;
+  assert.equal(run("home.proxy-reviewer-write", { ...world(), [path]: ok({ permission: "write", role_name: "write" }) }).outcome, "ok");
+  const result = run("home.proxy-reviewer-write", { ...world(), [path]: ok({ permission: "read", role_name: "read" }) });
+  assert.equal(result.outcome, "fail");
+  assert.match(result.detail, /aidlc-proxy-reviewer.*read/);
+  assert.equal(run("home.proxy-reviewer-write", { ...world(), [path]: refused }).outcome, "check by hand");
+});
+
+test("the workflow's plan: the jobs that have checks, and the CLI and token of the model request", () => {
+  assert.deepEqual(workflowPlan(selectChecks({}, sandbox), sandbox), {
+    jobs: ["agent", "provisioning", "jira", "gate"],
+    modelRequest: { cli: "claude-code", version: "2.1.337", token: "CLAUDE_CODE_OAUTH_TOKEN" },
+  });
+  assert.deepEqual(workflowPlan(selectChecks({ id: "jira.site" }, sandbox), sandbox), { jobs: ["jira"], modelRequest: null });
+  const copilot = { ...(sandbox as object), runtime: "gh-aw", engine: "copilot", versions: { ...(sandbox as any).versions, copilot_cli: "1.0.40" } };
+  assert.deepEqual(workflowPlan(selectChecks({ id: "engine.model-request" }, copilot), copilot).modelRequest, { cli: "copilot", version: "1.0.40", token: "COPILOT_GITHUB_TOKEN" });
+  // No pinned CLI: the check is not configured, and nothing is installed.
+  assert.equal(workflowPlan(selectChecks({ id: "engine.model-request" }, corporate), corporate).modelRequest, null);
+});
+
+test("a selected check that no job reported is a fail that names its job", () => {
+  const checks = selectChecks({ owner: "jira-administrator" }, sandbox);
+  const merged = mergedResults(checks, [{ id: "jira.project", owner: "jira-administrator", verifies: "x", outcome: "ok", detail: "fine" }]);
+  assert.deepEqual(merged.map((r) => `${r.id} ${r.outcome}`), ["jira.project ok", "jira.site fail"]);
+  assert.match(merged[1]!.detail, /the jira job gave no result/);
 });

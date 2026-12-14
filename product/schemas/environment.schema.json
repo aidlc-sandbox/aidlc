@@ -37,10 +37,15 @@
       "additionalProperties": false,
       "required": [
         "claude_code_cli",
+        "copilot_cli",
         "gh_aw"
       ],
       "properties": {
         "claude_code_cli": {
+          "$ref": "#/$defs/version"
+        },
+        "copilot_cli": {
+          "description": "The Copilot CLI of the Preflight's model request on engine: copilot.",
           "$ref": "#/$defs/version"
         },
         "gh_aw": {

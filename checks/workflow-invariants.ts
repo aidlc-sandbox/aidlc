@@ -6,7 +6,8 @@
 //   minimal `permissions`;
 // - every caller stub passes `secrets: inherit`;
 // - the `gate` environment and the Proxy reviewer's token are the `record` job's of `review`
-//   alone, and that job carries the login guard (ADR-0015).
+//   alone, and the Preflight's `gate` job's, which only reads with them; both carry the login
+//   guard (ADR-0015).
 //
 // An Agent job is a job that runs the Claude Code CLI (by name, path or package) or uses an
 // action whose name says Claude Code or adapter, or that uses the `agent` environment and so
@@ -60,8 +61,12 @@ const FULL_SHA = /@[0-9a-f]{40}$/;
 const RUNS_CLAUDE = /(?:^|[\s;&|(`$/])claude(?:\s|$)|@anthropic-ai\/claude-code/m;
 const AGENT_ACTION = /claude-code|adapter/;
 const STATUS_FUNCTION = /\b(?:always|failure|cancelled)\s*\(/;
-// The one job that may hold the credential that approves as a Role (ADR-0015).
-const GATE_JOB = { path: ".github/workflows/review.yml", id: "record" };
+// The jobs that may hold the credential that approves as a Role (ADR-0015): the one that records
+// a decision, and the Preflight's, which proves the credential with one read.
+const GATE_JOBS = [
+  { path: ".github/workflows/review.yml", id: "record" },
+  { path: ".github/workflows/preflight.yml", id: "gate" },
+];
 const PROXY_SECRET = /\bsecrets\.PROXY_REVIEWER\w*/;
 
 /**
@@ -228,10 +233,10 @@ function checkWorkflow(file: FileEntry, isSkeleton: boolean, reaching: ReadonlyS
     const gate = environmentName(job) === "gate";
     const proxySecret = PROXY_SECRET.test(JSON.stringify(job));
     if (gate || proxySecret) {
-      if (!isSkeleton && file.path === GATE_JOB.path && id === GATE_JOB.id) {
+      if (!isSkeleton && GATE_JOBS.some((g) => file.path === g.path && id === g.id)) {
         if (!gate) finding("gate-alone", `job "${id}" reads the Proxy reviewer's token outside the gate environment`);
       } else {
-        finding("gate-alone", `job "${id}" ${gate ? "uses the gate environment" : "reads the Proxy reviewer's token"}, which only the record job of review may`);
+        finding("gate-alone", `job "${id}" ${gate ? "uses the gate environment" : "reads the Proxy reviewer's token"}, which only the record job of review and the gate job of preflight may`);
       }
       if (gate && !isGuarded(id, jobs, new Set())) finding("gate-login-guard", `job "${id}" uses the gate environment without a login guard on github.actor and github.triggering_actor`);
     }

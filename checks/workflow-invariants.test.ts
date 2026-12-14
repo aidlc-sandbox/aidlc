@@ -108,6 +108,13 @@ test("the gate environment and the Proxy reviewer's token belong to the guarded 
   assert.deepEqual(rules("gate.yml").filter((r) => r === "gate-alone").length, 3);
 });
 
+test("the Preflight's guarded gate job is the one other job that may hold the gate environment", () => {
+  const findings = checkWorkflowInvariants([fixture("gate-preflight.yml", ".github/workflows/preflight.yml")]);
+  assert.deepEqual(findings.map((f) => `${f.rule} ${f.message.match(/"(\w+)"/)?.[1]}`), ["gate-alone record"]);
+  // The Preflight's gate job in review is not review's record job.
+  assert.deepEqual(rules("gate-preflight.yml", ".github/workflows/review.yml"), ["gate-alone"]);
+});
+
 test("a gh-aw lock file's jobs are guarded and granted by the job that calls it, and it is pinned", () => {
   const files = [fixture("gh-aw-lock.yml", ".github/workflows/aidlc-agent-planning.lock.yml"), fixture("gh-aw-agent.yml", ".github/workflows/agent.yml")];
   const findings = checkWorkflowInvariants(files).map((f) => `${f.path} ${f.rule} ${f.message.match(/"([\w-]+)"/)?.[1]}`);

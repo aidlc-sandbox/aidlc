@@ -19,7 +19,9 @@ Role by changing Jira alone.
 - **The credential that approves lives alone.** The Proxy reviewer's token is in an
   environment `gate` of the home repository, which admits only `main`. One job uses it: the
   one that verifies and records. The jobs that write Review issues and the Jira mirror, which
-  handle text written by Agents, never see it.
+  handle text written by Agents, never see it. Amended 2026-12-14: the `gate` job of the `preflight` workflow
+  holds it too, to prove it with `GET /user` and its expiry. It reads nothing an Agent wrote,
+  makes no other call, and carries the operator's actor guard.
 - **Who holds a Role in Jira is a list of Jira account ids per Role in the environment file.**
   The Jira group that limits who is offered Approve stays as the guard on the Jira side. A
   Jira decision is recorded only when both agree.

@@ -56,7 +56,7 @@ export function jiraClient(cloudId: string, authentication: "basic" | "bearer", 
     const response = await request(method, `${base}${path}`, body);
     if (!expected.includes(response.status)) {
       const message = typeof response.body === "object" && response.body !== null ? JSON.stringify(response.body) : String(response.body);
-      throw new Error(`${method} ${path} answered ${response.status}: ${message.slice(0, 800)}`);
+      throw Object.assign(new Error(`${method} ${path} answered ${response.status}: ${message.slice(0, 800)}`), { status: response.status });
     }
     return response.body;
   }
