@@ -64,7 +64,8 @@
         "reference_tag",
         "new_repository_visibility",
         "operator",
-        "agent_app"
+        "agent_app",
+        "provisioning_app"
       ],
       "properties": {
         "organization": {
@@ -96,6 +97,10 @@
         },
         "agent_app": {
           "description": "The agent App's slug. Its events act as `<slug>[bot]`, which the stubs' repository dispatches admit.",
+          "$ref": "#/$defs/login"
+        },
+        "provisioning_app": {
+          "description": "The provisioning App's slug, whose installation the Preflight reads.",
           "$ref": "#/$defs/login"
         }
       }

@@ -105,9 +105,10 @@ on the Run's code nor Administration on the home repository.
   to create repositories. It should need no Secrets permission.
 
 - **Done when:** both Apps are installed on all repositories of the organization, every
-  permission is accepted on the installation, and
-  `gh api orgs/<organization>/installations -q '.installations[] | {app_slug, permissions}'`
-  shows exactly the permissions above.
+  permission is accepted on the installation, their slugs are written into the corporate
+  environment file (`github.agent_app`, `github.provisioning_app`), and the
+  [Preflight](../how-it-works/preflight.md)'s `github.agent-app` and `github.provisioning-app`
+  are `ok`: each installation has exactly the permissions above.
 - **Verified** ([slice][slice], [Retrospective of the slice][retro]): the slice created and
   provisioned its three repositories and opened every pull request with these permissions, and
   the Retrospective read 14 transcripts with Actions read. That provisioning needs no Secrets

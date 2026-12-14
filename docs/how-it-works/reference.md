@@ -143,6 +143,7 @@ Both files share [one schema](../../product/schemas/environment.schema.json) ([A
 | `github.new_repository_visibility` | `private` | `public` |
 | `github.operator` | _unknown_ | `fabio-vitali` |
 | `github.agent_app` | _unknown_ | `aidlc-sandbox-agent` |
+| `github.provisioning_app` | _unknown_ | `aidlc-sandbox-provisioning` |
 | `jira.site` | _unknown_ | `aidlc-sandbox.atlassian.net` |
 | `jira.cloud_id` | _unknown_ | `9f2387f2-7465-4fb2-a00c-80c5d073bfde` |
 | `jira.project_key` | _unknown_ | `AIDLC` |

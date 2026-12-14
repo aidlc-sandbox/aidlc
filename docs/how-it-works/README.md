@@ -36,7 +36,9 @@ value.
 13. [The Retrospective](retrospective.md): the Work item that looks back on a finished Run, what
     its Agent reads and writes, and what happens to its Improvements.
 14. [Testing](testing.md): how the Product itself is tested.
-15. [Reference](reference.md): every configured value (the Approval matrix, the baseline, the
+15. [The Preflight](preflight.md): the check of an environment's live settings, its catalog,
+    its four outcomes and its command.
+16. [Reference](reference.md): every configured value (the Approval matrix, the baseline, the
     Agent definitions and both environments), generated from the Product configuration.
 
 ## Portability
