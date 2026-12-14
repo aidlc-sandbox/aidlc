@@ -147,8 +147,8 @@ ecosystems ([Agents and Runtimes](../how-it-works/agents-and-runtimes.md#portabi
   another container engine that is no more than an unprivileged user, named in `DOCKER_HOST`.
   On `gh-aw` the Product gives a service's build no container engine, and the route is
   [Early check 3](early-checks.md#3-a-container-engine-for-a-services-build); a self-hosted
-  runner's home and the place of its Java's `cacerts` are checked there too, since the generated
-  workflow names GitHub's
+  runner's home and the place of its Java's `cacerts` are checked there too, since the
+  generated workflow names GitHub's
   ([Agents and Runtimes](../how-it-works/agents-and-runtimes.md#a-services-build-on-gh-aw)).
 - **Unverified.** The acceptance pass proves it: a Code Agent on a service and one on an app
   each build green in their own run on `gh-aw`, behind the firewall.

@@ -162,8 +162,8 @@ reviewer's review token:
   If the company keeps it, the Cut "Closing the window between the last check and the Proxy
   reviewer's review" is taken up again as a dismissal by the Product of an approval whose commit
   is not the head, which the second call shows possible. Security decides.
-- **Verified in the sandbox** ([Early check 10 in the sandbox][t04]), on 2026-12-11; the first
-  corporate Run repeats both calls.
+- **Unverified** in the corporate environment. Both calls answered as above in the sandbox on
+  2026-12-11 ([Early check 10 in the sandbox][t04]); the first corporate Run repeats them.
 
 ### 11. Legal review of the Skills' provenance
 
@@ -179,8 +179,8 @@ the sources each Skill was written from with their licences, and the licence not
 
 Ask Security, with the Jira administrator, who can edit the Automation rule in the company's Jira
 ([Jira](jira.md), step 5). Whoever can edit it holds the Proxy reviewer's dispatch token, which
-can cancel, re-run and delete runs, delete logs, artifacts and caches, and disable workflows of
-the home repository. It cannot approve as a Role.
+can cancel, re-run and delete runs, delete logs, artifacts and caches, disable workflows and
+change the OIDC subject template of the home repository. It cannot approve as a Role.
 
 - **Done when:** Security has named every account that can edit the rule.
 - **If it fails:** if accounts other than the Product's operators can, the Cut "A dedicated
