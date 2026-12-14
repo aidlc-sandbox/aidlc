@@ -605,6 +605,17 @@ test("a Run repository's settings, team access and retention are the baseline's"
   assert.match(run("runs.settings", retention).detail, /30/);
 });
 
+test("merge settings hidden from a token that cannot administer the repository are check by hand", () => {
+  const hidden = structuredClone(world());
+  const body = hidden["/repos/aidlc-sandbox/depreciation"]!.body as any;
+  delete body.allow_merge_commit;
+  delete body.allow_squash_merge;
+  delete body.allow_rebase_merge;
+  const result = run("runs.settings", hidden);
+  assert.equal(result.outcome, "check by hand");
+  assert.match(result.detail, /merge settings/);
+});
+
 test("a stub that names a Delivery repository that is not one is no Run repository", () => {
   const answers = { ...world(), [contents("depreciation-app", ".github/workflows/aidlc.yml")]: file(stub("aidlc-sandbox/elsewhere")) };
   assert.match(run("runs.settings", answers).detail, /2 Run repositories/);

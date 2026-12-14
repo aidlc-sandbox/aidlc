@@ -540,7 +540,11 @@ function settingsProblems(context: PreflightContext, reader: Reader, repository:
   const repo = `/repos/${organization(context)}/${repository.name}`;
   const live = reader.body(repo, { byHand: ghApi(repo), notFoundIsRefusal: true });
   const { name: _name, description: _description, auto_init: _init, ...creation } = plan.create;
-  const problems = differences({ ...creation, ...plan.settings }, live);
+  const settings: Record<string, unknown> = { ...creation, ...plan.settings };
+  if (Object.keys(settings).some((key) => key.startsWith("allow_") && !(key in record(live)))) {
+    throw new Settled({ outcome: "check by hand", detail: "the token cannot see the Run repositories' merge settings: run the command with a token that administers them" });
+  }
+  const problems = differences(settings, live);
   const teams = reader.pages(`${repo}/teams`, { byHand: ghApi(`${repo}/teams`), notFoundIsRefusal: true });
   const expected = plan.teams.map((t) => `${t.team} ${t.permission}`);
   problems.push(...exactNames("team access", expected, teams.map((t) => `${String(field(t, "slug"))} ${String(field(t, "permission"))}`)));
