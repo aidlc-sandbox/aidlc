@@ -77,7 +77,8 @@ in the organization".
 
 - **Done when:** a private repository's workflow that calls the home repository's `aidlc`
   workflow with every job skipped (`if: false`) starts without a startup failure.
-- **Unverified.** It is Early check 7 of the [Roadmap](../roadmap.md#early-checks). A private home repository
+- **Unverified.** The [Preflight](../how-it-works/preflight.md)'s `home.reusable-workflows-access`
+  reads the setting; only the call above shows that it suffices. A private home repository
   must also be readable by the token with which the reusable workflows check out the Product's
   scripts (step 9).
 

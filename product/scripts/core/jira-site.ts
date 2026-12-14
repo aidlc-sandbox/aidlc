@@ -262,6 +262,28 @@ export function planRound(inputs: SiteInputs, snapshot: SiteSnapshot): Round | {
   return { steps, more: more || steps.length > 0, notes };
 }
 
+/** A step in words, as `plan` prints it. */
+export function describeStep(step: Step): string {
+  switch (step.kind) {
+    case "create-group":
+      return `create the group ${step.name}`;
+    case "add-member":
+      return `add ${step.accountId} to ${step.groupName}`;
+    case "create-screen":
+      return `create the screen "${step.name}"`;
+    case "create-issue-type":
+      return `create the issue type ${step.name}`;
+    case "add-issue-type-to-project":
+      return `add the issue type ${step.issueTypeId} to the project's issue type scheme ${step.issueTypeSchemeId}`;
+    case "create-workflow":
+      return `create the workflow "${REVIEW_WORKFLOW}"`;
+    case "update-workflow":
+      return `update the workflow "${REVIEW_WORKFLOW}":\n${step.changes.map((c) => `    - ${c}`).join("\n")}`;
+    case "map-workflow":
+      return `map the issue type ${step.issueTypeId} to "${step.workflow}" in the workflow scheme ${step.workflowSchemeId}`;
+  }
+}
+
 /** The ids to write back into the environment file, once a round has no step. */
 export function recordedIds(inputs: SiteInputs, snapshot: SiteSnapshot): RecordedIds {
   const type = reviewIssueType(inputs, snapshot);

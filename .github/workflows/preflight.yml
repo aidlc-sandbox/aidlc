@@ -1,0 +1,320 @@
+# The Preflight (GLOSSARY.md), started by hand by the operator: one check, one owner's checks or
+# all of them, over the environment file AIDLC_ENVIRONMENT names. Nothing starts it but a person,
+# and no Run waits on it. Its report is the `report` job's summary; it is red on any `fail` or
+# `not configured`.
+#
+# One job per home environment, so that each secret is proven where it is used:
+#
+# - `guard` holds no secret: it names the operator, the jobs that have checks to run and the CLI
+#   of the model request.
+# - `agent` proves the agent App's key by minting a token, and the model token by one minimal
+#   request per model alias of the Agent definitions, through the runtime's pinned CLI (Claude
+#   Code's, or Copilot's on `engine: copilot`), in an empty folder, with no tool and no
+#   instruction file.
+# - `provisioning` proves its own App's key and its copy of the agent App's, and reads GitHub with
+#   the provisioning App's token minted read-only. A setting that token is refused (the
+#   organization's Actions policy, the Apps' installations) is `check by hand: run the command
+#   with an owner's token`.
+# - `jira` reads the project with the scripts' Jira token, and the site's configuration as far as
+#   that token may.
+# - `gate` proves the Proxy reviewer's token, with GET /user only, and the environment's copy of
+#   the Jira token. It is the one job besides review's `record` that holds the gate environment
+#   (ADR-0015).
+# - `report` merges what the jobs found; a job that failed leaves its checks as `fail`.
+#
+# Every job only reads. No job runs an Agent.
+name: preflight
+
+on:
+  workflow_dispatch:
+    inputs:
+      check:
+        description: "One check by its id; empty for all of them, or the owner's below"
+        type: string
+        default: ""
+      owner:
+        description: "The checks of one owner, or all of them"
+        type: choice
+        options: [all, organization-owner, operator, security, jira-administrator]
+        default: all
+
+permissions: {}
+
+concurrency:
+  group: preflight
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      actors: ${{ steps.selection.outputs.actors }}
+      jobs: ${{ steps.selection.outputs.jobs }}
+      cli: ${{ steps.selection.outputs.cli }}
+      cli_version: ${{ steps.selection.outputs.cli_version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Read the selection
+        id: selection
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
+          CHECK: ${{ inputs.check }}
+          OWNER: ${{ inputs.owner }}
+        run: node product/scripts/preflight.ts guard
+
+  agent:
+    needs: guard
+    # The operator only: the agent environment holds the App's key and the model token.
+    if: contains(fromJSON(needs.guard.outputs.jobs), 'agent') && contains(fromJSON(needs.guard.outputs.actors), github.actor) && contains(fromJSON(needs.guard.outputs.actors), github.triggering_actor)
+    runs-on: ubuntu-latest
+    environment: agent
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Install the pinned Claude Code CLI
+        if: needs.guard.outputs.cli == 'claude-code'
+        env:
+          CLI_VERSION: ${{ needs.guard.outputs.cli_version }}
+        run: |
+          set -euo pipefail
+          npm install -g --no-fund --no-audit "@anthropic-ai/claude-code@$CLI_VERSION"
+          claude --version
+
+      - name: Install the pinned Copilot CLI
+        if: needs.guard.outputs.cli == 'copilot'
+        env:
+          CLI_VERSION: ${{ needs.guard.outputs.cli_version }}
+        run: |
+          set -euo pipefail
+          npm install -g --no-fund --no-audit "@github/copilot@$CLI_VERSION"
+          copilot --version
+
+      # A key that mints no token leaves the token empty, and its check says so.
+      - name: Mint a token with the agent App's key
+        id: agent-app
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-metadata: read
+
+      - name: Run the agent environment's checks
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
+          CHECK: ${{ inputs.check }}
+          OWNER: ${{ inputs.owner }}
+          AGENT_APP_TOKEN: ${{ steps.agent-app.outputs.token }}
+          # The model token of the environment's Runtime; the others are empty.
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+        run: node product/scripts/preflight.ts job agent "$RUNNER_TEMP/agent.json"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: preflight-agent
+          path: ${{ runner.temp }}/agent.json
+          retention-days: 1
+          if-no-files-found: error
+
+  provisioning:
+    needs: guard
+    if: contains(fromJSON(needs.guard.outputs.jobs), 'provisioning') && contains(fromJSON(needs.guard.outputs.actors), github.actor) && contains(fromJSON(needs.guard.outputs.actors), github.triggering_actor)
+    runs-on: ubuntu-latest
+    environment: provisioning
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      # Read-only: the Preflight changes nothing.
+      - name: Mint the provisioning App's read-only token for the organization
+        id: provisioning-app
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.PROVISIONING_CLIENT_ID }}
+          private-key: ${{ secrets.PROVISIONING_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-administration: read
+          permission-contents: read
+          permission-environments: read
+          permission-members: read
+          permission-metadata: read
+
+      - name: Mint a token with this environment's copy of the agent App's key
+        id: agent-app
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-metadata: read
+
+      - name: Run the provisioning environment's checks and GitHub's
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
+          CHECK: ${{ inputs.check }}
+          OWNER: ${{ inputs.owner }}
+          GH_TOKEN: ${{ steps.provisioning-app.outputs.token }}
+          PROVISIONING_APP_TOKEN: ${{ steps.provisioning-app.outputs.token }}
+          AGENT_APP_TOKEN: ${{ steps.agent-app.outputs.token }}
+        run: node product/scripts/preflight.ts job provisioning "$RUNNER_TEMP/provisioning.json"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: preflight-provisioning
+          path: ${{ runner.temp }}/provisioning.json
+          retention-days: 1
+          if-no-files-found: error
+
+  jira:
+    needs: guard
+    if: contains(fromJSON(needs.guard.outputs.jobs), 'jira') && contains(fromJSON(needs.guard.outputs.actors), github.actor) && contains(fromJSON(needs.guard.outputs.actors), github.triggering_actor)
+    runs-on: ubuntu-latest
+    environment: jira
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Run the jira environment's checks
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
+          CHECK: ${{ inputs.check }}
+          OWNER: ${{ inputs.owner }}
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+        run: node product/scripts/preflight.ts job jira "$RUNNER_TEMP/jira.json"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: preflight-jira
+          path: ${{ runner.temp }}/jira.json
+          retention-days: 1
+          if-no-files-found: error
+
+  gate:
+    needs: guard
+    if: contains(fromJSON(needs.guard.outputs.jobs), 'gate') && contains(fromJSON(needs.guard.outputs.actors), github.actor) && contains(fromJSON(needs.guard.outputs.actors), github.triggering_actor)
+    runs-on: ubuntu-latest
+    environment: gate
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Run the gate environment's checks
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
+          CHECK: ${{ inputs.check }}
+          OWNER: ${{ inputs.owner }}
+          PROXY_REVIEWER_TOKEN: ${{ secrets.PROXY_REVIEWER_TOKEN }}
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+        run: node product/scripts/preflight.ts job gate "$RUNNER_TEMP/gate.json"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: preflight-gate
+          path: ${{ runner.temp }}/gate.json
+          retention-days: 1
+          if-no-files-found: error
+
+  report:
+    needs: [guard, agent, provisioning, jira, gate]
+    # After every job, whatever it found: a job that failed leaves its checks as fail.
+    if: ${{ !cancelled() && needs.guard.result == 'success' && contains(fromJSON(needs.guard.outputs.actors), github.actor) && contains(fromJSON(needs.guard.outputs.actors), github.triggering_actor) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: product
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: preflight-*
+          path: ${{ runner.temp }}/results
+
+      - name: Write the report
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
+          CHECK: ${{ inputs.check }}
+          OWNER: ${{ inputs.owner }}
+        run: node product/scripts/preflight.ts report "$RUNNER_TEMP/results"

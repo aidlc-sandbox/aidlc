@@ -7,6 +7,8 @@ runtime: gh-aw
 engine: copilot
 versions:
   claude_code_cli: null
+  # The Preflight's model request on engine: copilot.
+  copilot_cli: null
   gh_aw: null
 threat_detection: null
 

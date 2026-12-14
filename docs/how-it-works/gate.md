@@ -169,7 +169,9 @@ sequenceDiagram
 7. **Approvals lapse.** The baseline's ruleset dismisses stale approvals on a push
    ([reference](reference.md#baseline-per-kind-of-repository)), so nobody's approval covers a
    commit they have not seen. A "Request changes" review is not dismissed:
-   it stays until its reviewer approves.
+   it stays until its reviewer approves. The parameter, `dismiss_stale_reviews_on_push`,
+   carries the Gate's integrity: the [Preflight](preflight.md)'s
+   `gate.ruleset-stale-dismissal` reads it on every Run repository's live ruleset.
 
 ### When the Revisions run out
 

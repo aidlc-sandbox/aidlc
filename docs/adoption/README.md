@@ -42,6 +42,22 @@ A step proven in the sandbox is proven on the sandbox's free accounts and public
 Doing it again in the corporate environment is still a step, and its "Done when" check still
 applies.
 
+## The Preflight
+
+The [Preflight](../how-it-works/preflight.md) checks that the environment is set up as the
+environment file and the Product require. Run it before the first Run, and again after any
+change to the organization, the Apps, the home repository's environments, Jira or the model
+token:
+
+- the operator starts the `preflight` workflow of the home repository, which proves the secrets
+  of the home environments, the model token by one request per model alias;
+- each owner runs the command with their own token for their checks
+  (`--owner organization-owner`, `--owner jira-administrator`, ...), where the workflow's Apps
+  are refused.
+
+A `fail` or a `not configured` is fixed before a Run starts. A `check by hand` says what to look
+at; the Preflight's report is the only complete list, the settings with no API included.
+
 ## Acceptance checklist
 
 The first pass in the corporate environment, in this order. It turns Unverified and Corporate
@@ -59,6 +75,10 @@ request as the finding.
    - [Operating a Run](operating-a-run.md): steps 1 and 6, and the rows of
      [When something goes wrong](operating-a-run.md#when-something-goes-wrong) marked
      Unverified.
+
+   Then [the Preflight](#the-preflight) is green from both its executors, and its only
+   `check by hand` lines are settings with no API, or the Jira site's configuration that the
+   administrator's `jira-site.ts plan` covers.
 3. **The acceptance pass of the Runtime** (step 4 of
    [ADR-0013's checklist](../adr/0013-release-1-builds-both-runtime-adapters.md#the-move-as-a-checklist)),
    on `gh-aw` with `engine: copilot`:

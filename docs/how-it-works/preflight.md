@@ -7,15 +7,18 @@ and `start-run` does not run it. It does not repeat what [`test` and `npm run ch
 already check in the home repository's content: the configuration's schemas, the `gh-aw` locks,
 the Reference pin.
 
-This page describes its core, its catalog and its command. The `preflight` workflow, the
-Proxy reviewer token's own check, the model request and the Jira checks come with
-[ticket 10](../../.scratch/wave-0-sandbox/issues/10-the-preflight-workflow-model-request-jira-and-proof.md).
+Run it before the first Run and after any change to the organization, the Apps, the home
+repository's environments, Jira or the subscription. It has one core and two executors: a
+command each owner runs with their own token, and the `preflight` workflow the operator starts,
+which proves the secrets of the home environments where they are used.
 
 ```mermaid
 flowchart LR
   files[/environment file and product.yaml/] --> core[Preflight core: the catalog]
-  core -- "the GET paths it needs" --> command[command, caller's token]
+  core -- "the reads it needs" --> command[command: the caller's token]
+  core -- "the reads it needs" --> workflow[workflow: one job per home environment]
   command -- "GitHub's answers" --> core
+  workflow -- "GitHub's, Jira's and the model's answers" --> core
   core --> report[report: Markdown table or JSON]
 ```
 
@@ -26,13 +29,16 @@ The unit is a check, in the one catalog of
 Each check has:
 
 - **a stable id**, such as `github.workflow-token` or `gate.ruleset-stale-dismissal`;
-- **one owner**, the person who fixes it: `organization-owner`, `operator` or `security`;
+- **one owner**, the person who fixes it: `organization-owner`, `operator`, `security` or
+  `jira-administrator`;
 - **what it verifies**: a step of the [Adoption guide](../adoption/README.md) or a line of the
   sandbox's [setup checklist](../../product/config/environments/setup-checklist.md);
 - **when it applies**, from the environment file. The interaction limit and the fork approval
   apply only where `github.new_repository_visibility` is `public`. The Proxy reviewers' checks and the `gate` environment
-  apply only where a Role has holders in Jira. A check that does not apply is left out of the
-  run.
+  apply only where a Role has holders in Jira, and the usage credits only on the subscription
+  (`runtime: claude-code`). A check that does not apply is left out of the run;
+- **where it runs**, for a check that reads with a secret of a home environment: that
+  environment's job of the workflow. From the command it is `check by hand`.
 
 A check has one of four outcomes:
 
@@ -63,7 +69,7 @@ catalog.
   four environments each admit `main` and hold exactly their secrets, with the model token
   following `runtime` and `engine`, as provisioning writes it
   ([Starting a Run](repositories.md#starting-a-run)). It has no repository secret. Its reusable workflows are reachable
-  from the Run repositories (the Roadmap's Early check 7): a public home repository serves
+  from the Run repositories (formerly the Roadmap's Early check 7): a public home repository serves
   every repository, a private or internal one opens its access to the organization, and serves
   no public Run repository.
 - **The Reference repository:** the pinned tag exists, and an active tag ruleset forbids
@@ -85,6 +91,33 @@ catalog.
 A ruleset read without administration of the repository has no bypass actors, so
 `runs.ruleset` is then `check by hand`.
 
+The workflow alone reads with the secrets of the home environments:
+
+- **The Apps' keys** (`home.agent-keys`, `home.provisioning-keys`): each key mints a token its
+  installation accepts, the `provisioning` environment's copy of the agent App's key included.
+- **The model token** (`engine.model-request`): one minimal request, one line and one turn, per
+  model alias the [Agent definitions](reference.md) name, through the runtime's pinned CLI:
+  Claude Code's, or Copilot's on `engine: copilot` (`versions.copilot_cli`). The CLI runs in an
+  empty folder, with no tool, no instruction file and no MCP server. A token that only exists
+  would let an expired one pass. On Copilot an alias the organization's catalog lacks is the
+  CLI's own error: formerly the Roadmap's Early check 2. The `provisioning`
+  environment's copy of the model token, which provisioning writes into the Run repositories,
+  is not requested: a job that runs the CLI belongs in the `agent` environment.
+- **Jira** (`jira.project`): the scripts' token reads the project, which has the issue types the
+  environment file names and the Review statuses under their names. `jira.site` reuses
+  `jira-site.ts`'s own reads and plan: `ok` when the plan is "Nothing to change" and the
+  environment file records the site's ids, otherwise a `fail` that lists the differences. The
+  scripts' token is refused the configuration (the schemes, groups, screens and workflows need
+  `manage:jira-configuration`), so in the sandbox `jira.site` is `check by hand`: the
+  administrator runs `jira-site.ts plan` ([Jira checklist](../../product/config/environments/jira-checklist.md),
+  line 2). A Jira token's expiry is not readable.
+- **The Gate's credentials** (`gate.proxy-reviewer-token`, `gate.jira-token`): the Proxy
+  reviewer's token answers `GET /user` with its owner and its expiry, and the `gate`
+  environment's copy of the Jira token reads the project.
+
+The command reads, besides, that each Proxy reviewer has `write` on the home repository, which
+the dispatch of `review` from Jira needs (`home.proxy-reviewer-write`).
+
 ## The command
 
 ```sh
@@ -105,15 +138,45 @@ The setup assistant needs that: it checks a guided step right after it is done. 
 Markdown table on stdout, and `--json` gives the same result. The command exits 1 when the
 Preflight is red.
 
+## The workflow
+
+The operator starts [`preflight`](../../.github/workflows/preflight.yml) by hand, with a check
+id, an owner, or neither for all of them. It has one job per home environment, so that each
+secret is proven where it is used, and each job runs only the selected checks that belong to it:
+
+| Job | Environment | Its checks |
+| --- | --- | --- |
+| `guard` | none | names the operator, the jobs that have checks, and the CLI of the model request |
+| `agent` | `agent` | the agent App's key and the model request |
+| `provisioning` | `provisioning` | its keys, and every GitHub check, read with the provisioning App's token minted read-only |
+| `jira` | `jira` | `jira.project` and `jira.site` |
+| `gate` | `gate` | the Proxy reviewer's token and the environment's Jira token, with reads only |
+| `report` | none | merges the jobs' results into the job summary; red on any `fail` or `not configured` |
+
+Every job but `guard` carries the actor guard: the operator alone. A job that fails leaves its
+checks as `fail` in the report. The provisioning App reads the Run repositories, the home
+repository's environments and the teams, but not the organization's settings or the Apps'
+installations. Those checks answer `check by hand: run the command with an owner's token`, with
+the command for that check. The `gate` job is the one job besides `review`'s `record` that holds
+the `gate` environment ([ADR-0015](../adr/0015-what-comes-from-jira-only-wakes-the-workflow.md)),
+which the workflow invariants enforce. It only reads with it.
+
+The Preflight is complete only with both executors: the workflow for what needs a home
+environment's secret, the command for what needs an owner's token. In the sandbox the two
+together leave `check by hand` only where there is no API, and `jira.site`, which the
+administrator's `plan` covers.
+
 ## Testing
 
 The core is tested on hand-written GitHub answers that follow the shapes the sandbox returned.
 There is a case for every outcome, the applicability rule, the exact comparison of the Apps'
-permissions and of the baseline, and the expiry window
-([ADR-0017](../adr/0017-the-product-is-tested-at-its-deterministic-core.md)). The command is
-proven live, by hand: with an owner's token on the sandbox, with a token that cannot read the
-organization (`check by hand`, never `ok`), and on `corporate.yaml` (`not configured`
-throughout).
+permissions and of the baseline, the expiry window, the model request on each runtime, the Jira
+site over the same hand-written site as `jira-site`'s own tests, and the job each check runs in
+([ADR-0017](../adr/0017-the-product-is-tested-at-its-deterministic-core.md)). The workflow
+invariants admit the `gate` job and no other. The command and the workflow are proven live, by
+hand: with an owner's token on the sandbox, with a token that cannot read the organization
+(`check by hand`, never `ok`), on `corporate.yaml` (`not configured` throughout), and the
+workflow on the sandbox, with the model request answered on the subscription.
 
 ## Portability
 
@@ -122,4 +185,7 @@ no new check. A profile without Proxy reviewers, or with private repositories, r
 checks that concern it. On GitHub Enterprise Cloud the command reads `GITHUB_API_URL` like
 every executor. The organization's plan check matters there, since private repositories need a
 plan that enforces rulesets. Another runtime or engine changes only the model token the
-environments must hold, which follows the same mapping as provisioning.
+environments must hold, which follows the same mapping as provisioning, and the CLI of the
+model request. The Copilot path (`engine: copilot`) has never run: the first corporate Preflight
+proves it, once `versions.copilot_cli` is set. A Jira token that may read the site's
+configuration, such as a corporate service account's, turns `jira.site` into `ok` or `fail`.

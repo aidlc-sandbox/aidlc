@@ -21,7 +21,10 @@ script reads and records are in `sandbox.yaml`, next to this file. The whole lis
    `JIRA_EMAIL` and `JIRA_API_TOKEN` set to the administrator's email and token:
    `node product/scripts/jira-site.ts plan` prints what it would change;
    `node product/scripts/jira-site.ts apply` changes it and records the ids in `sandbox.yaml`.
-   Commit the file. Check: `plan` again prints "Nothing to change."
+   Commit the file. Check: preflight `jira.site`, by hand where the scripts' token cannot read
+   the site's configuration, as in the sandbox: `plan` again prints "Nothing to change." And
+   preflight `jira.project`: the scripts' token reads the project, its issue types and the
+   Review statuses.
 3. **A holder in Jira** is added in two gestures: the account id in
    `roles.<role>.jira_account_ids`, then `apply`, which adds it to the Role's group. The script
    never removes a member; it reports one the file does not list.
@@ -29,9 +32,8 @@ script reads and records are in `sandbox.yaml`, next to this file. The whole lis
 ## 2. The Proxy reviewer's token for Jira
 
 4. **Write on the home repository.** `aidlc-proxy-reviewer` has the role `write` on
-   `aidlc-sandbox/aidlc`, because a workflow dispatch needs it. Check:
-   `gh api repos/aidlc-sandbox/aidlc/collaborators/aidlc-proxy-reviewer/permission -q .permission`
-   gives `write`.
+   `aidlc-sandbox/aidlc`, because a workflow dispatch needs it. Check: preflight
+   `home.proxy-reviewer-write`.
 5. **The token.** Signed in as `aidlc-proxy-reviewer`: Settings, Developer settings,
    Fine-grained tokens, "Generate new token". Name `aidlc-jira-dispatch`, resource owner
    `aidlc-sandbox`, only the repository `aidlc`, the permission Actions read and write and
@@ -41,15 +43,18 @@ script reads and records are in `sandbox.yaml`, next to this file. The whole lis
    dispatch.
    The organization approves fine-grained tokens: an owner of `aidlc-sandbox` approves the
    request at Organization settings, Personal access tokens, Pending requests; until then
-   every call answers 403. Check, with the token: `GET /repos/aidlc-sandbox/aidlc/actions/workflows`
-   answers 200, and a dispatch to a workflow the repository does not have answers 404, not 403.
+   every call answers 403. The Preflight cannot read this token, which only Jira holds. Check
+   by hand, with the token: `GET /repos/aidlc-sandbox/aidlc/actions/workflows` answers 200, and
+   a dispatch to a workflow the repository does not have answers 404, not 403.
 
 6. **The token that reviews.** Signed in as `aidlc-proxy-reviewer`: a second fine-grained
    token, resource owner `aidlc-sandbox`, all repositories, the permission Pull requests read
    and write and nothing else (Metadata read comes with it), the longest expiry offered. It is
    kept in `.env` as `PROXY_REVIEWER_GITHUB_TOKEN` and in the `gate` environment of the home
    repository as `PROXY_REVIEWER_TOKEN`, nowhere else. In the sandbox it expires on
-   2027-12-07. Check, with the token: a review on a pull request number that does not exist,
+   2027-12-07. Check: preflight `gate.proxy-reviewer-token`, with the workflow: its owner, and
+   a `fail` 30 days before its expiry. Its permissions, by hand, with the token: a review on a
+   pull request number that does not exist,
    `POST /repos/aidlc-sandbox/<repository>/pulls/99999/reviews`, answers 404, not 403, in every
    Run repository; a blob, `POST /repos/aidlc-sandbox/aidlc/git/blobs`, and a dispatch,
    `POST /repos/aidlc-sandbox/aidlc/actions/workflows/none.yml/dispatches`, answer 403.
@@ -69,7 +74,8 @@ script reads and records are in `sandbox.yaml`, next to this file. The whole lis
        that a refusal is an error of the rule.
    - Rule details: name `AIDLC Review decision to GitHub`, owner the operator (the developer),
      actor "Automation for Jira", "Notify on error" set to email the owner every time the rule
-     fails. Turn it on.
+     fails. Turn it on. Check: preflight `jira.automation-rule`, by hand: there is no API the
+     Product reads.
 8. **Cost.** A decision runs the rule once: the trigger and the web request, two of the
    site's monthly Automation steps.
 

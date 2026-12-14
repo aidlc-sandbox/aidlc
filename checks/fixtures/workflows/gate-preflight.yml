@@ -1,0 +1,25 @@
+name: preflight
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  # The Preflight's job of the gate environment, guarded: it only reads with the token.
+  gate:
+    if: github.actor == 'operator' && github.triggering_actor == 'operator'
+    runs-on: ubuntu-latest
+    environment: gate
+    permissions:
+      contents: read
+    steps:
+      - run: node product/scripts/preflight.ts gate
+        env:
+          PROXY_REVIEWER_TOKEN: ${{ secrets.PROXY_REVIEWER_TOKEN }}
+  # review's record job, here: not admitted.
+  record:
+    if: github.actor == 'operator' && github.triggering_actor == 'operator'
+    runs-on: ubuntu-latest
+    environment: gate
+    permissions:
+      contents: read
+    steps:
+      - run: node product/scripts/review.ts record

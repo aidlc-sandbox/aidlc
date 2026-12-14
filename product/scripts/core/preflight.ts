@@ -13,6 +13,7 @@
 // refused, and a setting with no API, is `check by hand` with the manual instruction, never
 // `ok`. A null value the check needs in the environment file is `not configured`.
 
+import { categoryOfKey, describeStep, planRound, recordedIds, REVIEW_ISSUE_TYPE, siteInputs, STATUSES, type SiteSnapshot } from "./jira-site.ts";
 import { withTeamIds, type RepositoryKind } from "./ownership.ts";
 import { callsHome, deliveryNamedBy, isDeliveryStub, STUB } from "./provisioning.ts";
 import { agentSecrets, planRepository, type RepositoryPlan } from "./repository-plan.ts";
@@ -21,7 +22,7 @@ export const OUTCOMES = ["fail", "not configured", "check by hand", "ok"] as con
 export type Outcome = (typeof OUTCOMES)[number];
 
 /** Who fixes a check. */
-export const OWNERS = ["organization-owner", "operator", "security"] as const;
+export const OWNERS = ["organization-owner", "operator", "security", "jira-administrator"] as const;
 export type Owner = (typeof OWNERS)[number];
 
 /** GitHub's answer to `GET <path>`. `expiration` is the `GitHub-Authentication-Token-Expiration` header. */
@@ -31,6 +32,15 @@ export type Reads = Readonly<Record<string, Answer>>;
 /** The key of a read made with a secret of a home environment, which only the workflow can make. */
 export function asSecret(secret: string, path: string): string {
   return `${secret} ${path}`;
+}
+
+/** The home environments, each a job of the preflight workflow, so that each secret is proven where it is used. */
+export const HOME_ENVIRONMENTS = ["agent", "provisioning", "jira", "gate"] as const;
+export type HomeEnvironment = (typeof HOME_ENVIRONMENTS)[number];
+
+/** The job of the workflow that runs a check: its environment's, or `provisioning`, whose App reads GitHub. */
+export function jobOf(check: Check): HomeEnvironment {
+  return check.runsIn?.environment ?? "provisioning";
 }
 
 export type PreflightContext = {
@@ -45,12 +55,15 @@ export type PreflightContext = {
   now: string;
   /** The command runs with the caller's token; the workflow with the environments' secrets. */
   executor: "command" | "workflow";
+  /** The model aliases the Agent definitions name. */
+  models: readonly string[];
 };
 
 export type CheckResult = { id: string; owner: Owner; verifies: string; outcome: Outcome; detail: string };
 export type Evaluation = { need: string[] } | CheckResult;
 
-type Verdict = { outcome: Outcome; detail: string };
+/** `refused`: the read GitHub refused the token, which an owner's token can make instead. */
+type Verdict = { outcome: Outcome; detail: string; refused?: string };
 type Step = { need: string[] } | Verdict;
 
 export type Check = {
@@ -64,8 +77,8 @@ export type Check = {
    */
   needs: (environment: unknown) => string[];
   appliesTo?: (environment: unknown) => boolean;
-  /** The secret of a home environment it reads with: from the command it is `check by hand`. */
-  secret?: string;
+  /** The home environment whose secret it reads with, and that secret: from the command it is `check by hand`. */
+  runsIn?: { environment: HomeEnvironment; secret: string };
   evaluate: (context: PreflightContext, reader: Reader) => Step;
 };
 
@@ -76,11 +89,16 @@ export function evaluateCheck(check: Check, context: PreflightContext, reads: Re
   if (missing.length > 0) {
     return { ...head, outcome: "not configured", detail: `set ${missing.map((m) => `\`${m}\``).join(", ")} in the environment file` };
   }
-  if (check.secret !== undefined && context.executor === "command") {
-    return { ...head, outcome: "check by hand", detail: `run the preflight workflow with ${check.id}: it reads with ${check.secret}` };
+  if (check.runsIn !== undefined && context.executor === "command") {
+    return { ...head, outcome: "check by hand", detail: `run the preflight workflow with ${check.id}: it reads with ${check.runsIn.secret} of \`${check.runsIn.environment}\`` };
   }
   const step = check.evaluate(context, new Reader(reads));
-  return "need" in step ? { need: [...new Set(step.need)] } : { ...head, ...step };
+  if ("need" in step) return { need: [...new Set(step.need)] };
+  const { refused, ...verdict } = step;
+  if (refused !== undefined && context.executor === "workflow") {
+    return { ...head, outcome: verdict.outcome, detail: `GitHub refused the App's token ${refused}: run the command with an owner's token: \`node product/scripts/preflight.ts --check ${check.id}\`` };
+  }
+  return { ...head, ...verdict };
 }
 
 /** Whether a check applies to the environment at all; a check that does not is left out of the run. */
@@ -198,8 +216,9 @@ function bodyOf(path: string, answer: Answer, refusal: Refusal): unknown {
   if (answer.status === 404 && !refusal.notFoundIsRefusal && refusal.absent !== undefined) {
     throw new Settled({ outcome: "fail", detail: refusal.absent });
   }
-  const why = answer.status === 401 || answer.status === 403 || answer.status === 404 ? "refused this token" : "answered";
-  throw new Settled({ outcome: "check by hand", detail: `GitHub ${why} \`GET ${path}\` (${answer.status}): ${refusal.byHand}` });
+  const refused = answer.status === 401 || answer.status === 403 || answer.status === 404;
+  const read = `\`GET ${path}\` (${answer.status})`;
+  throw new Settled({ outcome: "check by hand", detail: `GitHub ${refused ? "refused this token" : "answered"} ${read}: ${refusal.byHand}`, ...(refused ? { refused: read } : {}) });
 }
 
 /** Runs `read` on every item, so that the reads all of them still need are asked for at once. */
@@ -550,6 +569,90 @@ function appCheck(app: keyof typeof APP_PERMISSIONS, line: number): Check {
   };
 }
 
+/** The model token of the `agent` environment, as provisioning copies it: it follows `runtime` and `engine`. */
+function modelToken(environment: unknown): string {
+  return agentSecrets(environment).at(-1)!;
+}
+
+/** The pinned CLI the model request goes through: Copilot's on `engine: copilot`, else Claude Code's. */
+export function modelCli(environment: unknown): "versions.claude_code_cli" | "versions.copilot_cli" {
+  return valueAt(environment, "runtime") === "gh-aw" && valueAt(environment, "engine") === "copilot" ? "versions.copilot_cli" : "versions.claude_code_cli";
+}
+
+/** How to renew the model token, in both environments that hold it. */
+function modelRenewal(token: string, home: string): string {
+  const make =
+    token === "CLAUDE_CODE_OAUTH_TOKEN" ? "a new token with `claude setup-token`" : token === "ANTHROPIC_API_KEY" ? "a new key in the Claude Console" : "a new fine-grained token with Copilot Requests (Adoption guide: Runtime, step 2)";
+  return `${make}, then \`gh secret set ${token} --env agent --repo ${home}\` and the same with \`--env provisioning\``;
+}
+
+/** What the runtime's CLI answered: the models that answered, or the error it gave. */
+function modelAnswer(answer: Answer): { models: string[] } | { error: string } {
+  if (answer.status === 200) return { models: list(field(answer.body, "models")).map(String) };
+  const text = typeof answer.body === "string" ? answer.body : JSON.stringify(answer.body);
+  return { error: text.replace(/\s+/g, " ").trim().slice(0, 300) || `the CLI exited with ${answer.status}` };
+}
+
+/** What any installation token may read: proof that the key minted it and the installation accepts it. */
+export const INSTALLATION_READ = "/installation/repositories?per_page=1";
+
+const APP_KEYS = { agent: ["AGENT_CLIENT_ID", "AGENT_PRIVATE_KEY"], provisioning: ["PROVISIONING_CLIENT_ID", "PROVISIONING_PRIVATE_KEY"] } as const;
+
+/** The App keys a home environment holds mint tokens that their installations accept. */
+function appKeysCheck(environment: "agent" | "provisioning", apps: ReadonlyArray<keyof typeof APP_KEYS>): Check {
+  const secrets = apps.map((app) => APP_KEYS[app].join(" and ")).join(", ");
+  return {
+    id: `home.${environment}-keys`,
+    owner: "operator",
+    verifies: "Adoption guide: GitHub, step 6; setup checklist, line 13",
+    needs: () => [ORGANIZATION],
+    runsIn: { environment, secret: secrets },
+    evaluate: settle((context, reader) => {
+      const answers = reader.answers(apps.map((app) => asSecret(APP_KEYS[app][1], INSTALLATION_READ)));
+      const failed = apps.filter((_, i) => answers[i]!.status !== 200);
+      if (failed.length === 0) return { outcome: "ok", detail: `${secrets} of \`${environment}\` mint tokens their installations accept` };
+      return {
+        outcome: "fail",
+        detail: failed
+          .map((app) => `${APP_KEYS[app].join(" and ")} of \`${environment}\` mint no token the installation accepts (${answers[apps.indexOf(app)]!.status}): a new private key from the App's settings, then \`gh secret set ${APP_KEYS[app][1]} --env ${environment} --repo ${context.home}\``)
+          .join("; "),
+      };
+    }),
+  };
+}
+
+// Jira, read with the scripts' token: `JIRA_API_TOKEN <path>` is a GET of `/rest/api/3<path>`.
+
+const JIRA_ISSUE_TYPES = ["epic", "story", "task", "review"] as const;
+const JIRA_ACCESS = ["jira.cloud_id", "jira.authentication", "jira.project_key"];
+
+function jiraRenewal(home: string, environments: readonly string[]): string {
+  return `a new scoped API token of the product's account (Adoption guide: Jira, step 3), then ${environments.map((e) => `\`gh secret set JIRA_API_TOKEN --env ${e} --repo ${home}\``).join(" and ")}`;
+}
+
+/** A Jira read with a token of a home environment: the body of a 200, or the check settled as a `fail` of that token. */
+function jiraBody(reader: Reader, path: string, home: string, absent: string): unknown {
+  const [answer] = reader.answers([asSecret("JIRA_API_TOKEN", path)]);
+  if (answer!.status === 200) return answer!.body;
+  if (answer!.status === 404) throw new Settled({ outcome: "fail", detail: absent });
+  throw new Settled({ outcome: "fail", detail: `Jira answered ${answer!.status} to the scripts' JIRA_API_TOKEN for \`GET ${path}\`: it is expired, revoked or without its scopes; renew it: ${jiraRenewal(home, ["jira", "gate"])}` });
+}
+
+/** The key of the Jira site's configuration, which the executor reads as `jira-site.ts plan` does. */
+export const JIRA_SITE = "jira-site";
+
+/** How the ids `jira-site.ts apply` records differ from the environment file's. */
+function recordedDifferences(environment: unknown, ids: ReturnType<typeof recordedIds>): string[] {
+  const expected: Array<[string, string]> = [
+    ["jira.issue_types.review", ids.reviewIssueTypeId],
+    ...Object.entries(ids.groupIds).map(([key, id]): [string, string] => [`jira.groups.${key}.id`, id]),
+    ["jira.review_workflow.screen", ids.screen],
+    ...Object.entries(ids.statuses).map(([key, id]): [string, string] => [`jira.review_workflow.statuses.${key}`, id]),
+    ...Object.entries(ids.transitions).map(([key, id]): [string, string] => [`jira.review_workflow.transitions.${key}`, id]),
+  ];
+  return expected.filter(([path, id]) => valueAt(environment, path) !== id).map(([path, id]) => `\`${path}\` is ${JSON.stringify(valueAt(environment, path) ?? null)}, and the site has ${id}`);
+}
+
 export const CATALOG: readonly Check[] = [
   {
     id: ORGANIZATION,
@@ -700,6 +803,8 @@ export const CATALOG: readonly Check[] = [
       return verdictOf(differences({ value: context.environmentName }, body), `\`${context.environmentName}\``);
     }),
   },
+  appKeysCheck("agent", ["agent"]),
+  appKeysCheck("provisioning", ["provisioning", "agent"]),
   homeEnvironmentCheck("agent", 13, (environment) => agentSecrets(environment), { needs: (environment) => [ORGANIZATION, ...runtimeFields(environment)] }),
   homeEnvironmentCheck("provisioning", 13, (environment) => [...agentSecrets(environment), "PROVISIONING_CLIENT_ID", "PROVISIONING_PRIVATE_KEY"], {
     needs: (environment) => [ORGANIZATION, ...runtimeFields(environment)],
@@ -709,6 +814,24 @@ export const CATALOG: readonly Check[] = [
     needs: () => [ORGANIZATION, "jira.site"],
     appliesTo: hasJiraHolders,
   }),
+  {
+    id: "home.proxy-reviewer-write",
+    owner: "operator",
+    verifies: "Adoption guide: Jira, step 4; Jira checklist, line 4",
+    needs: (environment) => [ORGANIZATION, ...rolesWithJiraHolders(environment).map((role) => `roles.${role}.proxy_reviewer`)],
+    appliesTo: hasJiraHolders,
+    evaluate: settle((context, reader) => {
+      visibleRepository(reader, context.home);
+      const logins = [...new Set(rolesWithJiraHolders(context.environment).map((role) => String(valueAt(context.environment, `roles.${role}.proxy_reviewer`))))];
+      const paths = logins.map((login) => `/repos/${context.home}/collaborators/${login}/permission`);
+      const bodies = reader.bodies(paths, { byHand: ghApi(`/repos/${context.home}/collaborators/<login>/permission`), notFoundIsRefusal: true });
+      const problems = logins.flatMap((login, i) => {
+        const permission = field(bodies[i], "permission");
+        return permission === "write" || permission === "admin" ? [] : [`\`${login}\` has ${String(permission)} on ${context.home}, and a dispatch of the review workflow needs write`];
+      });
+      return verdictOf(problems, `${logins.map((l) => `\`${l}\``).join(", ")} can dispatch the review workflow`);
+    }),
+  },
   {
     id: "home.repository-secrets",
     owner: "operator",
@@ -801,7 +924,7 @@ export const CATALOG: readonly Check[] = [
     verifies: "Adoption guide: Prerequisites, Tokens; setup checklist, line 13",
     needs: (environment) => [ORGANIZATION, ...rolesWithJiraHolders(environment).map((role) => `roles.${role}.proxy_reviewer`)],
     appliesTo: hasJiraHolders,
-    secret: PROXY_REVIEWER_TOKEN,
+    runsIn: { environment: "gate", secret: PROXY_REVIEWER_TOKEN },
     evaluate: settle((context, reader) => {
       const [answer] = reader.answers([asSecret(PROXY_REVIEWER_TOKEN, "/user")]);
       const renewal = `a new fine-grained token of the Proxy reviewer, then \`gh secret set ${PROXY_REVIEWER_TOKEN} --env gate --repo ${context.home}\``;
@@ -811,6 +934,113 @@ export const CATALOG: readonly Check[] = [
       if (!reviewers.includes(login)) return { outcome: "fail", detail: `${PROXY_REVIEWER_TOKEN} belongs to \`${String(login)}\`, who is no Proxy reviewer; renew it: ${renewal}` };
       if (!answer!.expiration) return { outcome: "ok", detail: `\`${String(login)}\`'s token, with no expiry` };
       return expiry(`\`${String(login)}\`'s token`, expirationTime(answer!.expiration), context.now, renewal);
+    }),
+  },
+  {
+    id: "jira.project",
+    owner: "jira-administrator",
+    verifies: "Adoption guide: Jira, steps 1 and 3; Jira checklist, line 2",
+    needs: () => [...JIRA_ACCESS, ...JIRA_ISSUE_TYPES.map((t) => `jira.issue_types.${t}`), ...STATUSES.map((s) => `jira.review_workflow.statuses.${s.key}`)],
+    runsIn: { environment: "jira", secret: "JIRA_API_TOKEN" },
+    evaluate: settle((context, reader) => {
+      const key = String(valueAt(context.environment, "jira.project_key"));
+      const project = jiraBody(reader, `/project/${key}`, context.home, `there is no Jira project ${key}`);
+      const problems: string[] = [];
+      const types = list(field(project, "issueTypes"));
+      for (const type of JIRA_ISSUE_TYPES) {
+        const id = String(valueAt(context.environment, `jira.issue_types.${type}`));
+        const found = types.find((t) => String(field(t, "id")) === id);
+        if (found === undefined) problems.push(`\`jira.issue_types.${type}\` is ${id}, which the project ${key} does not have`);
+        else if (type === "review" && field(found, "name") !== REVIEW_ISSUE_TYPE.name) problems.push(`\`jira.issue_types.review\` is ${id}, the issue type "${String(field(found, "name"))}", not "${REVIEW_ISSUE_TYPE.name}"`);
+      }
+      const review = String(valueAt(context.environment, "jira.issue_types.review"));
+      const byType = list(jiraBody(reader, `/project/${key}/statuses`, context.home, `there is no Jira project ${key}`));
+      const statuses = list(field(byType.find((t) => String(field(t, "id")) === review), "statuses"));
+      for (const spec of STATUSES) {
+        const id = String(valueAt(context.environment, `jira.review_workflow.statuses.${spec.key}`));
+        const found = statuses.find((s) => String(field(s, "id")) === id);
+        if (found === undefined) problems.push(`the Review workflow has no status ${id}, \`jira.review_workflow.statuses.${spec.key}\``);
+        else if (field(found, "name") !== spec.name || categoryOfKey(String(field(field(found, "statusCategory"), "key"))) !== spec.category) {
+          problems.push(`\`jira.review_workflow.statuses.${spec.key}\` is ${id}, "${String(field(found, "name"))}", not "${spec.name}"`);
+        }
+      }
+      return verdictOf(problems, `the scripts' token reads ${key}, with its ${JIRA_ISSUE_TYPES.length} issue types and the ${STATUSES.length} Review statuses`);
+    }),
+  },
+  {
+    id: "jira.site",
+    owner: "jira-administrator",
+    verifies: "Adoption guide: Jira, step 3; Jira checklist, line 2",
+    needs: () => [...JIRA_ACCESS, "jira.product_account_id"],
+    appliesTo: hasJiraHolders,
+    runsIn: { environment: "jira", secret: "JIRA_API_TOKEN" },
+    evaluate: settle((context, reader) => {
+      const [answer] = reader.answers([asSecret("JIRA_API_TOKEN", JIRA_SITE)]);
+      if (answer!.status !== 200) {
+        const refusal = typeof answer!.body === "string" ? answer!.body : JSON.stringify(answer!.body);
+        return { outcome: "check by hand", detail: `the scripts' token cannot read the site's configuration without manage:jira-configuration (${refusal}): with the administrator's token, \`node product/scripts/jira-site.ts plan\` prints "Nothing to change." (Jira checklist, line 2)` };
+      }
+      const inputs = siteInputs(context.environment);
+      if ("refusals" in inputs) return { outcome: "fail", detail: inputs.refusals.join("; ") };
+      const snapshot = answer!.body as SiteSnapshot;
+      const round = planRound(inputs, snapshot);
+      if ("refusals" in round) return { outcome: "fail", detail: round.refusals.join("; ") };
+      const notes = round.notes.length > 0 ? `; ${round.notes.join("; ")}` : "";
+      if (round.steps.length > 0) return { outcome: "fail", detail: `the plan would ${round.steps.map(describeStep).join("; ").replace(/\n\s*/g, " ")}${round.more ? "; more steps follow" : ""}: \`node product/scripts/jira-site.ts apply\` with the administrator's token${notes}` };
+      const differences = recordedDifferences(context.environment, recordedIds(inputs, snapshot));
+      if (differences.length > 0) return { outcome: "fail", detail: `${differences.join("; ")}: \`node product/scripts/jira-site.ts apply\` records them${notes}` };
+      return { outcome: "ok", detail: `Nothing to change, and the environment file records the site's ids${notes}` };
+    }),
+  },
+  {
+    id: "gate.jira-token",
+    owner: "operator",
+    verifies: "Adoption guide: GitHub, step 6; setup checklist, line 13",
+    needs: () => JIRA_ACCESS,
+    appliesTo: hasJiraHolders,
+    runsIn: { environment: "gate", secret: "JIRA_API_TOKEN" },
+    evaluate: settle((context, reader) => {
+      const key = String(valueAt(context.environment, "jira.project_key"));
+      const [answer] = reader.answers([asSecret("JIRA_API_TOKEN", `/project/${key}`)]);
+      if (answer!.status === 200) return { outcome: "ok", detail: `the gate environment's JIRA_API_TOKEN reads ${key}` };
+      return { outcome: "fail", detail: `Jira answered ${answer!.status} to the gate environment's JIRA_API_TOKEN for \`GET /project/${key}\`: renew it: ${jiraRenewal(context.home, ["gate"])}` };
+    }),
+  },
+  {
+    id: "jira.automation-rule",
+    owner: "operator",
+    verifies: "Adoption guide: Jira, steps 5 and 6; Jira checklist, lines 7 and 9",
+    needs: () => ["jira.site", "jira.project_key"],
+    appliesTo: hasJiraHolders,
+    evaluate: (context) => ({
+      outcome: "check by hand",
+      detail: `no API the Product reads: in ${String(valueAt(context.environment, "jira.site"))}, project ${String(valueAt(context.environment, "jira.project_key"))}, Project settings, Automation: the rule "AIDLC Review decision to GitHub" is on, as the Jira checklist's line 7 sets it, and its error email reaches the operator (line 9)`,
+    }),
+  },
+  {
+    id: "engine.usage-credits",
+    owner: "operator",
+    verifies: "setup checklist, line 14",
+    needs: () => ["runtime"],
+    appliesTo: (environment) => valueAt(environment, "runtime") === "claude-code",
+    evaluate: () => ({
+      outcome: "check by hand",
+      detail: "no API: in claude.ai, Settings, Usage, usage credits are off, so that a Run that reaches the subscription's limit fails instead of spending",
+    }),
+  },
+  {
+    id: "engine.model-request",
+    owner: "operator",
+    verifies: "Adoption guide: Runtime, step 4; setup checklist, line 13",
+    needs: (environment) => [...runtimeFields(environment), modelCli(environment)],
+    runsIn: { environment: "agent", secret: "the model token" },
+    evaluate: settle((context, reader) => {
+      if (context.models.length === 0) return { outcome: "fail", detail: "no Agent definition names a model" };
+      const token = modelToken(context.environment);
+      const answers = reader.answers(context.models.map((alias) => asSecret(token, `model ${alias}`))).map(modelAnswer);
+      const failed = answers.flatMap((a, i) => ("error" in a ? [`${context.models[i]}: ${a.error}`] : []));
+      if (failed.length > 0) return { outcome: "fail", detail: `${failed.join("; ")}; renew ${token}: ${modelRenewal(token, context.home)}` };
+      return { outcome: "ok", detail: answers.map((a, i) => `${context.models[i]} answered as ${"models" in a ? a.models.join(", ") : ""}`).join("; ") };
     }),
   },
 ];

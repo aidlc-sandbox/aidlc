@@ -7,6 +7,8 @@ runtime: claude-code
 engine: claude
 versions:
   claude_code_cli: 2.1.337
+  # The Preflight's model request on engine: copilot.
+  copilot_cli: null
   gh_aw: v1.2.2
 threat_detection: true
 

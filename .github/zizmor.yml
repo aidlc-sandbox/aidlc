@@ -20,6 +20,7 @@ rules:
       - jira-mirror.yml:102 # the Run, read to mirror it in Jira
       - report.yml:115 # the Run, read for its run report
       - review.yml:147 # the pull request and the Run's reviewers, read for the Gate
+      - preflight.yml:179 # the provisioning App's token minted read-only reads every Run repository the Preflight finds
       - provisioning.yml:117 # the organization token creates the Target repositories
       - provisioning.yml:121 # the same token's owner-wide scope
       - provisioning.yml:157 # the new Targets' token configures them with the App's whole set
@@ -73,6 +74,7 @@ rules:
   adhoc-packages:
     ignore:
       - agent.yml
+      - preflight.yml # the model request, through the same pinned CLI
       - aidlc-agent-architecture.lock.yml
       - aidlc-agent-code-app.lock.yml
       - aidlc-agent-code-service.lock.yml
