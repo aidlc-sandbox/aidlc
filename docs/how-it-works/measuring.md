@@ -30,7 +30,8 @@ flowchart LR
   eval["evaluation woken by an event:<br>the Run's code is approved"] -- "report dispatch (agent App)" --> guard
   op[operator, by hand] -- workflow_dispatch --> guard
   guard[guard] --> read["read (agent)<br>Run history, main, Catalog, Devkit"]
-  read --> cov["coverage, one job per Target<br>fresh build of main"]
+  read --> sources["sources (agent), one job per Target<br>main and the Devkit, no build"]
+  sources --> cov["coverage, one job per Target<br>fresh build of main"]
   read --> report[report]
   cov --> report
   report --> out[/"job summary<br>artifact run-report: report.md, metrics.json"/]
@@ -42,9 +43,14 @@ flowchart LR
 - **`read`** runs in the `agent` environment with the agent App's read-only token. It refuses a
   repository whose stub does not call this home repository's workflow, then reads the Run
   history, `main` of the Delivery repository and of each Target that exists, and the Catalog and
-  the Devkit index at the pinned tag.
+  the Devkit index at the pinned tag, with a token narrowed to the Reference repository.
+- **`sources`** runs in the `agent` environment and builds nothing. One job per Target, it checks
+  out the Target's `main` and, for a service, the Devkit, with the agent App's read-only token
+  narrowed to them, and hands them over as an artifact.
 - **`coverage`** builds each Target's `main` afresh, one job per Target, as its CI overlay does,
-  and reads its whole-module line coverage. It runs the Run's code, so it holds no secret.
+  and reads its whole-module line coverage. It runs the Run's code, so it holds no secret
+  ([ADR-0012](../adr/0012-guardrails-limit-what-an-agent-can-reach-not-what-it-can-run.md)): it
+  builds what `sources` handed over.
 - **`report`** computes the report and writes it to the job summary and to the artifact
   `run-report`, with `report.md` and `metrics.json`. A Target whose build left no coverage is
   "not measured"; the report itself does not fail.
@@ -142,8 +148,8 @@ flowchart LR
 
 `guard` admits the operator only and holds no secret. `pack` reads the Run history as `read`
 does for the report, with the agent App's read-only token. It then reads the trailers with git
-from the whole history of both repositories, with no token, and writes the job summary and the
-artifact. The executor is [`report.ts`](../../product/scripts/report.ts) (`pack`).
+from the whole history of both repositories, the Reference repository's checked out with a
+token narrowed to it, and writes the job summary and the artifact. The executor is [`report.ts`](../../product/scripts/report.ts) (`pack`).
 
 ## The five criteria
 
@@ -271,9 +277,10 @@ signal.
 
 ## Portability
 
-The definitions do not change. In the corporate environment the repositories are private: the
-`coverage` jobs then need a read token to check out each Target, minted in a step that is over
-before the build runs, since the build runs the Run's code. With Copilot through `gh-aw` the
+The definitions do not change. In the corporate environment the repositories are private, and
+every read above already takes the agent App's read-only token, narrowed to what it reads: the
+private Reference repository was read this way in the sandbox, private Targets wait for the first
+corporate Run ([GitHub](../adoption/github.md), step 9). With Copilot through `gh-aw` the
 Agent record is measured after the run from `gh-aw`'s artifacts
 ([Agents and Runtimes](agents-and-runtimes.md#the-agent-record-on-gh-aw)), with the same
 duration, turns and tokens, so agent time and Agent usage are computed alike. The
@@ -291,5 +298,4 @@ The evidence pack's events and identifiers do not change either. Its Agent recor
 same rendered records: on `gh-aw` the Denied row also names the domains the firewall blocked,
 so an execution the firewall refused is an "execution refused a tool" event too, and the
 transcript of an execution is marked unreadable, since `gh-aw`'s artifact holds no
-`transcript.jsonl`. The Reference repository's history is checked out with the read token a
-private repository needs.
+`transcript.jsonl`.

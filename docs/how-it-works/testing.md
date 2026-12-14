@@ -30,8 +30,13 @@ and read a snapshot of files; `checks/run.ts` reads the working tree and runs th
 
 ## The workflow `test`
 
-`.github/workflows/test.yml` runs on every pull request and every push to `main`, with no
-secret and no environment. The ruleset of `main` requires it.
+`.github/workflows/test.yml` runs on every pull request and every push to `main`. The ruleset of
+`main` requires its job `test`, which holds no secret. A job before it, `reference`, reads the
+Reference repository's index files at the tag that the environment of the home repository's
+variable `AIDLC_ENVIRONMENT` pins, with the agent App's read-only token narrowed to that
+repository, and hands them over as an artifact: the workflow's own token reads no other private
+repository. It builds nothing, and it runs in the `agent` environment, which therefore admits
+the pull requests' merge refs ([GitHub](../adoption/github.md), step 6).
 
 | Step | What it catches |
 | --- | --- |
@@ -40,8 +45,9 @@ secret and no environment. The ruleset of `main` requires it.
 | `gh-aw` generation | A committed `gh-aw` source or lock file that differs from a fresh generation, for the environment the home repository's variable names, with the pinned `gh-aw`, or that does not compile ([Agents and Runtimes](agents-and-runtimes.md#how-the-gh-aw-adapter-runs-an-agent)) |
 | `actionlint` | A malformed home workflow; the generated lock files are left to `gh aw compile` |
 | `zizmor` | A security finding of [`zizmor`](https://docs.zizmor.sh/audits/), offline and at the version the workflow pins, in any workflow or action of `.github/` or `product/` (the skeletons' stubs and the generated `gh-aw` lock files included) or in the Dependabot configuration, that its configuration `.github/zizmor.yml` does not accept with a reason |
-| Reference checkout | Nothing by itself: it checks out the Reference repository, at the tag the sandbox environment file pins, into `.reference/`, so that the configuration check can read its index files for the Agent definitions' `reads` |
-| Workflow invariants | An Agent job outside the `agent` environment, without the login guard (on `github.actor` and `github.triggering_actor`, with no `||`, and with a status function only next to the job's own guard) or with more than read permissions; `pull_request_target`; a workflow, or a job with steps, that grants the run's token write outside a generated `gh-aw` lock file; a job that calls a generated `gh-aw` workflow without the login guard, or that calls a workflow reaching one and grants other than what its jobs ask for, and any other calling job that grants write; a workflow that, with all it calls, each as often as it is called, passes the size GitHub starts a run within; an action or another repository's reusable workflow not pinned by SHA, also inside local composite actions; a skeleton stub that does not pass `secrets: inherit`; the `gate` environment or the Proxy reviewer's token in any job but the guarded `record` of `review` |
+| Reference index files | Nothing by itself: it puts the index files that `reference` read into `.reference/`, so that the configuration check can read them for the Agent definitions' `reads` |
+| Workflow invariants | An Agent job (one that runs an Agent, or holds the `agent` environment for more than minting read-only tokens with the agent App's key) outside the `agent` environment, without the login guard (on `github.actor` and `github.triggering_actor`, with no `||`, and with a status function only next to the job's own guard) or with more than read permissions; `pull_request_target`; a workflow, or a job with steps, that grants the run's token write outside a generated `gh-aw` lock file; a job that calls a generated `gh-aw` workflow without the login guard, or that calls a workflow reaching one and grants other than what its jobs ask for, and any other calling job that grants write; a workflow that, with all it calls, each as often as it is called, passes the size GitHub starts a run within; an action or another repository's reusable workflow not pinned by SHA, also inside local composite actions; a skeleton stub that does not pass `secrets: inherit`; the `gate` environment or the Proxy reviewer's token in any job but the guarded `record` of `review` |
+| Reads of private repositories | An `actions/checkout` of another repository than the workflow's own or the home repository with no `token:` or with the workflow's own, and the workflow's own token as `GH_TOKEN` of a Product script that reads another repository; the generated `gh-aw` lock files are not checked yet ([GitHub](../adoption/github.md), step 9) |
 | Skill structure | A Skill without numbered steps, a linked template or a self-check |
 | Documents for people | A file under `product/` that links to or names the Product documentation, the Adoption guide or the Roadmap |
 | Configuration schemas | A `product.yaml`, environment file or Agent definition that breaks its JSON Schema under `product/schemas/`; a missing environment file; an Agent definition whose `name` is not its file name, that names a missing Skill, has a command prefix that cannot become an allow rule, a `writes` glob the [path check](guardrails-and-audit.md#after-the-agent-the-path-check) cannot read, a kind of Reference material no index file defines, or a Planning or Stories definition that reads the Catalog |
@@ -51,15 +57,17 @@ secret and no environment. The ruleset of `main` requires it.
 
 ```mermaid
 flowchart LR
-  pr[Pull request or push to main] --> test[Workflow test]
+  pr[Pull request or push to main] --> reference["job reference (agent): the Reference index files"]
+  reference -- artifact --> test[job test, no secret]
   test --> tsc[tsc --noEmit]
   test --> unit[node:test on the cores]
   test --> ghaw[gh-aw generation, no drift]
   test --> lint[actionlint]
   test --> zizmor[zizmor]
-  test --> refco[Reference checkout into .reference/]
+  test --> refco[Reference index files into .reference/]
   refco --> checks[checks/run.ts]
   checks --> inv[Workflow invariants]
+  checks --> reads[Reads of private repositories]
   checks --> skills[Skill structure]
   checks --> docs[Documents for people]
   checks --> config[Configuration schemas]
@@ -70,7 +78,7 @@ flowchart LR
 
 Locally, run `npm ci`, then `npm run typecheck`, `npm test` and `npm run check`. Before
 `npm run check`, check out the Reference repository into `.reference/` at the tag that
-`node checks/reference-pin.ts sandbox` names: without it, the configuration check reports every
+`node checks/reference-pin.ts sandbox` names, with a token that can read it: without it, the configuration check reports every
 Agent definition that `reads` Reference material. The `gh-aw` generation, `actionlint` and
 `zizmor` run only in CI, unless run by hand.
 
@@ -125,5 +133,7 @@ every Target's `main`,
 ## Portability
 
 Nothing here depends on the sandbox. On GitHub Enterprise Cloud the workflow `test` runs the
-same, and the ruleset bypass goes to a named release role, so the required check binds every
-change to `product/`.
+same, reading the Reference pin of the corporate environment file, and the ruleset bypass goes
+to a named release role, so the required check binds every change to `product/`. Its
+`reference` job needs the home repository's `agent` environment to admit the pull requests'
+merge refs ([GitHub](../adoption/github.md), step 6).

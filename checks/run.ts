@@ -12,6 +12,7 @@ import type { Finding } from "./snapshot.ts";
 import { checkConfiguration, REFERENCE_CHECKOUT } from "./configuration.ts";
 import { checkDerivedOwnership, GOLDEN_DIRECTORY } from "./derived-ownership.ts";
 import { checkDocumentsForPeople } from "./documents-for-people.ts";
+import { checkPrivateReads } from "./private-reads.ts";
 import { checkReferencePage, REFERENCE_PAGE } from "./reference-page.ts";
 import { checkSkillStructure } from "./skill-structure.ts";
 import { checkSpecificationIndex, SPECIFICATION_FIXTURE, SPECIFICATION_GOLDEN } from "./specification-index.ts";
@@ -32,6 +33,7 @@ const files = [
 
 const checks: Array<[string, (f: typeof files) => Finding[]]> = [
   ["workflow invariants", checkWorkflowInvariants],
+  ["reads of private repositories", checkPrivateReads],
   ["Skill structure", checkSkillStructure],
   ["documents for people", checkDocumentsForPeople],
   ["configuration schemas", checkConfiguration],

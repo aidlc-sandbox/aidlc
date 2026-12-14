@@ -122,7 +122,9 @@ workflow, naming the Bounded context, as for the Run scope
 repository's stub takes no inputs and is never migrated, so the dispatch lives in the home
 repository.
 
-- **`validate`** holds no secret, and refuses, claiming nothing, when the dispatch does not come
+- **`validate`** writes nothing: it reads the Delivery repository with the agent App's read-only
+  token for it alone, so a Bounded context that names no repository fails there. It refuses,
+  claiming nothing, when the dispatch does not come
   from the operator on `main`, when the Bounded context does not name a Delivery repository of
   this Product, or when the Retrospective has started: its branch exists, or a pull request from
   it was merged.
@@ -150,7 +152,9 @@ of each epic now in the Run scope. It is no Work item: no Agent runs and nothing
 branch. The file is among the protected paths ([reference](reference.md#protected-paths)), so
 no Agent writes it either ([Guardrails and audit](guardrails-and-audit.md)).
 
-**`validate`** holds no secret, and refuses, opening nothing, when:
+**`validate`** writes nothing: it reads the Delivery repository with the agent App's read-only
+token for it alone, so a Bounded context that names no repository fails there. It refuses,
+opening nothing, when:
 
 - the dispatch does not come from the operator, as actor and as triggering actor, or not from
   `main`;
@@ -199,8 +203,10 @@ event wakes an evaluation, and calls the reusable workflow `evaluate`
    as triggering actor. A merge by anyone else wakes no evaluation; the operator's dispatch
    then does what it would have done.
 2. **`advance`** runs no Agent, in the `agent` environment, one at a time per Run in each
-   repository. It mints the agent App's read-only token for the organization, reads the
-   snapshot ([`run-snapshot.ts`](../../product/scripts/core/run-snapshot.ts) says which files of
+   repository. It names the Run's repositories (the Delivery repository and the Targets of its
+   manifest that exist, which it finds with a token for the Delivery repository and one that
+   reads only the organization's metadata), mints the agent App's read-only token for them,
+   reads the snapshot ([`run-snapshot.ts`](../../product/scripts/core/run-snapshot.ts) says which files of
    `main`), calls "next work", then mints a token that may write only to the repositories it
    claims in and creates each claim's branch at the `main` commit it read. It hands the Work
    items it claimed, and the Revisions after a merged Amendment, to the next job, and writes its
@@ -302,12 +308,10 @@ failed or was cancelled and points to the run and to `gh aw audit`. With Copilot
 engine, its premium-request limit replaces the usage limit and has its own message to
 recognise. In the corporate environment someone must own stopped Work items, likely
 the Tech Lead, and mentioning that Role's team in the comment is a small addition. In the
-corporate environment, when its environment file makes the repositories private, the read-only
-token for the organization
-reads them as it reads public ones, but the adapter's checkout of a Target repository from a
-run of another repository needs a token that can read it. The `scope` dispatch has no Agent and
-is the same on both Runtimes; its `validate` reads the Delivery repository with the home
-repository's own token, which cannot read a private repository, so in the corporate
-environment it needs a read-only App token, as `open` already has. The `retrospective` dispatch
-reads the same way and has the same need; its Agent runs through whichever adapter the
+corporate environment, when its environment file makes the repositories private, every read of
+another repository already takes the agent App's read-only token, narrowed to what it reads:
+`advance`'s, the Claude Code adapter's checkouts, and `validate` of `scope` and `retrospective`
+([GitHub](../adoption/github.md), step 9). The `gh-aw` adapter's checkouts do not yet, a Blocker
+of the [Roadmap](../roadmap.md#blockers-to-build). The `scope` dispatch has no Agent and is the
+same on both Runtimes; the `retrospective` dispatch's Agent runs through whichever adapter the
 environment file names, like every other.

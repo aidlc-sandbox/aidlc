@@ -4,8 +4,11 @@
 # of a stopped Run, and by `aidlc` for a Revision when a "Request changes" review arrives. A Stage
 # with no Agent in the adapter yet fails in `guard`, keeping its claim.
 #
-# - `guard` holds no secret: it reads the Agent definition and the environment file, and names
-#   the logins admitted: the operator, and for a review the Proxy reviewers.
+# - `guard` writes nothing: it reads the Agent definition and the environment file, and names
+#   the logins admitted: the operator, and for a review the Proxy reviewers. For Code and an
+#   Amendment it reads the Delivery repository with the agent App's read-only token for it alone.
+# - Every job reads another repository with such a token, narrowed to what it checks out. `agent`
+#   and `publish` revoke theirs before the Agent or the mocks run.
 # - `read` decides whether an Agent runs. For a proposal it reads nothing. For a Revision it
 #   mints the agent App's token, reads the pull request, its reviews and comments and the teams
 #   of their authors, and ends without an Agent when nothing newer asks for changes; at
@@ -107,6 +110,7 @@ permissions: {}
 jobs:
   guard:
     runs-on: ubuntu-latest
+    environment: agent
     timeout-minutes: 5
     permissions:
       contents: read
@@ -147,12 +151,24 @@ jobs:
 
       # Code: the Target, the story's Tasks and the commit every later job reads. An Amendment: the
       # Bounded context code and the Artifact it amends.
+      - name: Mint the agent App's token to read the Delivery repository
+        id: delivery-token
+        if: inputs.stage == 'code' || inputs.stage == 'amend'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ inputs.delivery }}
+          permission-contents: read
+
       - name: Check out the Delivery repository's main
         if: inputs.stage == 'code' || inputs.stage == 'amend'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ inputs.delivery }}
           ref: main
+          token: ${{ steps.delivery-token.outputs.token }}
           sparse-checkout: docs
           path: delivery
           persist-credentials: false
@@ -209,12 +225,24 @@ jobs:
       - name: Install the product's dependencies
         run: npm ci --omit=dev --ignore-scripts
 
+      - name: Mint the agent App's token to read the Delivery and the Reference repositories
+        id: checkout-token
+        if: inputs.stage == 'code' || inputs.stage == 'amend' || inputs.stage == 'retrospective'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ (inputs.stage == 'code' || inputs.stage == 'amend') && inputs.delivery || '' }},${{ inputs.stage == 'retrospective' && needs.guard.outputs.reference_repository || '' }}
+          permission-contents: read
+
       - name: Check out the Delivery repository at the commit the guard read
         if: inputs.stage == 'code' || inputs.stage == 'amend'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ inputs.delivery }}
           ref: ${{ needs.guard.outputs.delivery_sha }}
+          token: ${{ steps.checkout-token.outputs.token }}
           sparse-checkout: docs
           path: delivery
           persist-credentials: false
@@ -236,6 +264,7 @@ jobs:
         with:
           repository: ${{ needs.guard.outputs.reference_repository }}
           ref: ${{ needs.guard.outputs.reference_tag }}
+          token: ${{ steps.checkout-token.outputs.token }}
           fetch-depth: 0
           path: reference-history
           persist-credentials: false
@@ -373,10 +402,22 @@ jobs:
         working-directory: home
         run: npm ci --omit=dev --ignore-scripts
 
+      - name: Mint the agent App's token to read the working, the Delivery and the Reference repositories
+        id: checkout-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ inputs.repository }},${{ inputs.delivery != inputs.repository && inputs.delivery || '' }},${{ needs.guard.outputs.reads == 'true' && needs.guard.outputs.reference_repository || '' }}
+          permission-contents: read
+          skip-token-revoke: true
+
       - name: Check out the working tree
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ inputs.repository }}
+          token: ${{ steps.checkout-token.outputs.token }}
           # main for a proposal; for a Revision, the pull request's head where its reviews were read.
           ref: ${{ needs.read.outputs.ref }}
           path: work
@@ -395,6 +436,7 @@ jobs:
         with:
           repository: ${{ inputs.delivery }}
           ref: ${{ needs.guard.outputs.delivery_sha }}
+          token: ${{ steps.checkout-token.outputs.token }}
           sparse-checkout: docs
           path: delivery
           persist-credentials: false
@@ -405,8 +447,16 @@ jobs:
         with:
           repository: ${{ needs.guard.outputs.reference_repository }}
           ref: ${{ needs.guard.outputs.reference_tag }}
+          token: ${{ steps.checkout-token.outputs.token }}
           path: reference
           persist-credentials: false
+
+      # The Agent runs on this runner: no token of the job is valid by then.
+      - name: Revoke the read token
+        if: steps.checkout-token.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.checkout-token.outputs.token }}
+        run: gh api -X DELETE installation/token
 
       - name: Refuse agent configuration, then build the Agent's view
         id: prepare
@@ -651,11 +701,23 @@ jobs:
         working-directory: home
         run: npm ci --omit=dev --ignore-scripts
 
+      - name: Mint the agent App's token to read the working, the Delivery and the Reference repositories
+        id: checkout-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ inputs.repository }},${{ inputs.delivery != inputs.repository && inputs.delivery || '' }},${{ needs.guard.outputs.owning_stage == 'design' && needs.guard.outputs.reference_repository || '' }}
+          permission-contents: read
+          skip-token-revoke: true
+
       - name: Check out the working repository at the commit the Agent worked on
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ inputs.repository }}
           ref: ${{ needs.agent.outputs.base }}
+          token: ${{ steps.checkout-token.outputs.token }}
           path: work
           persist-credentials: false
 
@@ -678,6 +740,7 @@ jobs:
         with:
           repository: ${{ inputs.delivery }}
           ref: ${{ needs.guard.outputs.delivery_sha }}
+          token: ${{ steps.checkout-token.outputs.token }}
           sparse-checkout: docs
           path: delivery
           persist-credentials: false
@@ -693,9 +756,17 @@ jobs:
         with:
           repository: ${{ needs.guard.outputs.reference_repository }}
           ref: ${{ needs.guard.outputs.reference_tag }}
+          token: ${{ steps.checkout-token.outputs.token }}
           sparse-checkout: devkit
           path: reference
           persist-credentials: false
+
+      # The mocks are rendered next: no token of the job is valid by then.
+      - name: Revoke the read token
+        if: steps.checkout-token.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.checkout-token.outputs.token }}
+        run: gh api -X DELETE installation/token
 
       - name: Render every state of every mock
         if: needs.guard.outputs.owning_stage == 'design'

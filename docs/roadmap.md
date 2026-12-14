@@ -37,8 +37,8 @@ flowchart LR
 | [3 Many runs](#wave-3-many-runs) | Several Bounded contexts build on each other through approved Contracts and the Catalog | Wave 1 (a pinned product tag, migration of stubs) and Wave 2 (existing target repositories) |
 | [4 Learning](#wave-4-learning) | The Product measures and corrects itself | At least one measured corporate Run; the `replay` runtime and the regression suite also need the usage budget measured |
 
-**Counts.** The register holds 81 rows: 9 Blockers, 17 Accepted risks, 50 Improvements (22 in
-Wave 2, 2 in Wave 3, 4 in Wave 4, 22 Unscheduled) and 5 taken up. Each row appears once on this
+**Counts.** The register holds 83 rows: 9 Blockers, 18 Accepted risks, 50 Improvements (22 in
+Wave 2, 2 in Wave 3, 4 in Wave 4, 22 Unscheduled) and 6 taken up. Each row appears once on this
 page.
 
 ## Levels
@@ -112,7 +112,7 @@ the [Preflight](how-it-works/preflight.md), not an Early check; the numbers stay
 | --- | --- |
 | [A real Maven archetype and a real scaffolder][scope] | Corporate Targets must start from the company's templates |
 | [A dedicated repository for the workflow that receives the call from Jira][jira] | Whoever can edit the rule holds a token that can cancel runs and disable workflows of the home repository |
-| [The reads that private repositories need: every job that reads another repository with the workflow's own token, the home repository's `test` included][agents] | A Run in private repositories fails at its first read ([GitHub](adoption/github.md), step 9; [acceptance checklist](adoption/README.md#acceptance-checklist), item 7) |
+| [The `gh-aw` adapter's reads of private repositories: its generated workflows check out the working, the Delivery and the Reference repositories with the workflow's own token][agents] | A Run on `gh-aw` in private repositories fails at its Agent's first checkout ([GitHub](adoption/github.md), step 9; [acceptance checklist](adoption/README.md#acceptance-checklist), item 7) |
 
 ### Adoption guide steps
 
@@ -148,6 +148,7 @@ person.
 | [A product tag pinned per run][agents] | One Run at a time; no change to `product/` during a Run | DevOps |
 | [A changed approval matrix reaching repositories that already exist][agents] | Regenerate CODEOWNERS and rulesets by hand | DevOps |
 | [An `agent` environment that admits only the refs the Product's events need: it admits the pull requests' merge refs][agents] | Only someone with push access to a Run repository can open a pull request whose workflow runs with the agent App's key, and push access already allows more ([GitHub](adoption/github.md), step 7) | Security |
+| [A home repository's `agent` environment that admits only `main`: it admits the pull requests' merge refs, for `test`'s read of the Reference repository][agents] | Only someone with write access to the home repository, the operator and the Proxy reviewers, can open a pull request whose workflow reads the agent App's key; the Run repositories' rulesets still require their owners' reviews ([GitHub](adoption/github.md), step 6) | Security |
 | [A drift check of the public-repository settings][agents] | "Done when" checks by hand; corporate repositories are private | DevOps |
 | [A check that a pull request body follows the template (the skill's self-check is the only guard)][review] | Reviewers read the Open questions against the Artifact | Tech Lead |
 | [AsyncAPI conformance checked by a script][code] | Checked by the reviewer at the Code Gate | Architect |
@@ -276,6 +277,7 @@ Out of scope work of the [Release 1 map][outofscope] that does not enter the Roa
 | [A security analyzer of workflows (`zizmor`)][testing] | A step of the workflow `test`, with its accepted findings and their reasons in `.github/zizmor.yml` ([Testing](how-it-works/testing.md#the-workflow-test)). |
 | [A network allow-list for the agent's Bash][agents], on `gh-aw` its firewall | Verified by [Probe `awf` without an engine][t14]: the firewall admits the registries of each Code Agent and refuses the rest, and the generated `code-service` builds a service through it ([Agents and Runtimes](how-it-works/agents-and-runtimes.md#a-services-build-on-gh-aw)). Two limits beside it: every runner listener on an address other than loopback answers the Agent through the firewall network's gateway, with no proxy and no log, checked by hand on the corporate runner in Early check 3; the firewall's API proxy opens `api.github.com`, a host on neither allow-list. |
 | [A complete Agent record on the `gh-aw` adapter (duration, turns, tokens, denials)][agents] | A job of each generated workflow, after its safe outputs, that measures the record from `gh-aw`'s artifacts ([Agents and Runtimes](how-it-works/agents-and-runtimes.md#the-agent-record-on-gh-aw)). Built on the artifacts of two real runs; verified on a real execution in the acceptance pass. |
+| [The reads that private repositories need][agents] | Every job that reads another repository takes a read-only token of the agent App narrowed to what it reads, a job that builds a Target holds no secret, and a check of `npm run check` refuses a regression ([GitHub](adoption/github.md), step 9; [ADR-0012](adr/0012-guardrails-limit-what-an-agent-can-reach-not-what-it-can-run.md)). Proven for the Reference repository, made private for it; the reads of a private Delivery repository, of private Targets and of a private home repository go to the first corporate Run, and the `gh-aw` adapter's stay a Blocker. |
 | [Closing the window between the last check and the Proxy reviewer's review][jira] | GitHub's own refusal of an approval for a superseded commit, under the ruleset's stale dismissal, which the Preflight verifies; `record` reports such a refused approval as superseded and the run ends green; no dismissal of the Product's own ([the decision][window], [Jira](how-it-works/jira.md#how-a-decision-is-recorded)). |
 
 ## Revisions

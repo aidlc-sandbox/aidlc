@@ -16,6 +16,11 @@ command is left only where the check is `check by hand`.
 
 1. **Plan:** GitHub Free. Every Run repository is public, because Free enforces CODEOWNERS and
    rulesets only there. Check: preflight `github.organization`.
+   **Visibility:** a sandbox repository is public when the Product needs its rulesets or its
+   environments, which Free gives only to public repositories; one that needs neither may be
+   private. The Reference repository is private from 2026-12-14, for the proof of the private
+   reads (wave-0 tickets 12 and 14), with its two rulesets kept, and public again after ticket
+   14. Check by hand: `gh repo view aidlc-sandbox/reference --json visibility`.
 2. **Teams:** one closed team per Role, with the slugs that `roles.<role>.team` in
    `sandbox.yaml` names; the developer is a member of each, except `functional-expert`.
    `product-steward` was added on 2026-12-11. Check: preflight `github.teams`; the
@@ -61,7 +66,9 @@ command is left only where the check is `check by hand`.
 
 12. **Environment selection:** the repository variable `AIDLC_ENVIRONMENT` is `sandbox`. Check:
     preflight `home.environment-variable`. Set on 2026-12-07.
-13. **Environments:** `agent` (the Claude token and the agent App's credentials),
+13. **Environments:** `agent` (the Claude token and the agent App's credentials, deployment
+    branches `main` and `refs/pull/*/merge`, the latter for `test`'s read of the Reference
+    repository and for a draft pull request's probe),
     `provisioning` (the same, plus the provisioning App's credentials) and `jira` (the scripts'
     Jira token `JIRA_API_TOKEN` and its account's email `JIRA_EMAIL`, deployment branch `main`
     only; added on 2026-12-09 for the `review` workflow) and `gate` (the Proxy reviewer's

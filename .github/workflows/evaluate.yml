@@ -7,8 +7,9 @@
 # caller's.
 #
 # - `guard` holds no secret: it names the logins admitted, the operator only.
-# - `advance` runs no Agent. It reads the snapshot with a read-only App token for the
-#   organization, calls "next work", then creates each claim's branch with an App token that may
+# - `advance` runs no Agent. It reads the snapshot with a read-only App token for the Run's
+#   repositories, the Delivery repository and the Targets of its manifest that exist, calls
+#   "next work", then creates each claim's branch with an App token that may
 #   write only to the repositories it claims in. The branch is the Work item's identity and its
 #   claim: GitHub creates it once, so of two evaluations racing for it only one starts it.
 #   Evaluations of one Run queue in each repository.
@@ -104,15 +105,43 @@ jobs:
       - name: Install the product's dependencies
         run: npm ci --omit=dev --ignore-scripts
 
-      # Read-only, for every repository of the organization: the Targets are known only once the
-      # manifest is read, and only those that exist can be named.
-      - name: Mint the agent App's read-only token for the organization
+      # The Run's repositories, to name in the token that reads them: the Targets are known only
+      # once the manifest is read, and only those that exist can be named.
+      - name: Mint the agent App's token to read the Delivery repository
+        id: delivery-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ inputs.delivery }}
+          permission-contents: read
+
+      - name: Mint the agent App's token to read the organization's repositories' metadata
+        id: metadata-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-metadata: read
+
+      - name: Name the Run's repositories
+        id: repositories
+        env:
+          GH_TOKEN: ${{ steps.delivery-token.outputs.token }}
+          METADATA_TOKEN: ${{ steps.metadata-token.outputs.token }}
+          DELIVERY: ${{ inputs.delivery }}
+        run: node product/scripts/advance.ts repositories
+
+      - name: Mint the agent App's read-only token for the Run's repositories
         id: read-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ secrets.AGENT_CLIENT_ID }}
           private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.repositories.outputs.repositories }}
           permission-contents: read
           permission-pull-requests: read
           permission-issues: read

@@ -28,7 +28,73 @@ on:
 permissions: {}
 
 jobs:
+  # A service's build installs the Devkit libraries of the Reference repository, read with the
+  # agent App's token narrowed to it. In a job of its own that builds nothing: `devkit` runs the
+  # Run's code, so it holds no secret (ADR-0012) and receives them as an artifact, a tarball that
+  # keeps the files' modes.
+  devkit-sources:
+    if: inputs.kind == 'service'
+    runs-on: ubuntu-latest
+    environment: agent
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the product at the commit this workflow runs from
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: product
+          path: home
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the product's dependencies
+        working-directory: home
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+      - name: Name the Reference repository and the tag the environment pins
+        id: reference
+        run: node home/product/scripts/reference-pin.ts home >> "$GITHUB_OUTPUT"
+
+      - name: Mint the agent App's token to read the Reference repository
+        id: reference-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.reference.outputs.repository }}
+          permission-contents: read
+
+      - name: Check out the Devkit at that tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.reference.outputs.repository }}
+          ref: ${{ steps.reference.outputs.tag }}
+          token: ${{ steps.reference-token.outputs.token }}
+          sparse-checkout: devkit
+          path: reference
+          persist-credentials: false
+
+      - name: Pack the Devkit
+        run: tar -czf "$RUNNER_TEMP/devkit.tgz" -C reference devkit
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: devkit-sources
+          path: ${{ runner.temp }}/devkit.tgz
+          retention-days: 1
+          if-no-files-found: error
+
+  # Not skipped when `devkit-sources` fails, which would pass a required check: it fails instead.
   devkit:
+    needs: devkit-sources
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -57,19 +123,16 @@ jobs:
         working-directory: home
         run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 
-      - name: Name the Reference repository and the tag the environment pins
-        id: reference
-        run: node home/product/scripts/reference-pin.ts home >> "$GITHUB_OUTPUT"
-
-      - name: Check out the Devkit at that tag
+      - name: Download the Devkit
         if: inputs.kind == 'service'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          repository: ${{ steps.reference.outputs.repository }}
-          ref: ${{ steps.reference.outputs.tag }}
-          sparse-checkout: devkit
-          path: reference
-          persist-credentials: false
+          name: devkit-sources
+          path: ${{ runner.temp }}/devkit-sources
+
+      - name: Unpack the Devkit
+        if: inputs.kind == 'service'
+        run: mkdir reference && tar -xzf "$RUNNER_TEMP/devkit-sources/devkit.tgz" -C reference
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         if: inputs.kind == 'service'
@@ -190,6 +253,7 @@ jobs:
   contracts:
     needs: context
     runs-on: ubuntu-latest
+    environment: agent
     timeout-minutes: 5
     permissions:
       contents: read
@@ -209,11 +273,22 @@ jobs:
           path: home
           persist-credentials: false
 
+      - name: Mint the agent App's token to read the Delivery repository
+        id: delivery-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ needs.context.outputs.delivery }}
+          permission-contents: read
+
       - name: Check out the Delivery repository's main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ needs.context.outputs.delivery }}
           ref: main
+          token: ${{ steps.delivery-token.outputs.token }}
           sparse-checkout: docs
           path: delivery
           persist-credentials: false
@@ -249,6 +324,7 @@ jobs:
   rule-tests:
     needs: context
     runs-on: ubuntu-latest
+    environment: agent
     timeout-minutes: 5
     permissions:
       contents: read
@@ -274,11 +350,22 @@ jobs:
           path: home
           persist-credentials: false
 
+      - name: Mint the agent App's token to read the Delivery repository
+        id: delivery-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ needs.context.outputs.delivery }}
+          permission-contents: read
+
       - name: Check out the Delivery repository's main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ needs.context.outputs.delivery }}
           ref: main
+          token: ${{ steps.delivery-token.outputs.token }}
           sparse-checkout: docs
           path: delivery
           persist-credentials: false
@@ -316,6 +403,7 @@ jobs:
   operations:
     needs: [context, devkit]
     runs-on: ubuntu-latest
+    environment: agent
     timeout-minutes: 5
     permissions:
       contents: read
@@ -341,11 +429,22 @@ jobs:
           path: home
           persist-credentials: false
 
+      - name: Mint the agent App's token to read the Delivery repository
+        id: delivery-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ needs.context.outputs.delivery }}
+          permission-contents: read
+
       - name: Check out the Delivery repository's main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ needs.context.outputs.delivery }}
           ref: main
+          token: ${{ steps.delivery-token.outputs.token }}
           sparse-checkout: docs
           path: delivery
           persist-credentials: false
@@ -391,6 +490,7 @@ jobs:
   catalog-reuse:
     needs: context
     runs-on: ubuntu-latest
+    environment: agent
     timeout-minutes: 5
     permissions:
       contents: read
@@ -415,11 +515,22 @@ jobs:
           path: home
           persist-credentials: false
 
+      - name: Mint the agent App's token to read the Delivery repository
+        id: delivery-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ needs.context.outputs.delivery }}
+          permission-contents: read
+
       - name: Check out the Delivery repository's main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ needs.context.outputs.delivery }}
           ref: main
+          token: ${{ steps.delivery-token.outputs.token }}
           sparse-checkout: docs
           path: delivery
           persist-credentials: false
@@ -437,12 +548,24 @@ jobs:
         if: inputs.kind == 'service'
         run: node home/product/scripts/reference-pin.ts home >> "$GITHUB_OUTPUT"
 
+      - name: Mint the agent App's token to read the Reference repository
+        id: reference-token
+        if: inputs.kind == 'service'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.reference.outputs.repository }}
+          permission-contents: read
+
       - name: Check out the Catalog at that tag
         if: inputs.kind == 'service'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ steps.reference.outputs.repository }}
           ref: ${{ steps.reference.outputs.tag }}
+          token: ${{ steps.reference-token.outputs.token }}
           sparse-checkout: catalog
           path: reference
           persist-credentials: false

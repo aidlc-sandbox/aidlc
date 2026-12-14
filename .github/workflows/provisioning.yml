@@ -1,14 +1,15 @@
-# Provisioning (ADR-0008): when a merge changes the repository manifest of a Delivery
-# repository, its stub sends `provisioning` here with the agent App's token, and every new
-# Target repository of the manifest is created. The dispatch is never trusted: it only names the
-# Delivery repository, and `validate`, which holds no secret, reads the manifest again from that
-# repository's protected `main`, validates it and finds every refusal before anything is created.
-# An existing repository name is an error, unless that repository is already a Target of the
-# same Delivery repository. `create`, in the `provisioning` environment, plans again with the
-# provisioning App's token, creates each repository with its first commit (the Devkit template
-# renamed without its example, the Contracts, the product's overlay), then applies the baseline
-# and writes the `agent` environment's secrets. It runs no Agent, and nothing starts when it
-# finishes: Code finds the repository when its story's Gate has passed.
+# Provisioning (ADR-0008): when a merge changes the repository manifest of a Delivery repository,
+# its stub sends `provisioning` here with the agent App's token, and every new Target repository
+# of the manifest is created. The dispatch is never trusted: it only names the Delivery
+# repository, and `validate`, which writes nothing (it reads with the agent App's read-only tokens
+# alone), reads the manifest again from that repository's protected `main`, validates it and finds
+# every refusal before anything is created. An existing repository name is an error, unless that
+# repository is already a Target of the same Delivery repository. `create`, in the `provisioning`
+# environment, plans again with the provisioning App's token, creates each repository with its
+# first commit (the Devkit template renamed without its example, the Contracts, the product's
+# overlay), then applies the baseline and writes the `agent` environment's secrets. It runs no
+# Agent, and nothing starts when it finishes: Code finds the repository when its story's Gate has
+# passed.
 name: provisioning
 
 on:
@@ -24,6 +25,7 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    environment: agent
     timeout-minutes: 10
     permissions:
       contents: read
@@ -53,11 +55,22 @@ jobs:
           TRIGGERING_ACTOR: ${{ github.triggering_actor }}
         run: node product/scripts/provisioning.ts dispatch
 
+      - name: Mint the agent App's token to read the Delivery and the Reference repositories
+        id: checkout-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.dispatch.outputs.delivery }},${{ steps.dispatch.outputs.reference_repository }}
+          permission-contents: read
+
       - name: Check out the Delivery repository at main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ steps.dispatch.outputs.delivery }}
           ref: main
+          token: ${{ steps.checkout-token.outputs.token }}
           path: .delivery
           persist-credentials: false
 
@@ -66,15 +79,27 @@ jobs:
         with:
           repository: ${{ steps.dispatch.outputs.reference_repository }}
           ref: ${{ steps.dispatch.outputs.reference_tag }}
+          token: ${{ steps.checkout-token.outputs.token }}
           path: .reference
           persist-credentials: false
+
+      # The Targets the manifest names may not exist yet, and a token cannot name a repository that
+      # does not: this one covers the organization, read-only.
+      - name: Mint the agent App's token to read the organization's repositories
+        id: plan-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-contents: read
 
       - name: Validate the manifest and plan the Target repositories
         id: plan
         env:
           AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
           DELIVERY: ${{ steps.dispatch.outputs.delivery }}
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.plan-token.outputs.token }}
         run: node product/scripts/provisioning.ts plan .delivery .reference "$RUNNER_TEMP/plan.json"
 
   create:

@@ -34,6 +34,18 @@ test("a job that runs the Claude Code CLI outside the agent environment is refus
   assert.deepEqual(rules("agent-without-environment.yml"), ["agent-environment"]);
 });
 
+test("a job in the agent environment that only mints read-only tokens needs no login guard; one that writes, spends or hands the key on does", () => {
+  const findings = checkWorkflowInvariants([fixture("reader-jobs.yml")]);
+  assert.deepEqual(
+    findings.map((f) => [f.rule, f.message.match(/job "([^"]+)"/)?.[1]]),
+    [
+      ["agent-login-guard", "writes"],
+      ["agent-login-guard", "spends"],
+      ["agent-login-guard", "unnamed"],
+    ],
+  );
+});
+
 test("an Agent job whose guard misses github.triggering_actor is refused", () => {
   assert.deepEqual(rules("agent-without-guard.yml"), ["agent-login-guard"]);
 });

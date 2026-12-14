@@ -7,11 +7,17 @@ security boundary is what an agent can reach:
 
 1. no secret in the agent's process: the subscription token is scrubbed from its shell and
    the App token is minted only on runners where no agent runs, after it ends or, to read a
-   Revision's reviews, before it starts (ADR-0007, amended on 2026-12-07);
-2. its inputs, the reference material and the product are read-only folders outside the
+   Revision's reviews, before it starts (ADR-0007, amended on 2026-12-07). The read-only token
+   with which the agent's job checks out the repositories it reads is revoked before the agent
+   starts (amended on 2026-12-14);
+2. no secret in a job that runs the Run's code: a check or a measure that builds a Target runs
+   code an agent wrote, which can read the runner's memory and every secret its job references.
+   A job before it, which builds nothing, reads what the build needs with the agent App's
+   read-only token and hands it over as an artifact (amended on 2026-12-14);
+3. its inputs, the reference material and the product are read-only folders outside the
    working tree (ADR-0009, ADR-0011);
-3. the runtime adapter checks the paths the agent changed before anything is published;
-4. the Gate.
+4. the runtime adapter checks the paths the agent changed before anything is published;
+5. the Gate.
 
 The agent definition's `tools` and `commands` keep the agent on its task and make it portable.
 They are not a sandbox.

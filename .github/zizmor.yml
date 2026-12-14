@@ -8,25 +8,32 @@
 rules:
   # Read-only tokens of the agent App over the whole organization: the Run's repositories (the
   # Delivery repository and its Targets) are known only once the manifest is read, and only
-  # those that exist can be named. The provisioning App's tokens create those repositories, so
-  # they cannot be named first, and carry the App's whole permission set, which holds only what
-  # creating and configuring a Run repository needs (ADR-0008).
+  # those that exist can be named; a token that only asks whether a repository exists reads
+  # metadata alone. The provisioning App's tokens create those repositories, so they cannot be
+  # named first, and carry the App's whole permission set, which holds only what creating and
+  # configuring a Run repository needs (ADR-0008). The adapter's read token for its checkouts
+  # is revoked by a step of its own before the Agent starts, not at the end of the job
+  # (ADR-0012), so the action's own revocation is skipped.
   github-app:
     ignore:
-      - agent.yml:271 # the Run's pull requests and issues, for a Revision, an amendment or the Retrospective
-      - agent.yml:287 # the Run's Actions artifacts, the Retrospective's transcripts
-      - evaluate.yml:115 # the Run, read to compute "next work"
-      - evidence.yml:108 # the Run, read for its evidence pack
+      - agent.yml:300 # the Run's pull requests and issues, for a Revision, an amendment or the Retrospective
+      - agent.yml:316 # the Run's Actions artifacts, the Retrospective's transcripts
+      - agent.yml:414 # `agent` revokes its checkout token before the Agent starts
+      - agent.yml:713 # `publish` revokes its checkout token before it renders the mocks
+      - evaluate.yml:126 # metadata only, to name which of the manifest's Targets exist
+      - evidence.yml:119 # the Run, read for its evidence pack
       - jira-mirror.yml:102 # the Run, read to mirror it in Jira
-      - report.yml:115 # the Run, read for its run report
+      - report.yml:127 # the Run, read for its run report
       - review.yml:147 # the pull request and the Run's reviewers, read for the Gate
       - preflight.yml:179 # the provisioning App's token minted read-only reads every Run repository the Preflight finds
-      - provisioning.yml:117 # the organization token creates the Target repositories
-      - provisioning.yml:121 # the same token's owner-wide scope
-      - provisioning.yml:157 # the new Targets' token configures them with the App's whole set
-      - start-run.yml:117 # the organization token creates the Delivery repository
-      - start-run.yml:121 # the same token's owner-wide scope
-      - start-run.yml:152 # the new Delivery repository's token configures it with the App's set
+      - provisioning.yml:94 # contents read, to plan the manifest's Targets, which may not exist yet
+      - provisioning.yml:142 # the organization token creates the Target repositories
+      - provisioning.yml:146 # the same token's owner-wide scope
+      - provisioning.yml:182 # the new Targets' token configures them with the App's whole set
+      - start-run.yml:94 # metadata only, to ask whether the Delivery repository exists
+      - start-run.yml:140 # the organization token creates the Delivery repository
+      - start-run.yml:144 # the same token's owner-wide scope
+      - start-run.yml:175 # the new Delivery repository's token configures it with the App's set
 
   # Every caller passes `secrets: inherit` because its callee runs in an environment whose
   # secrets arrive only that way, and no repository or organization secret exists for `inherit`
