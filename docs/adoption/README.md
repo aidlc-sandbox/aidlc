@@ -15,6 +15,9 @@ mechanism is in the [Product documentation](../how-it-works/README.md), every va
 
 ## Reading order
 
+Before anything else, whoever leads the move reads the [Early checks](early-checks.md): their
+answers can change the design, so they come before the setup is invested in.
+
 | You are | Read |
 | --- | --- |
 | Installing the Product (GitHub organization and Jira site administrators, DevOps) | [Prerequisites](prerequisites.md), [GitHub](github.md), [Jira](jira.md), [Runtime](runtime.md), then the [acceptance checklist](#acceptance-checklist) |
@@ -64,9 +67,8 @@ The first pass in the corporate environment, in this order. It turns Unverified 
 only marks into Verified ones, and corrects the steps that turn out wrong in the same pull
 request as the finding.
 
-1. **The Early checks of the Roadmap's Wave 0**, before the setup is invested in: each one
-   whose failure would change the design rather than a setting
-   ([Roadmap, Early checks](../roadmap.md#early-checks)).
+1. **The [Early checks](early-checks.md)**, before the setup is invested in: each one whose
+   failure would change the design rather than a setting, with its fallback and who decides.
 2. **Every Unverified and Corporate only step of this guide:**
    - [Prerequisites](prerequisites.md): steps 1 to 4, and 8;
    - [GitHub](github.md): steps 2, 4, 5, 7 and 9;

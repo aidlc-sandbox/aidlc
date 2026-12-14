@@ -37,7 +37,7 @@ flowchart LR
 | [3 Many runs](#wave-3-many-runs) | Several Bounded contexts build on each other through approved Contracts and the Catalog | Wave 1 (a pinned product tag, migration of stubs) and Wave 2 (existing target repositories) |
 | [4 Learning](#wave-4-learning) | The Product measures and corrects itself | At least one measured corporate Run; the `replay` runtime and the regression suite also need the usage budget measured |
 
-**Counts.** The register holds 83 rows: 9 Blockers, 18 Accepted risks, 50 Improvements (22 in
+**Counts.** The register holds 83 rows: 8 Blockers, 19 Accepted risks, 50 Improvements (22 in
 Wave 2, 2 in Wave 3, 4 in Wave 4, 22 Unscheduled) and 6 taken up. Each row appears once on this
 page.
 
@@ -60,58 +60,46 @@ declared deviation of the synthetic Devkit or a limit of the sandbox's free acco
 returns in the corporate environment by itself. It still gets a level: for a sandbox Blocker the
 action before production is to verify that it came back.
 
-**Promotion.** Some Improvements become Blockers only if a check fails. The rule is written next
-to the Cut: "promoted to Wave 0 if" the check fails. The first corporate Run applies them.
+**Promotion.** Some Improvements, and one Accepted risk, become Blockers only if a check fails.
+The rule is written next to the Cut: "promoted to Wave 0 if" the check fails; the
+[Early checks](adoption/early-checks.md) say who decides. The first corporate Run applies them.
 
 ## Wave 0, Before production
 
 The first corporate Run is safe and measurable. Four blocks, in this order: the Early checks,
-then the Blockers to build, the Adoption guide steps and the sandbox verifications.
+then the Blockers to build, the Adoption guide steps and the sandbox verifications. Most of it
+stays with the corporate environment, and
+[why](#what-stays-with-the-corporate-environment) is said once, at the end.
 
 ### Early checks
 
 Unverified items whose failure would change the design, not just a setting. They come first,
 before the corporate setup is invested in
-([acceptance checklist](adoption/README.md#acceptance-checklist), item 1). Every other Unverified
-or Corporate only step stays in the Adoption guide. A question an API can answer is a check of
-the [Preflight](how-it-works/preflight.md), not an Early check; the numbers stay as they were.
+([acceptance checklist](adoption/README.md#acceptance-checklist), item 1), and each is a
+procedure of the Adoption guide's [Early checks](adoption/early-checks.md): what to do, "Done
+when", and on a failure the fallback or promoted Cut and who decides. Every other Unverified or
+Corporate only step stays in the Adoption guide. A question an API can answer is a check of the
+[Preflight](how-it-works/preflight.md), not an Early check: 2 and 7 left the list for it, and
+the numbers stay as they were.
 
-1. The gate loop on `gh-aw` with `engine: copilot` ([Runtime](adoption/runtime.md), step 5).
-2. Now a check of the [Preflight](how-it-works/preflight.md), `engine.model-request`: one
-   request per alias through the Copilot CLI, whose `--model` errors on an alias the
-   organization's catalog lacks. That path has never run: the first corporate Preflight proves
-   it.
-3. A container engine for Quarkus Dev Services inside the `gh-aw` agent sandbox. The Product
-   gives the Code Agent none ([ticket 80][t80], [A service's build on `gh-aw`][t16]). Two routes
-   are probed ([What each route printed][routes]), and the choice is the company's: its
-   Security with whoever owns the runners, from where the runners run; the procedure is
-   [ticket 13][t13]'s. Until then a service's Code Agent on `gh-aw` cannot run the tests that
-   start containers in its own run: more red drafts and more Revisions, and no check lost, since
-   the Target's required checks run `./mvnw verify` on every pull request.
-4. Machine accounts and fine-grained tokens allowed under Enterprise Managed Users; if not, the
-   gate App fallback of ADR-0014 ([Prerequisites](adoption/prerequisites.md), step 4).
-5. One paid seat per Proxy reviewer ([Prerequisites](adoption/prerequisites.md), step 2).
-6. Jira "Send web request" to GitHub allowed, and the Automation quota of the company's plan
-   ([Prerequisites](adoption/prerequisites.md), step 3; [Jira](adoption/jira.md), step 7).
-7. Now a check of the [Preflight](how-it-works/preflight.md),
-   `home.reusable-workflows-access` ([GitHub](adoption/github.md), step 5).
-8. Northwind Lending's rules for repositories: one per microservice or not, the artifact
-   registry, how repositories are created.
-9. The size of the first real specification and its conformance to the format contract
-   ([Operating a Run](adoption/operating-a-run.md), step 1).
-10. Whether GitHub refuses an approval on a superseded commit, which closes the review window
-    ([taken up](#taken-up)). Proven in the sandbox; it stays here because a corporate ruleset or
-    permission may differ, and the first corporate Run repeats the call. The parameter that
-    carries the refusal, `dismiss_stale_reviews_on_push`, is the Preflight's
-    `gate.ruleset-stale-dismissal`.
-11. Legal review of `product/skills/PROVENANCE.md` and the licence notices.
+| Early check | Why only the corporate environment settles it |
+| --- | --- |
+| [1. The gate loop on Copilot][ec1] | The sandbox pays for no engine ([Spend or not][spend]) |
+| [3. A container engine for a service's build][ec3] | Where the runners run and what their network filters are the company's; the real path needs a paid engine |
+| [4. Machine accounts and fine-grained tokens][ec4] | The company's identity policy |
+| [5. A paid seat per Proxy reviewer][ec5] | The company's licences |
+| [6. Jira's call to GitHub and its quota][ec6] | The company's Jira policy and plan |
+| [8. The company's rules for repositories][ec8] | The company's own rules |
+| [9. The first real specification][ec9] | The sandbox's specification is synthetic |
+| [10. GitHub's refusal of a stale approval][ec10] | Proven in the sandbox ([taken up](#taken-up)), but a corporate ruleset or permission may differ |
+| [11. Legal review of the Skills' provenance][ec11] | The company's legal counsel |
+| [12. Who can edit the Automation rule][ec12] | Who administers the company's Jira; in the sandbox only the developer can edit the rule |
 
 ### Blockers to build
 
 | Cut | Why a Blocker |
 | --- | --- |
 | [A real Maven archetype and a real scaffolder][scope] | Corporate Targets must start from the company's templates |
-| [A dedicated repository for the workflow that receives the call from Jira][jira] | Whoever can edit the rule holds a token that can cancel runs and disable workflows of the home repository |
 | [The `gh-aw` adapter's reads of private repositories: its generated workflows check out the working, the Delivery and the Reference repositories with the workflow's own token][agents] | A Run on `gh-aw` in private repositories fails at its Agent's first checkout ([GitHub](adoption/github.md), step 9; [acceptance checklist](adoption/README.md#acceptance-checklist), item 7) |
 
 ### Adoption guide steps
@@ -133,6 +121,30 @@ and fails when it fails ([acceptance checklist](adoption/README.md#acceptance-ch
 | [Building the container image (`DEL-009`), **sandbox**][code] |
 | [Coverage of new and changed code only (`DEL-007`), **sandbox**: 80 % of the whole module instead][code] |
 
+### What stays with the corporate environment
+
+All of Wave 0 but the `gh-aw` adapter's reads of private repositories, which the sandbox can
+build. Each item, and why:
+
+- **The Early checks,** each for the reason its row gives.
+- **A real Maven archetype and a real scaffolder:** only the company has its templates; the
+  sandbox's Devkit is synthetic.
+- **The Actions actor policy:** it is the corporate organization's Actions policy, which the
+  sandbox's organization does not have to follow.
+- **The four sandbox verifications:** they come back with the company's Devkit and scaffolders.
+- **The Vertical slice on `gh-aw`, which is the acceptance pass:** `gh-aw` runs only on a billed
+  engine, and the sandbox pays for none ([Spend or not][spend]).
+- **What the acceptance pass inherits,** for the same reason:
+  - the Agent record measured on a real `gh-aw` execution ([ticket 02][w02]);
+  - a service's self-check building its overlays with the view's `kustomize` inside the firewall
+    ([ticket 07][w07]);
+  - a service's Code execution on `gh-aw` with an engine, and on a self-hosted runner if the
+    company has one ([ticket 08][w08]);
+  - the Preflight's model request through the Copilot CLI ([ticket 10][w10]);
+  - the reads of a private Delivery repository, of private Targets and of a private home
+    repository ([ticket 12][w12]), for another reason: the sandbox's Run repositories are
+    public, because GitHub Free enforces CODEOWNERS and rulesets only there.
+
 ## Wave 1, Operable
 
 Whoever runs the Product sees every failure and governs versions and configuration across Runs,
@@ -143,26 +155,27 @@ with no hidden manual work. Depends on Wave 0.
 Each is signed before production by the Role named, with its mitigation; this page names no
 person.
 
-| Cut | Mitigation until it is built | Signed by |
-| --- | --- | --- |
-| [A product tag pinned per run][agents] | One Run at a time; no change to `product/` during a Run | DevOps |
-| [A changed approval matrix reaching repositories that already exist][agents] | Regenerate CODEOWNERS and rulesets by hand | DevOps |
-| [An `agent` environment that admits only the refs the Product's events need: it admits the pull requests' merge refs][agents] | Only someone with push access to a Run repository can open a pull request whose workflow runs with the agent App's key, and push access already allows more ([GitHub](adoption/github.md), step 7) | Security |
-| [A home repository's `agent` environment that admits only `main`: it admits the pull requests' merge refs, for `test`'s read of the Reference repository][agents] | Only someone with write access to the home repository, the operator and the Proxy reviewers, can open a pull request whose workflow reads the agent App's key; the Run repositories' rulesets still require their owners' reviews ([GitHub](adoption/github.md), step 6) | Security |
-| [A drift check of the public-repository settings][agents] | "Done when" checks by hand; corporate repositories are private | DevOps |
-| [A check that a pull request body follows the template (the skill's self-check is the only guard)][review] | Reviewers read the Open questions against the Artifact | Tech Lead |
-| [AsyncAPI conformance checked by a script][code] | Checked by the reviewer at the Code Gate | Architect |
-| [An event when provisioning finishes][orch] | A manual dispatch | DevOps |
-| [A global limit on agents at once][orch] | The Run scope bounds the work; the organization's Copilot budget | DevOps |
-| [Migration of stubs][orch] | By hand | DevOps |
-| [A notice for a failed proposal beyond GitHub's own notification][orch] | GitHub's failed-run notification; a re-run | Tech Lead |
-| [A notification when the mirror fails][mirror] | Actions' failure email; the mirror is never a source of approval | DevOps |
-| [A status for a stopped Work item in Jira][jira] | The App's "Work item stopped" comment on the pull request | Tech Lead |
-| [Reading the Jira group as a second check of who holds a Role][jira] | The list of account ids in the environment file, reviewed when the group changes | Security |
-| [The Automation rule imported from a file][jira] | Built by hand from the Adoption guide's [Jira](adoption/jira.md) page | DevOps |
-| [Comments in Jira that belong to no Jira decision, and other people's comments][jira] | [Roles](adoption/roles.md) tells holders to put everything in the decision's comment | Product Manager |
-| [A notification built by the product when the path from Jira fails, and a count of Automation steps][jira] | The missing confirmation comment, the rule's audit log, a manual dispatch | DevOps |
-| [A script that checks the corporate setup: "done when" checks are by hand][docs] | "Done when" checks by hand | DevOps |
+| Cut | Mitigation until it is built | Signed by | Promoted to Wave 0 if |
+| --- | --- | --- | --- |
+| [A product tag pinned per run][agents] | One Run at a time; no change to `product/` during a Run | DevOps | |
+| [A changed approval matrix reaching repositories that already exist][agents] | Regenerate CODEOWNERS and rulesets by hand | DevOps | |
+| [An `agent` environment that admits only the refs the Product's events need: it admits the pull requests' merge refs][agents] | Only someone with push access to a Run repository can open a pull request whose workflow runs with the agent App's key, and push access already allows more ([GitHub](adoption/github.md), step 7) | Security | |
+| [A home repository's `agent` environment that admits only `main`: it admits the pull requests' merge refs, for `test`'s read of the Reference repository][agents] | Only someone with write access to the home repository, the operator and the Proxy reviewers, can open a pull request whose workflow reads the agent App's key; the Run repositories' rulesets still require their owners' reviews ([GitHub](adoption/github.md), step 6) | Security | |
+| [A drift check of the public-repository settings][agents] | "Done when" checks by hand; corporate repositories are private | DevOps | |
+| [A check that a pull request body follows the template (the skill's self-check is the only guard)][review] | Reviewers read the Open questions against the Artifact | Tech Lead | |
+| [AsyncAPI conformance checked by a script][code] | Checked by the reviewer at the Code Gate | Architect | |
+| [An event when provisioning finishes][orch] | A manual dispatch | DevOps | |
+| [A global limit on agents at once][orch] | The Run scope bounds the work; the organization's Copilot budget | DevOps | |
+| [Migration of stubs][orch] | By hand | DevOps | |
+| [A notice for a failed proposal beyond GitHub's own notification][orch] | GitHub's failed-run notification; a re-run | Tech Lead | |
+| [A notification when the mirror fails][mirror] | Actions' failure email; the mirror is never a source of approval | DevOps | |
+| [A dedicated repository for the workflow that receives the call from Jira][jira] | Only the Product's operators can edit the rule; the rule's audit log | Security | [Early check 12][ec12] finds other editors |
+| [A status for a stopped Work item in Jira][jira] | The App's "Work item stopped" comment on the pull request | Tech Lead | |
+| [Reading the Jira group as a second check of who holds a Role][jira] | The list of account ids in the environment file, reviewed when the group changes | Security | |
+| [The Automation rule imported from a file][jira] | Built by hand from the Adoption guide's [Jira](adoption/jira.md) page | DevOps | |
+| [Comments in Jira that belong to no Jira decision, and other people's comments][jira] | [Roles](adoption/roles.md) tells holders to put everything in the decision's comment | Product Manager | |
+| [A notification built by the product when the path from Jira fails, and a count of Automation steps][jira] | The missing confirmation comment, the rule's audit log, a manual dispatch | DevOps | |
+| [A script that checks the corporate setup: "done when" checks are by hand][docs] | "Done when" checks by hand | DevOps | |
 
 ## Wave 2, Wider reach
 
@@ -175,7 +188,7 @@ Improvements.
 | [Only one epic goes beyond Planning][scope] | |
 | [An epic without a user interface, which skips Design, is not carried to code][scope] | |
 | [A specification larger than a context window][scope] | Early check 9 finds that it does not fit |
-| [Extending an existing target repository][scope] | |
+| [Extending an existing target repository][scope] | [Early check 8][ec8] finds that only the company's own process may create repositories |
 | [A Target added after its stories exist][consistency] | |
 | [A Retrospective of a Run too large for one execution][retro] | |
 | **Specification and inputs** | |
@@ -309,11 +322,23 @@ level until the first corporate Run revises it.
 [roadmap]: ../.scratch/release-1/cuts.md#roadmap
 [outofscope]: ../.scratch/release-1/map.md#out-of-scope
 [t41]: ../.scratch/release-1/issues/41-enterprise-roadmap-from-the-cuts.md
-[t80]: ../.scratch/release-1/issues/80-gh-aw-code-agent-has-no-container-engine.md
 [t14]: ../.scratch/sandbox-before-production/issues/14-probe-awf-without-an-engine.md
-[t16]: ../.scratch/sandbox-before-production/issues/16-a-services-build-on-gh-aw.md
-[t13]: ../.scratch/wave-0-sandbox/issues/13-the-early-checks-as-a-procedure.md
 [window]: ../.scratch/sandbox-before-production/issues/05-closing-the-review-window.md
-[routes]: ../.scratch/sandbox-before-production/assets/14-what-each-route-printed.md
 [slice]: ../.scratch/release-1/issues/74-run-the-vertical-slice.md
 [retroslice]: ../.scratch/evaluation-stage/issues/08-the-retrospective-of-the-vertical-slice.md
+[ec1]: adoption/early-checks.md#1-the-gate-loop-on-copilot
+[ec3]: adoption/early-checks.md#3-a-container-engine-for-a-services-build
+[ec4]: adoption/early-checks.md#4-machine-accounts-and-fine-grained-tokens
+[ec5]: adoption/early-checks.md#5-a-paid-seat-per-proxy-reviewer
+[ec6]: adoption/early-checks.md#6-jiras-call-to-github-and-its-quota
+[ec8]: adoption/early-checks.md#8-the-companys-rules-for-repositories
+[ec9]: adoption/early-checks.md#9-the-first-real-specification
+[ec10]: adoption/early-checks.md#10-githubs-refusal-of-a-stale-approval
+[ec11]: adoption/early-checks.md#11-legal-review-of-the-skills-provenance
+[ec12]: adoption/early-checks.md#12-who-can-edit-the-automation-rule
+[spend]: ../.scratch/sandbox-before-production/issues/03-spend-or-not.md
+[w02]: ../.scratch/wave-0-sandbox/issues/02-the-agent-record-on-gh-aw.md
+[w07]: ../.scratch/wave-0-sandbox/issues/07-deployment-overlays-in-a-services-self-check.md
+[w08]: ../.scratch/wave-0-sandbox/issues/08-a-services-build-on-gh-aw.md
+[w10]: ../.scratch/wave-0-sandbox/issues/10-the-preflight-workflow-model-request-jira-and-proof.md
+[w12]: ../.scratch/wave-0-sandbox/issues/12-reads-of-private-repositories.md

@@ -49,8 +49,29 @@ The procedure does not point to the Preflight: no reading has two names.
 
 **Blocked by:** 08, 10, 11
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] One procedure per remaining Early check, each with "Done when", fallback and decider
-- [ ] The Roadmap's Wave 0 states each corporate item's reason once; the Accepted risk and its promotion; the counts
-- [ ] The register of cuts' Relay row; `docs/adoption/jira.md`, step 5
+- [x] One procedure per remaining Early check, each with "Done when", fallback and decider
+- [x] The Roadmap's Wave 0 states each corporate item's reason once; the Accepted risk and its promotion; the counts
+- [x] The register of cuts' Relay row; `docs/adoption/jira.md`, step 5
+
+## Comments
+
+**2026-12-14, resolved.** Documentation only.
+
+- **The procedure** is a new page of the Adoption guide, `docs/adoption/early-checks.md`, named
+  first in its reading order and in item 1 of its acceptance checklist. It keeps the Roadmap's
+  numbers (1, 3, 4, 5, 6, 8, 9, 10, 11 and the new 12) and names no Preflight check. Each check
+  says what to do, "Done when", what applies on a failure and who decides, and its mark.
+- **The Roadmap.** Its Early checks are a table that links each procedure and says, once, why only
+  the corporate environment settles it. A new last section of Wave 0, "What stays with the
+  corporate environment", gives the reason for every other corporate item, the acceptance pass's
+  inheritance from tickets 02, 07, 08, 10 and 12 included. The Jira Cut moved to the Accepted
+  risks, signed by Security, with a new column "Promoted to Wave 0 if"; the counts are 8
+  Blockers and 19 Accepted risks.
+- **Beyond the ticket:** Early check 8's failure promotes the Wave 2 Cut "Extending an existing
+  target repository" when only the company's own process may create repositories; the Roadmap
+  says so next to the Cut. The Adoption guide's and `agents-and-runtimes.md`'s links to an Early
+  check point to its procedure.
+- **Verified:** `npm run check`, and a local check of every relative link and anchor of the
+  changed pages. Nothing here runs live: every check is the first corporate Run's.

@@ -57,8 +57,8 @@ step 8).
 - **Done when:** the plan is Standard or Premium, a Jira administrator with Administer Jira is
   named for [Jira](jira.md), and the company's Jira policy allows a rule to call
   `https://api.github.com`.
-- **Corporate only.** That the call is allowed, and the quota of the company's plan, are Early
-  check 6 of the [Roadmap](../roadmap.md#early-checks).
+- **Corporate only.** That the call is allowed, and the quota of the company's plan, are
+  [Early check 6](early-checks.md#6-jiras-call-to-github-and-its-quota).
 
 ### 4. Machine accounts and fine-grained tokens allowed
 
@@ -71,7 +71,7 @@ the organization ([Tokens](#tokens)).
   approved.
 - **Unverified.** Under Enterprise Managed Users a machine account must come from the identity
   provider. If the policy forbids such accounts, ADR-0014 names the fallback, a gate App; this
-  is Early check 4 of the [Roadmap](../roadmap.md#early-checks).
+  is [Early check 4](early-checks.md#4-machine-accounts-and-fine-grained-tokens).
 
 ### 5. The accounts of the Product
 
@@ -145,9 +145,10 @@ ecosystems ([Agents and Runtimes](../how-it-works/agents-and-runtimes.md#portabi
   the `deployment` check and the agent jobs, and the schemas mirrored. A self-hosted runner, if
   the company requires one, has Chrome (or `CHROME` naming it), systemd and a rootless Podman, or
   another container engine that is no more than an unprivileged user, named in `DOCKER_HOST`.
-  On `gh-aw` the Product gives a service's build no container engine, and the route is Early
-  check 3 of the [Roadmap](../roadmap.md#early-checks); a self-hosted runner's home and the place
-  of its Java's `cacerts` are checked there too, since the generated workflow names GitHub's
+  On `gh-aw` the Product gives a service's build no container engine, and the route is
+  [Early check 3](early-checks.md#3-a-container-engine-for-a-services-build); a self-hosted
+  runner's home and the place of its Java's `cacerts` are checked there too, since the generated
+  workflow names GitHub's
   ([Agents and Runtimes](../how-it-works/agents-and-runtimes.md#a-services-build-on-gh-aw)).
 - **Unverified.** The acceptance pass proves it: a Code Agent on a service and one on an app
   each build green in their own run on `gh-aw`, behind the firewall.
