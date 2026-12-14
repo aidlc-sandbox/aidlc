@@ -77,7 +77,7 @@ export function evaluateCheck(check: Check, context: PreflightContext, reads: Re
     return { ...head, outcome: "not configured", detail: `set ${missing.map((m) => `\`${m}\``).join(", ")} in the environment file` };
   }
   if (check.secret !== undefined && context.executor === "command") {
-    return { ...head, outcome: "check by hand", detail: `it reads with ${check.secret}: run the preflight workflow with ${check.id}` };
+    return { ...head, outcome: "check by hand", detail: `run the preflight workflow with ${check.id}: it reads with ${check.secret}` };
   }
   const step = check.evaluate(context, new Reader(reads));
   return "need" in step ? { need: [...new Set(step.need)] } : { ...head, ...step };
@@ -202,6 +202,20 @@ function bodyOf(path: string, answer: Answer, refusal: Refusal): unknown {
   throw new Settled({ outcome: "check by hand", detail: `GitHub ${why} \`GET ${path}\` (${answer.status}): ${refusal.byHand}` });
 }
 
+/** Runs `read` on every item, so that the reads all of them still need are asked for at once. */
+function eachRead<T>(items: readonly T[], read: (item: T) => void): void {
+  const pending: string[] = [];
+  for (const item of items) {
+    try {
+      read(item);
+    } catch (thrown) {
+      if (!(thrown instanceof Pending)) throw thrown;
+      pending.push(...thrown.paths);
+    }
+  }
+  if (pending.length > 0) throw new Pending(pending);
+}
+
 function settle(evaluate: Check["evaluate"]): Check["evaluate"] {
   return (context, reader) => {
     try {
@@ -260,6 +274,8 @@ function rolesWithJiraHolders(environment: unknown): string[] {
   });
 }
 
+const hasJiraHolders = (environment: unknown): boolean => rolesWithJiraHolders(environment).length > 0;
+
 const isPublic = (environment: unknown): boolean => valueAt(environment, "github.new_repository_visibility") === "public";
 
 /** The fields the model token of the `agent` environment follows. */
@@ -275,10 +291,20 @@ function exactNames(what: string, expected: readonly string[], actual: readonly 
 }
 
 /**
+ * A repository, read before anything under it: GitHub answers 404 for a private repository the
+ * token cannot see, so a 404 here is `check by hand`, and a 404 under it then means absent.
+ */
+function visibleRepository(reader: Reader, repository: string): unknown {
+  const path = `/repos/${repository}`;
+  return reader.body(path, { byHand: `${repository} does not exist or this token cannot see it: ${ghApi(path)}`, notFoundIsRefusal: true });
+}
+
+/**
  * An environment of a repository: it exists, it admits only the branches its policy names, among
  * them `branches` (all of them, and nothing else, when `exact`), and it holds exactly `secrets`.
  */
 function environmentProblems(reader: Reader, repository: string, name: string, secrets: readonly string[], branches: readonly string[], exact: boolean): string[] {
+  visibleRepository(reader, repository);
   const path = `/repos/${repository}/environments/${name}`;
   const environment = reader.body(path, { byHand: ghApi(path), absent: `${repository} has no environment \`${name}\`` });
   const problems: string[] = [];
@@ -299,11 +325,19 @@ function environmentProblems(reader: Reader, repository: string, name: string, s
   return problems;
 }
 
+/** No secret at the level of the organization or the repository: every credential is an environment secret. */
+function noSecrets(reader: Reader, path: string, level: string): Verdict {
+  const body = reader.body(path, { byHand: ghApi(path), notFoundIsRefusal: true });
+  const names = list(field(body, "secrets")).map((s) => String(field(s, "name")));
+  const count = Number(field(body, "total_count") ?? names.length);
+  return verdictOf(count > 0 ? [`${count} ${level} secrets (${names.join(", ")}); every credential is an environment secret of the home repository`] : [], "none");
+}
+
 const JIRA_SECRETS = ["JIRA_API_TOKEN", "JIRA_EMAIL"];
 const PROXY_REVIEWER_TOKEN = "PROXY_REVIEWER_TOKEN";
 
 /** A home environment: the secrets it holds, from the environment file, and `main` admitted. */
-function homeEnvironmentCheck(name: string, line: string, secrets: (environment: unknown) => string[], options: Pick<Check, "appliesTo"> & { needs: (environment: unknown) => string[] }): Check {
+function homeEnvironmentCheck(name: string, line: number, secrets: (environment: unknown) => string[], options: Pick<Check, "appliesTo"> & { needs: (environment: unknown) => string[] }): Check {
   return {
     id: `home.${name}-environment`,
     owner: "operator",
@@ -325,7 +359,7 @@ function expirationTime(header: string): string {
 // The Run repositories: Delivery repositories found by their stub, which calls the home
 // repository and names no Delivery repository, and the Targets whose stub names one of them.
 
-/** A Target's kind, in the `kind:` its checks overlay passes to the home repository. */
+/** A Target's checks overlay, whose `kind:` gives the Target's kind to the home repository. */
 const CHECKS_OVERLAY = ".github/workflows/checks.yml";
 
 type RunRepository = { name: string; kind: RepositoryKind };
@@ -340,16 +374,7 @@ function runRepositories(context: PreflightContext, reader: Reader): RunReposito
     const body = reader.optional(`/repos/${org}/${repository}/contents/${path}`, { byHand: ghApi(`/repos/${org}/${repository}/contents/${path}`), notFoundIsRefusal: false });
     return body === null ? null : decoded(body);
   };
-  const pending: string[] = [];
-  for (const name of names) {
-    try {
-      stubs.set(name, text(name, STUB));
-    } catch (thrown) {
-      if (!(thrown instanceof Pending)) throw thrown;
-      pending.push(...thrown.paths);
-    }
-  }
-  if (pending.length > 0) throw new Pending(pending);
+  eachRead(names, (name) => stubs.set(name, text(name, STUB)));
   const deliveries = names.filter((name) => isDeliveryStub(stubs.get(name) ?? null, context.home));
   const targets = names.filter((name) => {
     const stub = stubs.get(name) ?? null;
@@ -397,16 +422,7 @@ function runRepositoriesCheck(id: string, verifies: string, problems: (context: 
       const repositories = runRepositories(context, reader);
       if (repositories.length === 0) return { outcome: "ok", detail: "no Run repository exists yet" };
       const found: string[] = [];
-      const pending: string[] = [];
-      for (const repository of repositories) {
-        try {
-          found.push(...problems(context, reader, repository).map((p) => `\`${repository.name}\`: ${p}`));
-        } catch (thrown) {
-          if (!(thrown instanceof Pending)) throw thrown;
-          pending.push(...thrown.paths);
-        }
-      }
-      if (pending.length > 0) throw new Pending(pending);
+      eachRead(repositories, (repository) => found.push(...problems(context, reader, repository).map((p) => `\`${repository.name}\`: ${p}`)));
       return verdictOf(found, `${repositories.length} Run repositories ${ok}`);
     }),
   };
@@ -571,7 +587,7 @@ export const CATALOG: readonly Check[] = [
     owner: "organization-owner",
     verifies: "Adoption guide: Prerequisites, step 5; setup checklist, line 3",
     needs: (environment) => [ORGANIZATION, ...rolesWithJiraHolders(environment).flatMap((role) => [`roles.${role}.jira_account_ids`, `roles.${role}.proxy_reviewer`, `roles.${role}.team`])],
-    appliesTo: (environment) => rolesWithJiraHolders(environment).length > 0,
+    appliesTo: hasJiraHolders,
     evaluate: settle((context, reader) => {
       const org = organization(context);
       const problems: string[] = [];
@@ -627,11 +643,7 @@ export const CATALOG: readonly Check[] = [
     verifies: "Adoption guide: GitHub, step 6; setup checklist, line 9",
     needs: () => [ORGANIZATION],
     evaluate: settle((context, reader) => {
-      const path = `/orgs/${organization(context)}/actions/secrets`;
-      const body = reader.body(path, { byHand: ghApi(path), notFoundIsRefusal: true });
-      const names = list(field(body, "secrets")).map((s) => String(field(s, "name")));
-      const count = Number(field(body, "total_count") ?? names.length);
-      return verdictOf(count > 0 ? [`${count} organization secrets (${names.join(", ")}); every credential is an environment secret of the home repository`] : [], "none");
+      return noSecrets(reader, `/orgs/${organization(context)}/actions/secrets`, "organization");
     }),
   },
   {
@@ -682,19 +694,20 @@ export const CATALOG: readonly Check[] = [
     verifies: "Adoption guide: GitHub, step 4; setup checklist, line 12",
     needs: () => [ORGANIZATION],
     evaluate: settle((context, reader) => {
+      visibleRepository(reader, context.home);
       const path = `/repos/${context.home}/actions/variables/AIDLC_ENVIRONMENT`;
       const body = reader.body(path, { byHand: ghApi(path), absent: `${context.home} has no variable AIDLC_ENVIRONMENT` });
       return verdictOf(differences({ value: context.environmentName }, body), `\`${context.environmentName}\``);
     }),
   },
-  homeEnvironmentCheck("agent", "13", (environment) => agentSecrets(environment), { needs: (environment) => [ORGANIZATION, ...runtimeFields(environment)] }),
-  homeEnvironmentCheck("provisioning", "13", (environment) => [...agentSecrets(environment), "PROVISIONING_CLIENT_ID", "PROVISIONING_PRIVATE_KEY"], {
+  homeEnvironmentCheck("agent", 13, (environment) => agentSecrets(environment), { needs: (environment) => [ORGANIZATION, ...runtimeFields(environment)] }),
+  homeEnvironmentCheck("provisioning", 13, (environment) => [...agentSecrets(environment), "PROVISIONING_CLIENT_ID", "PROVISIONING_PRIVATE_KEY"], {
     needs: (environment) => [ORGANIZATION, ...runtimeFields(environment)],
   }),
-  homeEnvironmentCheck("jira", "13", () => JIRA_SECRETS, { needs: () => [ORGANIZATION, "jira.site"] }),
-  homeEnvironmentCheck("gate", "13", () => [...JIRA_SECRETS, PROXY_REVIEWER_TOKEN], {
+  homeEnvironmentCheck("jira", 13, () => JIRA_SECRETS, { needs: () => [ORGANIZATION, "jira.site"] }),
+  homeEnvironmentCheck("gate", 13, () => [...JIRA_SECRETS, PROXY_REVIEWER_TOKEN], {
     needs: () => [ORGANIZATION, "jira.site"],
-    appliesTo: (environment) => rolesWithJiraHolders(environment).length > 0,
+    appliesTo: hasJiraHolders,
   }),
   {
     id: "home.repository-secrets",
@@ -702,11 +715,7 @@ export const CATALOG: readonly Check[] = [
     verifies: "Adoption guide: GitHub, step 6; setup checklist, line 9",
     needs: () => [ORGANIZATION],
     evaluate: settle((context, reader) => {
-      const path = `/repos/${context.home}/actions/secrets`;
-      const body = reader.body(path, { byHand: ghApi(path), notFoundIsRefusal: true });
-      const names = list(field(body, "secrets")).map((s) => String(field(s, "name")));
-      const count = Number(field(body, "total_count") ?? names.length);
-      return verdictOf(count > 0 ? [`${count} repository secrets (${names.join(", ")}); every credential is an environment secret`] : [], "none");
+      return noSecrets(reader, `/repos/${context.home}/actions/secrets`, "repository");
     }),
   },
   {
@@ -714,10 +723,12 @@ export const CATALOG: readonly Check[] = [
     owner: "operator",
     verifies: "Adoption guide: GitHub, step 5",
     needs: () => [ORGANIZATION, "github.new_repository_visibility"],
-    appliesTo: (environment) => !isPublic(environment),
     evaluate: settle((context, reader) => {
-      const repository = reader.body(`/repos/${context.home}`, { byHand: ghApi(`/repos/${context.home}`), notFoundIsRefusal: true });
-      if (field(repository, "visibility") === "public") return { outcome: "ok", detail: "the home repository is public: its reusable workflows are reachable from every repository" };
+      const visibility = field(visibleRepository(reader, context.home), "visibility");
+      if (visibility === "public") return { outcome: "ok", detail: "the home repository is public: its reusable workflows are reachable from every repository" };
+      if (isPublic(context.environment)) {
+        return { outcome: "fail", detail: `the home repository is ${String(visibility)} and new Run repositories are public: a public repository cannot call a ${String(visibility)} repository's workflows` };
+      }
       const path = `/repos/${context.home}/actions/permissions/access`;
       const level = field(reader.body(path, { byHand: ghApi(path), notFoundIsRefusal: true }), "access_level");
       return level === "organization" || level === "enterprise"
@@ -734,7 +745,7 @@ export const CATALOG: readonly Check[] = [
       const repository = `${organization(context)}/${String(valueAt(context.environment, "github.reference_repository"))}`;
       const tag = String(valueAt(context.environment, "github.reference_tag"));
       const repo = `/repos/${repository}`;
-      reader.body(repo, { byHand: ghApi(repo), absent: `there is no repository ${repository}, or this token cannot see it` });
+      visibleRepository(reader, repository);
       const [, rulesets] = reader.bodies([`${repo}/git/ref/tags/${tag}`, `${repo}/rulesets?per_page=100`], {
         byHand: ghApi(`${repo}/git/ref/tags/${tag}`),
         absent: `${repository} has no tag ${tag}, which the environment file pins`,
@@ -789,7 +800,7 @@ export const CATALOG: readonly Check[] = [
     owner: "security",
     verifies: "Adoption guide: Prerequisites, Tokens; setup checklist, line 13",
     needs: (environment) => [ORGANIZATION, ...rolesWithJiraHolders(environment).map((role) => `roles.${role}.proxy_reviewer`)],
-    appliesTo: (environment) => rolesWithJiraHolders(environment).length > 0,
+    appliesTo: hasJiraHolders,
     secret: PROXY_REVIEWER_TOKEN,
     evaluate: settle((context, reader) => {
       const [answer] = reader.answers([asSecret(PROXY_REVIEWER_TOKEN, "/user")]);

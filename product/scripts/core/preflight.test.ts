@@ -464,10 +464,19 @@ test("a repository secret of the home repository is a fail", () => {
   assert.equal(run("home.repository-secrets", one).outcome, "fail");
 });
 
-test("the reusable workflows' access applies to private Run repositories, and a private home repository must open it to the organization", () => {
-  assert.equal(applies(check("home.reusable-workflows-access"), sandbox), false);
+test("a public home repository's reusable workflows are reachable from every repository", () => {
+  assert.equal(run("home.reusable-workflows-access").outcome, "ok");
+});
+
+test("a private home repository cannot serve public Run repositories", () => {
+  const answers = { ...world(), [HOME]: ok({ visibility: "private" }), [`${HOME}/actions/permissions/access`]: ok({ access_level: "organization" }) };
+  const result = run("home.reusable-workflows-access", answers);
+  assert.equal(result.outcome, "fail");
+  assert.match(result.detail, /public/);
+});
+
+test("a private home repository must open its reusable workflows to the organization's private Run repositories", () => {
   const ctx = context({ environment: withVisibility("private") });
-  assert.equal(run("home.reusable-workflows-access", world(), ctx).outcome, "ok");
   const privateHome = { ...world(), [HOME]: ok({ visibility: "private" }), [`${HOME}/actions/permissions/access`]: ok({ access_level: "none" }) };
   const result = run("home.reusable-workflows-access", privateHome, ctx);
   assert.equal(result.outcome, "fail");
@@ -613,14 +622,14 @@ test("a selection runs one check by id, one owner's checks, or all of them, only
   assert.ok(operator.length > 0 && operator.every((c) => c.owner === "operator"));
   const all = selectChecks({}, sandbox).map((c) => c.id);
   assert.ok(all.includes("github.interaction-limit"));
-  assert.ok(!all.includes("home.reusable-workflows-access"));
+  assert.ok(all.includes("home.reusable-workflows-access"));
   assert.ok(!selectChecks({}, withVisibility("private")).map((c) => c.id).includes("github.interaction-limit"));
 });
 
 test("an unknown id or owner is refused, and a check asked by id that does not apply says so", () => {
   assert.throws(() => selectChecks({ id: "github.nothing" }, sandbox), /github\.nothing/);
   assert.throws(() => selectChecks({ owner: "nobody" }, sandbox), /nobody/);
-  assert.throws(() => selectChecks({ id: "home.reusable-workflows-access" }, sandbox), /does not apply/);
+  assert.throws(() => selectChecks({ id: "github.interaction-limit" }, withVisibility("private")), /does not apply/);
 });
 
 test("on corporate.yaml every check that applies is not configured, without a single read", () => {
@@ -660,4 +669,14 @@ test("the Preflight is red on any fail or not configured, and check by hand does
 test("a pipe in a detail does not break the report's table", () => {
   const report = preflightReport([{ ...result("a", "fail"), detail: "x | y" }]);
   assert.match(report.markdown, /x \\\| y/);
+});
+
+test("a 404 on a repository the token cannot see is check by hand, not a fail of what lies under it", () => {
+  const hidden = { ...world(), [HOME]: notFound, [`${HOME}/environments/agent`]: notFound, [`${HOME}/actions/variables/AIDLC_ENVIRONMENT`]: notFound };
+  for (const id of ["home.agent-environment", "home.environment-variable", "home.reusable-workflows-access"]) {
+    const result = run(id, hidden);
+    assert.equal(result.outcome, "check by hand", id);
+    assert.match(result.detail, /does not exist or this token cannot see it/, id);
+  }
+  assert.equal(run("reference.pinned-tag", { ...world(), [REF]: notFound }).outcome, "check by hand");
 });

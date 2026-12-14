@@ -30,8 +30,7 @@ Each check has:
 - **what it verifies**: a step of the [Adoption guide](../adoption/README.md) or a line of the
   sandbox's [setup checklist](../../product/config/environments/setup-checklist.md);
 - **when it applies**, from the environment file. The interaction limit and the fork approval
-  apply only where `github.new_repository_visibility` is `public`. The reusable workflows'
-  access applies only where it is not. The Proxy reviewers' checks and the `gate` environment
+  apply only where `github.new_repository_visibility` is `public`. The Proxy reviewers' checks and the `gate` environment
   apply only where a Role has holders in Jira. A check that does not apply is left out of the
   run.
 
@@ -41,7 +40,7 @@ A check has one of four outcomes:
 | --- | --- |
 | `ok` | GitHub answered, and the setting is what the Product requires. |
 | `fail` | GitHub answered, and the setting differs. A credential or setting that has expired, or expires within 30 days, is a `fail` too, with its date and its renewal command. |
-| `check by hand` | The caller's token was refused (a 403, or a 404 that means one), or the setting has no API. The detail gives the command or the place to look. It is never `ok`. |
+| `check by hand` | The caller's token was refused (a 403, or a 404 that means one), or the setting has no API. The detail gives the command or the place to look. It is never `ok`. GitHub answers 404 for a private repository the token cannot see, so a repository is read before anything under it, and only then does a 404 mean "absent". |
 | `not configured` | A value the check needs is `null` in the environment file. Nothing is read. |
 
 The Preflight is red when any check is `fail` or `not configured`, and green otherwise. A
@@ -63,9 +62,10 @@ catalog.
 - **The home repository:** `AIDLC_ENVIRONMENT` names the environment file being checked. Its
   four environments each admit `main` and hold exactly their secrets, with the model token
   following `runtime` and `engine`, as provisioning writes it
-  ([Starting a Run](repositories.md#starting-a-run)). It has no repository secret. Where the
-  Run repositories are private, its reusable workflows are reachable from the organization
-  (the Roadmap's Early check 7).
+  ([Starting a Run](repositories.md#starting-a-run)). It has no repository secret. Its reusable workflows are reachable
+  from the Run repositories (the Roadmap's Early check 7): a public home repository serves
+  every repository, a private or internal one opens its access to the organization, and serves
+  no public Run repository.
 - **The Reference repository:** the pinned tag exists, and an active tag ruleset forbids
   moving or deleting it.
 - **Every Run repository.** The Preflight finds a Delivery repository by its stub, which calls

@@ -38,8 +38,35 @@ It does not repeat what `test` and `npm run check` already check. `start-run` do
 
 **Blocked by:** none. By the order of work, after 08.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Core tests cover every outcome, the applicability rule, the exact comparison of permissions and of the baseline, and the expiry window
-- [ ] Live on the sandbox: the command with the developer's token; with a token that cannot read the organization, `check by hand`, never `ok`; on `corporate.yaml`, `not configured` throughout without breaking
-- [ ] Product documentation: a page on the Preflight under `docs/how-it-works/`, linking the generated reference page
+- [x] Core tests cover every outcome, the applicability rule, the exact comparison of permissions and of the baseline, and the expiry window
+- [x] Live on the sandbox: the command with the developer's token; with a token that cannot read the organization, `check by hand`, never `ok`; on `corporate.yaml`, `not configured` throughout without breaking
+- [x] Product documentation: a page on the Preflight under `docs/how-it-works/`, linking the generated reference page
+
+## Comments
+
+- **Built:** `product/scripts/core/preflight.ts` (the catalog of 24 checks, evaluated over a
+  snapshot of GitHub's GET answers, asking for the paths it still needs), its 58 tests, the
+  command `product/scripts/preflight.ts`, and `docs/how-it-works/preflight.md`. The environment
+  file gained `github.provisioning_app`, the slug the provisioning App's check reads.
+- **Verified live on 2026-12-14, with the command:**
+  1. With the developer's token on `sandbox`: red, with 2 `fail`, 1 `check by hand` (the Proxy
+     reviewer's token, which needs the workflow) and 21 `ok`. Both fails are real:
+     - `github.provisioning-app`: the extra `secrets: write`, which ticket 10 removes;
+     - `runs.settings`: `depreciation` gives no write access to `product-steward`. The team
+       was added on 2026-12-11, after the repository was created on 2026-12-10, so its Role is
+       a code owner there without access. This is left for the developer to fix: it is an
+       action on a Run repository.
+  2. With the Proxy reviewer's dispatch token, which cannot read the organization: 0 `fail`,
+     20 `check by hand`, 4 `ok`. Each `ok` is a public read the token really made: that the
+     organization exists, the public home repository, the Reference tag and its ruleset, and
+     the public rulesets' stale-review dismissal. A non-admin token sees no bypass actors, so
+     `runs.ruleset` is `check by hand` there.
+  3. On `corporate.yaml`: 22 `not configured`, no read made, red, no error.
+- **Not verified live:** the expiry of the Proxy reviewer's token. Its evaluation is tested in
+  the core, but only the workflow of ticket 10 reads with that secret. A 404 that hides a
+  private repository is tested in the core only: every sandbox repository is public.
+- **Review:** the two-axis review found that a 404 under a private repository was a false
+  `fail`. Every check now reads the repository first, where a 404 is `check by hand`, and Early
+  check 7's check follows the home repository's own visibility.
