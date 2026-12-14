@@ -535,6 +535,15 @@ test("planted case 4: the exception is pending outside the Run scope, wrong when
     }),
   ).plantedCases[3]!;
   assert.deepEqual([leftTheScope.outcome, leftTheScope.facts.at(-1)], ["right", "Tests carry DEP-BR-003, DEP-EX-01."]);
+
+  const leftTheScopeUntested = runReport(
+    snapshot((s) => {
+      inScope(story, "class T { @Test void dep_BR_003_inFull() {} }")(s);
+      deliveryText(s, "docs/run.yaml", "- DEP-E01\n");
+      s.history = { ...s.history, pullRequests: [...s.history.pullRequests, merged(SERVICE, 5, "aidlc/code/DEP-E02-S01", "code-service", "2026-12-09T10:00:00Z", "2026-12-09T11:00:00Z", 12)] };
+    }),
+  ).plantedCases[3]!;
+  assert.deepEqual([leftTheScopeUntested.outcome, leftTheScopeUntested.facts.at(-1)], ["wrong", "No test carries DEP-EX-01."]);
 });
 
 test("cases 3 and 5 are checked by hand; an environment with no key reports none", () => {
