@@ -99,6 +99,14 @@ test("a status function is allowed next to the job's own guard, never on a job t
   assert.deepEqual(findings.map((f) => `${f.rule} ${f.message}`), ['agent-login-guard Agent job "after" carries no login guard on github.actor and github.triggering_actor']);
 });
 
+test("a job skipped by its own condition skips every job after it that neither repeats the condition nor says a status function", () => {
+  const findings = checkWorkflowInvariants([fixture("skip-propagates.yml")]);
+  assert.deepEqual(findings.map((f) => `${f.rule} ${f.message}`), [
+    'skip-propagates job "operations" is skipped whenever "sources" is (inputs.kind == \'service\'): repeat the condition or say a status function',
+    'skip-propagates job "ready" is skipped whenever "sources" is (inputs.kind == \'service\'): repeat the condition or say a status function',
+  ]);
+});
+
 test("a home workflow must pin another repository's reusable workflow by SHA", () => {
   assert.deepEqual(rules("home-calls-unpinned-workflow.yml"), ["pinned-by-sha"]);
 });

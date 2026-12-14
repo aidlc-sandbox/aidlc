@@ -1,0 +1,58 @@
+# `sources` runs only for a service. `build` says `!cancelled()`, so it runs for an app too;
+# `operations` and `ready` say no status function, so GitHub skips them whenever `sources` is
+# skipped, `ready` through a dependency's dependency. `coverage` repeats the condition, so its
+# skip is the one meant. `guard` is a login guard: what follows it is meant to skip with it.
+name: skip-propagates
+on:
+  workflow_call:
+    inputs:
+      kind:
+        type: string
+        required: true
+permissions: {}
+jobs:
+  sources:
+    if: inputs.kind == 'service'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: echo sources
+  build:
+    needs: sources
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: echo build
+  operations:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: echo operations
+  ready:
+    needs: [build, operations]
+    if: needs.build.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: echo ready
+  coverage:
+    needs: sources
+    if: inputs.kind == 'service' && needs.sources.result == 'success'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: echo coverage
+  guard:
+    if: github.actor == 'operator' && github.triggering_actor == 'operator'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: echo guard
+  after-guard:
+    needs: guard
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: echo after

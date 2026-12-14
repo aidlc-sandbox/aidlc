@@ -664,7 +664,11 @@ every one is required by the Target's ruleset; the list is on the
     same `kustomize`; validation is this check's alone.
 
   For an app the four service checks pass with nothing to check, so both kinds report the same
-  checks.
+  checks. Only `devkit-sources` is skipped for an app. GitHub skips every job after a skipped
+  one, a dependency's dependency included, unless its condition says otherwise, so `operations`
+  and `ready` say in theirs that they follow the results of their own `needs`. The workflow
+  invariants refuse a job that a condition would skip this way unawares
+  ([Testing](testing.md)).
 - **On a draft code pull request, the last jobs** act with the agent App's token in the `agent`
   environment, only for a draft whose branch is `aidlc/code/…` in the Target itself and only
   for the agent App's and the operator's events; a person's own draft is left alone.
