@@ -614,7 +614,9 @@ function plantedCasesOf(
     const covering = epics.filter((e) => listOf(e.frontMatter?.["covers"]).includes(rule)).map((e) => String(e.frontMatter?.["id"]));
     if (covering.length === 0) return { ...base, outcome: "wrong", facts: [`No epic covers ${rule}.`] };
     const facts = [`Epics that cover ${rule}: ${covering.join(", ")}.`];
-    const inScope = covering.filter((e) => scope.includes(e));
+    // An epic that left the Run scope after its stories reached main was reached all the same.
+    const storied = new Set(stories.map((s) => String(s.frontMatter?.["epic"])));
+    const inScope = covering.filter((e) => scope.includes(e) || storied.has(e));
     if (inScope.length === 0) return { ...base, outcome: "pending", facts: [...facts, "None of them is in the Run scope: stories and code do not reach it."] };
     const epicStories = stories.filter((s) => inScope.includes(String(s.frontMatter?.["epic"])));
     if (epicStories.length === 0) return { ...base, outcome: "pending", facts: [...facts, `The stories of ${inScope.join(", ")} are not on main yet.`] };
