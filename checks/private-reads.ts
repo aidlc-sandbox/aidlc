@@ -11,11 +11,16 @@
 // home repository's (`job.workflow_repository`). The home repository is exempt: the reusable
 // workflows run in it, where it is their own, or in a Run repository, where reading a private
 // home repository waits for the first corporate Run (Adoption guide, GitHub, step 9).
+//
+// The gh-aw adapter's lock files (ADR-0013) are not checked yet: a token in each of them pushed
+// the `aidlc` stub's workflow tree past the size GitHub starts (seen on 2026-12-14), so their
+// reads of the Delivery, Reference and working repositories wait for the room (Roadmap, Blockers).
 
 import { parse as parseYaml } from "yaml";
 import { isRecord, type FileEntry, type Finding } from "./snapshot.ts";
 
 const WORKFLOW = /^(\.github|product\/skeletons\/.+\/\.github)\/workflows\/[^/]+\.ya?ml$/;
+const GH_AW_LOCK = /^\.github\/workflows\/aidlc-agent-[a-z0-9-]+\.lock\.yml$/;
 const OWN_REPOSITORIES = new Set(["${{ github.repository }}", "${{ job.workflow_repository }}"]);
 const WORKFLOW_TOKEN = /\bgithub\.token\b|\bsecrets\.GITHUB_TOKEN\b/;
 const PRODUCT_SCRIPT = /\bproduct\/scripts\/([a-z0-9-]+\.ts)\b/g;
@@ -27,7 +32,7 @@ const OWN_REPOSITORY_SCRIPTS: ReadonlySet<string> = new Set([
 
 export function checkPrivateReads(files: readonly FileEntry[]): Finding[] {
   const findings: Finding[] = [];
-  for (const file of files.filter((f) => WORKFLOW.test(f.path))) {
+  for (const file of files.filter((f) => WORKFLOW.test(f.path) && !GH_AW_LOCK.test(f.path))) {
     const document: unknown = parseYaml(file.text);
     if (!isRecord(document) || !isRecord(document["jobs"])) continue;
     for (const [jobName, job] of Object.entries(document["jobs"])) {

@@ -269,22 +269,3 @@ test("the Agent's requests are this Work item's: its own branch, and no new pull
   assert.match(ghAwRequestsProblem(open(undefined), branch, false)!, /a branch gh-aw names/);
   assert.match(ghAwRequestsProblem({ items: [{ type: "create-pull-request", branch }] }, branch, true)!, /a Revision only pushes/);
 });
-
-test("every checkout of another repository reads with the agent App's token, read-only and narrowed, minted before gh-aw's checkout", () => {
-  const document = ghAwFrontMatter(source(service)) as Record<string, any>;
-  assert.equal(document["checkout"]["github-token"], "${{ steps.read-token.outputs.token }}", "the working tree");
-  const jobs: Array<[Array<Record<string, any>>, Array<Record<string, any>>]> = [
-    [document["pre-steps"], document["steps"]],
-    [document["jobs"].safe_outputs["pre-steps"], document["safe-outputs"].steps],
-  ];
-  for (const [preSteps, steps] of jobs) {
-    const mint = preSteps.find((step) => step.id === "read-token")!;
-    assert.match(mint.with.repositories, /^\$\{\{ inputs\.repository \}\},.*inputs\.delivery/);
-    assert.deepEqual(Object.keys(mint.with).filter((key) => key.startsWith("permission-")), ["permission-contents"]);
-    assert.equal(mint.with["permission-contents"], "read");
-    const others = steps.filter((step) => String(step.uses).startsWith("actions/checkout@") && step.with.repository !== "${{ job.workflow_repository }}");
-    assert.ok(others.length >= 2);
-    for (const checkout of others) assert.equal(checkout.with.token, "${{ steps.read-token.outputs.token }}", checkout.name);
-  }
-  assert.match(document["pre-steps"][0].with.repositories, /inputs\.reference_repository/, "the agent job reads the Reference repository too");
-});

@@ -91,8 +91,7 @@ const ARTIFACT_PREFIX = "${{ needs.activation.outputs.artifact_prefix }}";
 // The token is for the repository the Agent works in. Without `repositories`, gh-aw mints it for
 // the repository of the event, which is the Delivery repository when Code runs on a Target and the
 // home repository on start-run.
-const APP_KEY = { "client-id": "${{ secrets.AGENT_CLIENT_ID }}", "private-key": "${{ secrets.AGENT_PRIVATE_KEY }}" };
-const APP = { ...APP_KEY, repositories: ["${{ inputs.repository_name }}"] };
+const APP = { "client-id": "${{ secrets.AGENT_CLIENT_ID }}", "private-key": "${{ secrets.AGENT_PRIVATE_KEY }}", repositories: ["${{ inputs.repository_name }}"] };
 
 /** The source and lock file of an Agent's workflow, in the home repository. */
 export function ghAwSourcePath(agent: string): string {
@@ -248,25 +247,6 @@ const SCRIPT_ENV: Record<string, string> = {
   READ_INPUTS: "${{ inputs.read_inputs }}",
 };
 
-const READ_TOKEN = "${{ steps.read-token.outputs.token }}";
-const DELIVERY_IF_OTHER = "${{ inputs.delivery != inputs.repository && inputs.delivery || '' }}";
-
-/**
- * A read-only token of the agent App, narrowed to the other repositories a job checks out, gh-aw's
- * checkout of the working tree among them: the run's own token reads no private repository but
- * its own. A pre-step, so that it is minted before gh-aw's checkout. `owner/name`s, comma-separated;
- * an empty one is dropped. The Delivery repository, read by Code and Amendments, is named when it
- * is not the working one, which only Code's is.
- */
-function readToken(what: string, others: readonly string[]): Record<string, unknown> {
-  return {
-    name: `Mint a token to read ${what}`,
-    id: "read-token",
-    uses: ACTIONS.appToken,
-    with: { ...APP_KEY, owner: "${{ github.repository_owner }}", repositories: ["${{ inputs.repository }}", DELIVERY_IF_OTHER, ...others].join(","), "permission-contents": "read" },
-  };
-}
-
 /** The checkouts land in the working tree, the only place `actions/checkout` writes, and move out at once. */
 function checkoutOutside(name: string, path: string, w: Record<string, string>, condition?: string): Array<Record<string, unknown>> {
   return [
@@ -292,8 +272,8 @@ function agentSteps(definition: Pick<FullAgentDefinition, "commands">): Array<Re
       uses: ACTIONS.downloadArtifact,
       with: { name: "${{ inputs.revision_input }}", path: "${{ runner.temp }}/revision" },
     },
-    ...checkoutOutside("Check out the Delivery repository at the commit the guard read", "delivery", { repository: "${{ inputs.delivery }}", ref: "${{ inputs.delivery_sha }}", "sparse-checkout": "docs", token: READ_TOKEN }, CODE_OR_AMEND),
-    ...checkoutOutside("Check out the Reference repository at its pinned tag", "reference", { repository: "${{ inputs.reference_repository }}", ref: "${{ inputs.reference_tag }}", token: READ_TOKEN }, "inputs.reads == 'true'"),
+    ...checkoutOutside("Check out the Delivery repository at the commit the guard read", "delivery", { repository: "${{ inputs.delivery }}", ref: "${{ inputs.delivery_sha }}", "sparse-checkout": "docs" }, CODE_OR_AMEND),
+    ...checkoutOutside("Check out the Reference repository at its pinned tag", "reference", { repository: "${{ inputs.reference_repository }}", ref: "${{ inputs.reference_tag }}" }, "inputs.reads == 'true'"),
     {
       name: "Refuse agent configuration, then build the Agent's view",
       env: { ...SCRIPT_ENV, READS: "${{ inputs.reads }}" },
@@ -338,12 +318,12 @@ function agentSteps(definition: Pick<FullAgentDefinition, "commands">): Array<Re
 function safeOutputsSteps(): Array<Record<string, unknown>> {
   return [
     { name: "Check out the product for the path check", uses: ACTIONS.checkout, with: { repository: "${{ job.workflow_repository }}", ref: "${{ job.workflow_sha }}", "sparse-checkout": "product", path: ".aidlc-check/home", "persist-credentials": false } },
-    { name: "Check out the working repository for the path check", uses: ACTIONS.checkout, with: { repository: "${{ inputs.repository }}", ref: "${{ inputs.ref }}", "fetch-depth": 0, path: ".aidlc-check/work", token: READ_TOKEN, "persist-credentials": false } },
+    { name: "Check out the working repository for the path check", uses: ACTIONS.checkout, with: { repository: "${{ inputs.repository }}", ref: "${{ inputs.ref }}", "fetch-depth": 0, path: ".aidlc-check/work", "persist-credentials": false } },
     {
       name: "Check out the Delivery repository for the path check",
       if: CODE_OR_AMEND,
       uses: ACTIONS.checkout,
-      with: { repository: "${{ inputs.delivery }}", ref: "${{ inputs.delivery_sha }}", "sparse-checkout": "docs", path: ".aidlc-check/delivery", token: READ_TOKEN, "persist-credentials": false },
+      with: { repository: "${{ inputs.delivery }}", ref: "${{ inputs.delivery_sha }}", "sparse-checkout": "docs", path: ".aidlc-check/delivery", "persist-credentials": false },
     },
     {
       name: "Download the Revision's or the Amendment's inputs for the path check",
@@ -394,7 +374,7 @@ function recordJob(): Record<string, unknown> {
         name: "Mint the agent App token for the working repository",
         id: "app-token",
         uses: ACTIONS.appToken,
-        with: { ...APP_KEY, owner: "${{ github.repository_owner }}", repositories: "${{ inputs.repository_name }}", "permission-pull-requests": "write" },
+        with: { "client-id": "${{ secrets.AGENT_CLIENT_ID }}", "private-key": "${{ secrets.AGENT_PRIVATE_KEY }}", owner: "${{ github.repository_owner }}", repositories: "${{ inputs.repository_name }}", "permission-pull-requests": "write" },
       },
       {
         name: "Write the measured Agent record in place of the one written before the run",
@@ -538,15 +518,9 @@ export function ghAwFrontMatter(source: Pick<GhAwSource, "definition" | "environ
     "max-turns": definition.max_turns,
     "timeout-minutes": definition.timeout,
     // Room for the setup before the Agent, as the Claude Code adapter's job_timeout.
-    jobs: {
-      agent: { "timeout-minutes": definition.timeout + 15 },
-      safe_outputs: { "pre-steps": [readToken("the working and Delivery repositories", [])] },
-      record: recordJob(),
-    },
-    "pre-steps": [readToken("the working, Delivery and Reference repositories", ["${{ inputs.reads == 'true' && inputs.reference_repository || '' }}"])],
+    jobs: { agent: { "timeout-minutes": definition.timeout + 15 }, record: recordJob() },
     // The working tree: main for a proposal, the pull request's head for a Revision; never a pull request checkout.
-    // With the agent App's read-only token, minted in a pre-step: the run's own reads no other private repository.
-    checkout: { repository: "${{ inputs.repository }}", ref: "${{ inputs.ref }}", "pull-request": false, "fetch-depth": 0, "github-token": READ_TOKEN },
+    checkout: { repository: "${{ inputs.repository }}", ref: "${{ inputs.ref }}", "pull-request": false, "fetch-depth": 0 },
     network: { allowed: network(definition) },
     ...(buildsJava(definition) ? { sandbox: { agent: { id: "awf", mounts: [GH_AW_MAVEN_MOUNT] } } } : {}),
     tools: {

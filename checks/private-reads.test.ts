@@ -132,3 +132,12 @@ test("skeleton workflows are checked; other files are not", () => {
   assert.deepEqual(rules(steps, "product/skeletons/delivery/.github/workflows/checks.yml"), ["cross-repository-checkout"]);
   assert.deepEqual(rules(steps, "docs/example.yml"), []);
 });
+
+test("the gh-aw adapter's lock files are not checked yet: their reads wait for room in the workflow tree", () => {
+  const steps = `      - uses: ${CHECKOUT}
+        with:
+          repository: \${{ inputs.reference_repository }}
+`;
+  assert.deepEqual(rules(steps, ".github/workflows/aidlc-agent-planning.lock.yml"), []);
+  assert.deepEqual(rules(steps, ".github/workflows/agent.yml"), ["cross-repository-checkout"]);
+});
