@@ -1,14 +1,15 @@
-# Provisioning (ADR-0008): when a merge changes the repository manifest of a Delivery
-# repository, its stub sends `provisioning` here with the agent App's token, and every new
-# Target repository of the manifest is created. The dispatch is never trusted: it only names the
-# Delivery repository, and `validate`, which writes nothing (it reads with the agent App's
-# read-only tokens alone), reads the manifest again from that repository's protected `main`, validates it and finds every refusal before anything is created.
-# An existing repository name is an error, unless that repository is already a Target of the
-# same Delivery repository. `create`, in the `provisioning` environment, plans again with the
-# provisioning App's token, creates each repository with its first commit (the Devkit template
-# renamed without its example, the Contracts, the product's overlay), then applies the baseline
-# and writes the `agent` environment's secrets. It runs no Agent, and nothing starts when it
-# finishes: Code finds the repository when its story's Gate has passed.
+# Provisioning (ADR-0008): when a merge changes the repository manifest of a Delivery repository,
+# its stub sends `provisioning` here with the agent App's token, and every new Target repository
+# of the manifest is created. The dispatch is never trusted: it only names the Delivery
+# repository, and `validate`, which writes nothing (it reads with the agent App's read-only tokens
+# alone), reads the manifest again from that repository's protected `main`, validates it and finds
+# every refusal before anything is created. An existing repository name is an error, unless that
+# repository is already a Target of the same Delivery repository. `create`, in the `provisioning`
+# environment, plans again with the provisioning App's token, creates each repository with its
+# first commit (the Devkit template renamed without its example, the Contracts, the product's
+# overlay), then applies the baseline and writes the `agent` environment's secrets. It runs no
+# Agent, and nothing starts when it finishes: Code finds the repository when its story's Gate has
+# passed.
 name: provisioning
 
 on:

@@ -18,9 +18,9 @@
 
 import { parse as parseYaml } from "yaml";
 import { isRecord, type FileEntry, type Finding } from "./snapshot.ts";
+import { GH_AW_LOCK } from "./workflow-invariants.ts";
 
 const WORKFLOW = /^(\.github|product\/skeletons\/.+\/\.github)\/workflows\/[^/]+\.ya?ml$/;
-const GH_AW_LOCK = /^\.github\/workflows\/aidlc-agent-[a-z0-9-]+\.lock\.yml$/;
 const OWN_REPOSITORIES = new Set(["${{ github.repository }}", "${{ job.workflow_repository }}"]);
 const WORKFLOW_TOKEN = /\bgithub\.token\b|\bsecrets\.GITHUB_TOKEN\b/;
 const PRODUCT_SCRIPT = /\bproduct\/scripts\/([a-z0-9-]+\.ts)\b/g;
@@ -43,7 +43,7 @@ export function checkPrivateReads(files: readonly FileEntry[]): Finding[] {
         const checkout = checkoutFinding(step);
         if (checkout) findings.push({ path: file.path, rule: "cross-repository-checkout", message: `${where}: ${checkout}` });
         const token = ghToken(step) ?? ghToken(job) ?? ghToken(document);
-        const scripts = token !== null && WORKFLOW_TOKEN.test(token) ? readersOfAnother(step) : [];
+        const scripts = token !== null && WORKFLOW_TOKEN.test(token) ? scriptsReadingAnother(step) : [];
         if (scripts.length > 0) {
           findings.push({
             path: file.path,
@@ -75,7 +75,7 @@ function ghToken(holder: Record<string, unknown>): string | null {
 }
 
 /** The Product scripts a step runs that read another repository. */
-function readersOfAnother(step: Record<string, unknown>): string[] {
+function scriptsReadingAnother(step: Record<string, unknown>): string[] {
   if (typeof step["run"] !== "string") return [];
   return [...step["run"].matchAll(PRODUCT_SCRIPT)].map((m) => m[1]!).filter((script) => !OWN_REPOSITORY_SCRIPTS.has(script));
 }

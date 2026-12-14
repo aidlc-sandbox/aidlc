@@ -3,9 +3,10 @@
 # `aidlc/scope/<code>`, that changes only `docs/run.yaml`; the operator owns that path, approves
 # and merges, and the merge wakes the evaluation that starts Stories. It is no Work item and runs
 # no Agent. Every refusal is found by `validate`, which writes nothing (it reads with the agent
-# App's read-only token for the Delivery repository alone): only the operator gets past it, from `main`, naming a Delivery repository of this home repository whose Plan is on
-# `main` and epics that are on `main`. `open`, in the `agent` environment, reads again with the
-# agent App's token for that repository alone, then commits and opens the pull request.
+# App's read-only token for the Delivery repository alone): only the operator gets past it, from
+# `main`, naming a Delivery repository of this home repository whose Plan is on `main` and epics
+# that are on `main`. `open`, in the `agent` environment, reads again with the agent App's token
+# for that repository alone, then commits and opens the pull request.
 name: scope
 
 on:

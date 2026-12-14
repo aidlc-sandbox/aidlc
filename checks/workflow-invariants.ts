@@ -13,10 +13,11 @@
 // action whose name says Claude Code or adapter, or that uses the `agent` environment and so
 // holds its secrets. A reader is not one: a job in the `agent` environment that runs no Agent,
 // mints a token, and references no secret but the agent App's two, only in steps that mint a
-// token with read permissions alone. It writes nothing and spends nothing, so it runs for every login: the
-// required checks that read the Reference or the Delivery repository, the home repository's
-// `test`, the adapter's `guard` (reads of private repositories, ADR-0012). The login guard is an `if:` that checks both `github.actor` and
-// `github.triggering_actor` with no `||`, on the job itself or on a job it needs. A status
+// token with read permissions alone. It writes nothing and spends nothing, so it runs for every
+// login: the required checks that read the Reference or the Delivery repository, the home
+// repository's `test`, the adapter's `guard` (reads of private repositories, ADR-0012). The
+// login guard is an `if:` that checks both `github.actor` and `github.triggering_actor` with no
+// `||`, on the job itself or on a job it needs. A status
 // function (`always()`, `!cancelled()`, `failure()`) is allowed only next to the job's own
 // guard: on a job that inherits its guard, it would run the job when the guarding job was
 // skipped. A job must say `!cancelled()` to run after a check that failed, because GitHub
@@ -55,7 +56,7 @@ type Job = {
 };
 
 const HOME_WORKFLOW = /^\.github\/workflows\/[^/]+\.ya?ml$/;
-const GH_AW_LOCK = /^\.github\/workflows\/aidlc-agent-[a-z0-9-]+\.lock\.yml$/;
+export const GH_AW_LOCK = /^\.github\/workflows\/aidlc-agent-[a-z0-9-]+\.lock\.yml$/;
 /** What the generated jobs ask for: their callers grant it, and nothing more. */
 const GH_AW_GRANTS: Readonly<Record<string, string>> = { actions: "read", contents: "write", issues: "write", "pull-requests": "write" };
 const SKELETON_WORKFLOW = /^product\/skeletons\/.+\/\.github\/workflows\/[^/]+\.ya?ml$/;

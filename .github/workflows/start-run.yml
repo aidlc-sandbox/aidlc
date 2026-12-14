@@ -1,12 +1,12 @@
 # Starts a Run (ADR-0008): one dispatch names a Bounded context, its code and its functional
 # specification in the Reference repository, and the Delivery repository is created from the
-# product's delivery skeleton, with the baseline, the derived CODEOWNERS and ruleset, team
-# access and the `agent` environment. Every refusal is found by `validate`, which writes
-# nothing (it reads with the agent App's read-only tokens alone), before anything is created. Only the operator gets past it, and only from `main`,
-# which is all the `provisioning` environment admits. Then Planning runs through the Claude Code
-# adapter, which opens the Plan pull request in the new repository: no stage starts on its own,
-# and the first Work item of a Run has no earlier Gate to follow. Like every run that publishes,
-# it ends with an evaluation of the Run.
+# product's delivery skeleton, with the baseline, the derived CODEOWNERS and ruleset, team access
+# and the `agent` environment. Every refusal is found by `validate`, which writes nothing (it
+# reads with the agent App's read-only tokens alone), before anything is created. Only the
+# operator gets past it, and only from `main`, which is all the `provisioning` environment admits.
+# Then Planning runs through the Claude Code adapter, which opens the Plan pull request in the new
+# repository: no stage starts on its own, and the first Work item of a Run has no earlier Gate to
+# follow. Like every run that publishes, it ends with an evaluation of the Run.
 name: start-run
 
 on:

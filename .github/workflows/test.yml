@@ -83,8 +83,10 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  # Not skipped when `reference` fails, which would pass the required check: its download fails.
   test:
     needs: reference
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
