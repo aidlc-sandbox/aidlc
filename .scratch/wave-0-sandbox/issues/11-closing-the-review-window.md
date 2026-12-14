@@ -22,7 +22,21 @@ permission may differ; say it once. The register of cuts drops the reconciliatio
 
 **Blocked by:** 10 (`gate.md` says the Preflight verifies the parameter)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Core tests: refused with the head moved ("superseded", nothing written, green); refused with the head unchanged (thrown); accepted
-- [ ] Product documentation: `jira.md` (the window: an approval refused, the run green, a Request changes accepted) and `gate.md`, "Approvals lapse"; the Roadmap and the register of cuts
+- [x] Core tests: refused with the head moved ("superseded", nothing written, green); refused with the head unchanged (thrown); accepted
+- [x] Product documentation: `jira.md` (the window: an approval refused, the run green, a Request changes accepted) and `gate.md`, "Approvals lapse"; the Roadmap and the register of cuts
+
+## Comments
+
+Built in aidlc#109. `reviewAnswer` in `product/scripts/core/jira-decision.ts` tells GitHub's
+answer to the Proxy reviewer's review; `record` reads the head again only after a refused
+approval (422), so any other refusal is thrown as GitHub answered it.
+
+**Verified:** the core's tests (refused with the head moved: superseded; refused with the head
+unchanged, another status or a Request changes: thrown; accepted: recorded), `npm run
+typecheck`, `npm test`, `npm run check`, and `test` green on the pull request.
+
+**Not verified live**, as the decision says: the executor's path through a real 422 was not run,
+since the race costs much to reproduce; GitHub's refusal itself is Early check 10's, settled in
+the sandbox, and the first corporate Run repeats the call.
