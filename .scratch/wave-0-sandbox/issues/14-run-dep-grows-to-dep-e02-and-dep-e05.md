@@ -139,3 +139,13 @@ Run scope. Still to do, in order:
 
 The Reference repository stays private until then, so that the run again of Stories also reads
 it privately.
+
+**2026-12-14, case 5 passed on the run again.** aidlc#118 built the remedy (ticket 15).
+`depreciation#12` was closed without a merge, `aidlc/stories/DEP-E05` was deleted, and the stub
+was dispatched (run 49351166119). Stories of DEP-E05 opened `depreciation#19` (7 stories, 14
+Tasks). It has a Gap on the spreading after a resumption: "Epic DEP-E05: DEP-BR-087 does not say
+how the period amount is determined after a resumption", assumed as a new segment up to the
+unchanged planned end 2030-P06. It has a second Gap on DEP-BR-079 (a held profile and a negative
+adjustment), and 4 Open questions. The same run started the Amendment `depreciation#20` on the
+epic. Still to do: steps 3 to 7 above, starting with the Clarification as Functional Expert on
+`depreciation#20`.

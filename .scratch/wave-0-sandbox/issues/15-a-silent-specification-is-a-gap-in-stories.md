@@ -47,8 +47,33 @@ Revision of the Stories.
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] The Stories Skill makes silence on a rule a criterion needs a Gap, and asks for the figures of a criterion about an amount
-- [ ] The Skill's structure check and `npm run generate:gh-aw -- sandbox` pass, and their output is committed
-- [ ] Stories of DEP-E05 run again by hand reports the Gap on the spreading after a resumption, recorded in ticket 14
+- [x] The Stories Skill makes silence on a rule a criterion needs a Gap, and asks for the figures of a criterion about an amount
+- [x] The Skill's structure check and `npm run generate:gh-aw -- sandbox` pass, and their output is committed
+- [x] Stories of DEP-E05 run again by hand reports the Gap on the spreading after a resumption, recorded in ticket 14
+
+## Comments
+
+**2026-12-14, built and verified.** aidlc#118 changed the Skill as proposed. It made two
+refinements: the figure is asked of an amount, a date or a period, because the failed criterion
+also left the planned end period open; and an ambiguity is a marked assumption only where the
+specification's other rules or examples make one reading the more likely. Step 8 opens with the
+test: if answering means writing a rule the specification does not have, it is a Gap. Typecheck,
+tests, checks and the generation with `gh-aw` v1.2.2 passed. Only the prompt text of the
+generated workflow changed, so the skipped-job probe did not apply.
+
+Verified live. `depreciation#12` was closed without a merge, its branch was deleted, and the
+stub was dispatched (run 49351166119). Stories of DEP-E05 opened `depreciation#19` (7 stories,
+14 Tasks) with two Gaps on the epic:
+
+- DEP-BR-087 does not say how the period amount is determined after a resumption. Assumed:
+  a new segment from the period of resumption up to the unchanged planned end 2030-P06, a period
+  amount of 108.89 for FA-00031001.
+- DEP-BR-079 does not say whether a held profile's cost and residual value carry a negative
+  adjustment.
+
+Its follow-up evaluation, in the same run, started the Amendment `depreciation#20` on the epic.
+Not verified here: the Clarification and the Revision of the Stories, which ticket 14 continues.
+The same "choose where the specification is silent" remains in the Skills of Code, Design and
+Architecture: it is out of this ticket's scope.
