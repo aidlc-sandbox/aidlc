@@ -11,7 +11,11 @@
 //
 // An Agent job is a job that runs the Claude Code CLI (by name, path or package) or uses an
 // action whose name says Claude Code or adapter, or that uses the `agent` environment and so
-// holds its secrets. The login guard is an `if:` that checks both `github.actor` and
+// holds its secrets. A reader is not one: a job in the `agent` environment that runs no Agent,
+// mints a token, and references no secret but the agent App's two, only in steps that mint a
+// token with read permissions alone. It writes nothing and spends nothing, so it runs for every login: the
+// required checks that read the Reference or the Delivery repository, the home repository's
+// `test`, the adapter's `guard` (reads of private repositories, ADR-0012). The login guard is an `if:` that checks both `github.actor` and
 // `github.triggering_actor` with no `||`, on the job itself or on a job it needs. A status
 // function (`always()`, `!cancelled()`, `failure()`) is allowed only next to the job's own
 // guard: on a job that inherits its guard, it would run the job when the guarding job was
@@ -280,12 +284,31 @@ function isPinned(action: string): boolean {
 }
 
 function isAgentJob(job: Job): boolean {
-  if (environmentName(job) === "agent") return true;
-  return steps(job).some(
+  const runsAgent = steps(job).some(
     (s) =>
       (typeof s["run"] === "string" && RUNS_CLAUDE.test(s["run"])) ||
       (typeof s["uses"] === "string" && AGENT_ACTION.test(s["uses"])),
   );
+  return runsAgent || (environmentName(job) === "agent" && !isReader(job));
+}
+
+const APP_TOKEN_ACTION = /^actions\/create-github-app-token@/;
+const SECRET = /\bsecrets\.(\w+)/g;
+const AGENT_APP_SECRETS: ReadonlySet<string> = new Set(["AGENT_CLIENT_ID", "AGENT_PRIVATE_KEY"]);
+
+/** A job that mints a token, whose secrets are the agent App's alone, used only to mint read-only tokens. */
+function isReader(job: Job): boolean {
+  const secretsOf = (value: unknown) => [...JSON.stringify(value ?? null).matchAll(SECRET)].map((m) => m[1]!);
+  const { steps: _, ...rest } = job as Record<string, unknown>;
+  if (secretsOf(rest).length > 0 || !steps(job).some((step) => secretsOf(step).length > 0)) return false;
+  return steps(job).every((step) => {
+    const secrets = secretsOf(step);
+    if (secrets.length === 0) return true;
+    if (!secrets.every((name) => AGENT_APP_SECRETS.has(name))) return false;
+    if (typeof step["uses"] !== "string" || !APP_TOKEN_ACTION.test(step["uses"]) || !isRecord(step["with"])) return false;
+    const permissions = Object.entries(step["with"]).filter(([key]) => key.startsWith("permission-"));
+    return permissions.length > 0 && permissions.every(([, level]) => level === "read");
+  });
 }
 
 function environmentName(job: Job): string | undefined {

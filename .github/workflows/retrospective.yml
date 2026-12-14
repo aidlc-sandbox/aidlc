@@ -5,8 +5,9 @@
 # whatever "next work" would say, and refuses when the Retrospective has started (its branch
 # exists, or a pull request from it was merged): a Run has one.
 #
-# - `validate` holds no secret: the operator only, from `main`, naming a Delivery repository of
-#   this home repository whose Retrospective has not started.
+# - `validate` writes nothing (it reads with the agent App's read-only token for the Delivery
+#   repository alone): the operator only, from `main`, naming a Delivery repository of this home
+#   repository whose Retrospective has not started.
 # - `claim` (`agent`) reads again with the agent App's token for that repository alone, then
 #   creates the branch at the `main` commit read. GitHub creates a ref once, so of this dispatch
 #   and an evaluation racing for it only one starts the Agent.
@@ -31,6 +32,7 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    environment: agent
     timeout-minutes: 5
     permissions:
       contents: read
@@ -50,6 +52,18 @@ jobs:
       - name: Install the product's dependencies
         run: npm ci --omit=dev --ignore-scripts
 
+      # The Delivery repository is named after the context: a context with none fails here.
+      - name: Mint the agent App's token to read the Delivery repository
+        id: delivery-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ inputs.context }}
+          permission-contents: read
+          permission-pull-requests: read
+
       - name: Validate the request and plan the claim
         id: plan
         env:
@@ -57,7 +71,7 @@ jobs:
           CONTEXT: ${{ inputs.context }}
           ACTOR: ${{ github.actor }}
           TRIGGERING_ACTOR: ${{ github.triggering_actor }}
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.delivery-token.outputs.token }}
         run: node product/scripts/retrospective.ts plan "$RUNNER_TEMP/plan.json"
 
   claim:

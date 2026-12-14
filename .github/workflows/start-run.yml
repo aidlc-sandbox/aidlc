@@ -1,8 +1,8 @@
 # Starts a Run (ADR-0008): one dispatch names a Bounded context, its code and its functional
 # specification in the Reference repository, and the Delivery repository is created from the
 # product's delivery skeleton, with the baseline, the derived CODEOWNERS and ruleset, team
-# access and the `agent` environment. Every refusal is found by `validate`, which holds no
-# secret, before anything is created. Only the operator gets past it, and only from `main`,
+# access and the `agent` environment. Every refusal is found by `validate`, which writes
+# nothing (it reads with the agent App's read-only tokens alone), before anything is created. Only the operator gets past it, and only from `main`,
 # which is all the `provisioning` environment admits. Then Planning runs through the Claude Code
 # adapter, which opens the Plan pull request in the new repository: no stage starts on its own,
 # and the first Work item of a Run has no earlier Gate to follow. Like every run that publishes,
@@ -39,6 +39,7 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    environment: agent
     timeout-minutes: 10
     permissions:
       contents: read
@@ -63,13 +64,35 @@ jobs:
           AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
         run: node product/scripts/start-run.ts environment
 
+      - name: Mint the agent App's token to read the Reference repository
+        id: reference-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.environment.outputs.reference_repository }}
+          permission-contents: read
+
       - name: Check out the Reference repository at its pinned tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ steps.environment.outputs.reference_repository }}
           ref: ${{ steps.environment.outputs.reference_tag }}
+          token: ${{ steps.reference-token.outputs.token }}
           path: .reference
           persist-credentials: false
+
+      # Whether the Delivery repository already exists: a token cannot name a repository that does
+      # not, so this one covers the organization, with no permission but its repositories' metadata.
+      - name: Mint the agent App's token to read the organization's repositories' metadata
+        id: metadata-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-metadata: read
 
       - name: Validate the request and plan the Delivery repository
         env:
@@ -79,7 +102,7 @@ jobs:
           SPECIFICATION: ${{ inputs.specification }}
           ACTOR: ${{ github.actor }}
           TRIGGERING_ACTOR: ${{ github.triggering_actor }}
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.metadata-token.outputs.token }}
         run: node product/scripts/start-run.ts plan .reference "$RUNNER_TEMP/plan.json"
 
   create:

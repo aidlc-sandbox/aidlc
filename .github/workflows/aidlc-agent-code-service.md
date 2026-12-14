@@ -107,6 +107,17 @@ timeout-minutes: 60
 jobs:
   agent:
     timeout-minutes: 75
+  safe_outputs:
+    pre-steps:
+      - name: Mint a token to read the working and Delivery repositories
+        id: read-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ inputs.repository }},${{ inputs.delivery != inputs.repository && inputs.delivery || '' }}
+          permission-contents: read
   record:
     needs:
       - activation
@@ -153,11 +164,22 @@ jobs:
           PREFIX: ${{ needs.activation.outputs.artifact_prefix }}
           RETENTION_DAYS: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || github.retention_days }}
         run: node .aidlc-record/home/product/scripts/gh-aw-record.ts "$RUNNER_TEMP/gh-aw-artifacts"
+pre-steps:
+  - name: Mint a token to read the working, Delivery and Reference repositories
+    id: read-token
+    uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
+    with:
+      client-id: ${{ secrets.AGENT_CLIENT_ID }}
+      private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+      owner: ${{ github.repository_owner }}
+      repositories: ${{ inputs.repository }},${{ inputs.delivery != inputs.repository && inputs.delivery || '' }},${{ inputs.reads == 'true' && inputs.reference_repository || '' }}
+      permission-contents: read
 checkout:
   repository: ${{ inputs.repository }}
   ref: ${{ inputs.ref }}
   pull-request: false
   fetch-depth: 0
+  github-token: ${{ steps.read-token.outputs.token }}
 network:
   allowed:
     - defaults
@@ -205,6 +227,7 @@ steps:
       repository: ${{ inputs.delivery }}
       ref: ${{ inputs.delivery_sha }}
       sparse-checkout: docs
+      token: ${{ steps.read-token.outputs.token }}
       path: .aidlc-delivery
       persist-credentials: false
   - name: Move it out of the working tree
@@ -216,6 +239,7 @@ steps:
     with:
       repository: ${{ inputs.reference_repository }}
       ref: ${{ inputs.reference_tag }}
+      token: ${{ steps.read-token.outputs.token }}
       path: .aidlc-reference
       persist-credentials: false
   - name: Move it out of the working tree
@@ -326,6 +350,7 @@ safe-outputs:
         ref: ${{ inputs.ref }}
         fetch-depth: 0
         path: .aidlc-check/work
+        token: ${{ steps.read-token.outputs.token }}
         persist-credentials: false
     - name: Check out the Delivery repository for the path check
       if: inputs.stage == 'code' || inputs.stage == 'amend'
@@ -335,6 +360,7 @@ safe-outputs:
         ref: ${{ inputs.delivery_sha }}
         sparse-checkout: docs
         path: .aidlc-check/delivery
+        token: ${{ steps.read-token.outputs.token }}
         persist-credentials: false
     - name: Download the Revision's or the Amendment's inputs for the path check
       if: inputs.read_inputs == 'true'

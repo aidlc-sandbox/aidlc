@@ -1,4 +1,9 @@
-# The required check of the home repository (ADR-0017). No secret, no environment.
+# The required check of the home repository (ADR-0017). `test` holds no secret and runs every
+# check. `reference` reads the Reference repository's index files at the tag the environment
+# pins, with the agent App's token narrowed to that repository, since the run's own token reads
+# no other private repository; it builds nothing and hands the files to `test` as an artifact.
+# It takes the `agent` environment, which therefore admits the pull requests' merge refs
+# (Adoption guide, GitHub, step 6).
 name: test
 
 on:
@@ -19,7 +24,67 @@ env:
   ZIZMOR_SHA256: 3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43
 
 jobs:
+  reference:
+    runs-on: ubuntu-latest
+    environment: agent
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            checks
+            product/config
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the dependencies
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+      - name: Name the Reference repository and the tag the environment pins
+        id: reference
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT || 'sandbox' }}
+        run: node checks/reference-pin.ts "$AIDLC_ENVIRONMENT" >> "$GITHUB_OUTPUT"
+
+      - name: Mint the agent App's token to read the Reference repository
+        id: reference-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.reference.outputs.repository }}
+          permission-contents: read
+
+      - name: Check out the Reference repository's index files at that tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.reference.outputs.repository }}
+          ref: ${{ steps.reference.outputs.tag }}
+          token: ${{ steps.reference-token.outputs.token }}
+          sparse-checkout: |
+            standards/index.yaml
+            catalog/index.yaml
+            devkit/index.yaml
+          sparse-checkout-cone-mode: false
+          path: reference
+          persist-credentials: false
+
+      - name: Hand the index files to `test`
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reference-indexes
+          path: reference/
+          retention-days: 1
+          if-no-files-found: error
+
   test:
+    needs: reference
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -106,17 +171,11 @@ jobs:
       - name: zizmor on every workflow and action
         run: zizmor --offline --strict-collection --format github --config .github/zizmor.yml .github product
 
-      - name: Name the Reference repository and the tag the sandbox pins
-        id: reference
-        run: node checks/reference-pin.ts sandbox >> "$GITHUB_OUTPUT"
-
-      - name: Check out the Reference repository at that tag, for the Agent definitions' reads
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download the Reference repository's index files, for the Agent definitions' reads
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          repository: ${{ steps.reference.outputs.repository }}
-          ref: ${{ steps.reference.outputs.tag }}
+          name: reference-indexes
           path: .reference
-          persist-credentials: false
 
       - name: Static checks (workflow invariants, Skills, documents for people, configuration, reference page, derived ownership, Specification index)
         run: npm run check

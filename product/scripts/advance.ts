@@ -7,6 +7,11 @@
 //   plan
 //     Prints the logins admitted (`actors`): the operator only.
 // In the `advance` job, which runs no Agent:
+//   repositories
+//     With the agent App's token for the Delivery repository (GH_TOKEN) and its metadata-only
+//     token for the organization (METADATA_TOKEN), prints `repositories`: DELIVERY and the Targets
+//     of its manifest that exist, for the token that reads the snapshot. A token can name only a
+//     repository that exists.
 //   evaluate <file>
 //     With the agent App's read-only token (GH_TOKEN) and slug (APP_SLUG), reads the snapshot of
 //     every repository of the Run of DELIVERY (`owner/name`): `main` of the Delivery repository,
@@ -88,6 +93,20 @@ async function readWork(token: string, repository: string, code: string): Promis
   return { branches: refs.map((r) => r.ref.slice("refs/heads/".length)), pullRequests };
 }
 
+async function repositories(): Promise<void> {
+  const delivery = required("DELIVERY");
+  const deliveryRead = await readMain(required("GH_TOKEN"), delivery);
+  if (!deliveryRead) throw new Error(`${delivery} has no main branch`);
+  const { main } = deliveryMain(delivery.split("/")[0]!, deliveryRead.files);
+  const names = [delivery];
+  for (const target of main.manifest?.targets ?? []) {
+    const response = await github(required("METADATA_TOKEN"), "GET", `/repos/${target.repository}`);
+    if (response.status === 200) names.push(target.repository);
+    else if (response.status !== 404) throw new Error(`GET /repos/${target.repository} answered ${response.status}`);
+  }
+  output({ repositories: names.join(",") });
+}
+
 type Evaluation = { delivery: string; work: NextWork; claims: Claim[]; report: boolean };
 
 async function evaluate(file: string): Promise<void> {
@@ -144,10 +163,11 @@ async function claim(file: string): Promise<void> {
 const [command, ...args] = process.argv.slice(2);
 try {
   if (command === "plan" && args.length === 0) plan();
+  else if (command === "repositories" && args.length === 0) await repositories();
   else if (command === "evaluate" && args.length === 1) await evaluate(args[0]!);
   else if (command === "claim" && args.length === 1) await claim(args[0]!);
   else {
-    console.error("usage: advance.ts plan | evaluate <file> | claim <file>");
+    console.error("usage: advance.ts plan | repositories | evaluate <file> | claim <file>");
     process.exitCode = 2;
   }
 } catch (error) {

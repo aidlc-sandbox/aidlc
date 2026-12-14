@@ -86,11 +86,22 @@ jobs:
         id: reference
         run: node product/scripts/reference-pin.ts >> "$GITHUB_OUTPUT"
 
+      - name: Mint the agent App's token to read the Reference repository
+        id: reference-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.reference.outputs.repository }}
+          permission-contents: read
+
       - name: Check out the Reference repository at that tag, with its history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ steps.reference.outputs.repository }}
           ref: ${{ steps.reference.outputs.tag }}
+          token: ${{ steps.reference-token.outputs.token }}
           sparse-checkout: |
             catalog
             devkit/index.yaml

@@ -1,0 +1,57 @@
+# Jobs in the agent environment that run no Agent. `reads` only mints read-only tokens with the
+# agent App's key, so it needs no login guard. `writes` mints a token that writes, `spends`
+# references the subscription token, and `unnamed` passes the key to a step that is not a mint:
+# each is an Agent job, and none carries the login guard.
+name: reader-jobs
+on: pull_request
+permissions: {}
+jobs:
+  reads:
+    runs-on: ubuntu-latest
+    environment: agent
+    permissions:
+      contents: read
+    steps:
+      - id: reference-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: reference
+          permission-contents: read
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: owner/reference
+          token: ${{ steps.reference-token.outputs.token }}
+          persist-credentials: false
+  writes:
+    runs-on: ubuntu-latest
+    environment: agent
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          repositories: reference
+          permission-contents: write
+  spends:
+    runs-on: ubuntu-latest
+    environment: agent
+    permissions:
+      contents: read
+    steps:
+      - run: echo "$TOKEN" | wc -c
+        env:
+          TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+  unnamed:
+    runs-on: ubuntu-latest
+    environment: agent
+    permissions:
+      contents: read
+    steps:
+      - run: node mint.js
+        env:
+          KEY: ${{ secrets.AGENT_PRIVATE_KEY }}
