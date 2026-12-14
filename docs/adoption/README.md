@@ -106,8 +106,10 @@ request as the finding.
    dependency and image vulnerability scanning, the container image build, and coverage of new
    and changed code. Check that a Target created from the company's scaffolders runs each of
    them in its `devkit` check, and that a Target fails when one fails.
-7. **The private repositories' reads are built** ([GitHub](github.md), step 9), a Blocker of the
-   [Roadmap](../roadmap.md#blockers-to-build).
+7. **The private repositories' reads hold** ([GitHub](github.md), step 9): the first Run reads a
+   private Delivery repository, private Targets and a private home repository with no job
+   failing, and the `gh-aw` adapter's reads, still a Blocker of the
+   [Roadmap](../roadmap.md#blockers-to-build), are built.
 8. **The Accepted risks of the Roadmap are signed**, each by the Role the
    [Roadmap](../roadmap.md#accepted-risks) names, with its mitigation.
 

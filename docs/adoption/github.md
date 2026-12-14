@@ -94,9 +94,13 @@ Create four environments in the home repository, each with its secrets
 | `jira` | the scripts' Jira token and its account's email | `main` |
 | `gate` | the Proxy reviewer's review token, the scripts' Jira token and its email | `main` |
 
-Nothing of the Product runs in the home repository on a pull request but `test`, which uses no
-environment, so every environment admits `main` alone. The sandbox's `agent` also admitted the
-pull requests' merge refs, only so that a draft pull request could probe the pinned CLI.
+Nothing of the Product runs in the home repository on a pull request but `test`, whose
+`reference` job reads the Reference repository with the agent App's read-only token (step 9). So
+`agent` also admits the pull requests' merge refs, and the other three environments admit `main`
+alone. Anyone with write access to the home repository can then open a pull request whose
+workflow reads the agent App's key: it is listed with the
+[Accepted risks](../roadmap.md#accepted-risks) of the Roadmap, for Security, next to the Run
+repositories' (step 7).
 
 `provisioning` holds the agent App's credentials and the Copilot token only to write them into
 each new Run repository's `agent` environment: a token the environment file's Runtime needs and
@@ -104,8 +108,9 @@ each new Run repository's `agent` environment: a token the environment file's Ru
 ([Starting a Run](../how-it-works/repositories.md#starting-a-run)).
 
 - **Done when:** `gh api repos/<organization>/<home>/environments/<name>/secrets -q '.secrets[].name'`
-  lists exactly these secrets in each environment, and no organization or repository secret
-  exists (`gh api orgs/<organization>/actions/secrets -q .total_count` gives `0`).
+  lists exactly these secrets in each environment, no organization or repository secret exists
+  (`gh api orgs/<organization>/actions/secrets -q .total_count` gives `0`), and `test` passes on a
+  pull request.
 - **Verified** ([slice][slice]): start-run, provisioning, the evaluations, `review` and its
   `record` job ran from these four environments, with the Claude token where the corporate
   environment has the Copilot token.
@@ -148,31 +153,49 @@ their Run, the Standards, the Catalog and the Devkit, each family with its index
 
 ### 9. The reads that private repositories need
 
-With private repositories, several jobs read with the workflow's own token, which sees only
-public repositories. Each needs a read-only token of an App that can read them, as the
-evaluation's `advance` and the `scope` workflow's `open` already mint. This is a change to the
-Product, not a setting, and release 1 has not made it:
+Nothing to do by hand. The workflow's own token reads no private repository but its own, so every
+job that reads another one mints a read-only token of the agent App, narrowed to what it reads,
+and takes the `agent` environment, which holds the App's key. A job that builds a Target runs
+the Run's code and holds no secret: a job before it reads what it builds and hands it over as an
+artifact ([ADR-0012](../adr/0012-guardrails-limit-what-an-agent-can-reach-not-what-it-can-run.md)).
+A static check of `npm run check` refuses a read with no such token
+([Testing](../how-it-works/testing.md)). The jobs:
 
-- start-run's `validate`, which checks out the Reference repository;
-- provisioning's `validate`, which checks out the Delivery repository, and the `target-checks`
-  workflow, which checks out the Delivery repository and the Devkit and the Catalog;
-- the Delivery repository's checks, which check out the Reference repository;
+- start-run's `validate`, which checks out the Reference repository and asks whether the Delivery
+  repository exists;
+- provisioning's `validate`, which checks out the Delivery and the Reference repositories and
+  reads the Targets the manifest names;
 - `scope` and `retrospective`'s `validate`, which read the Delivery repository;
-- the `coverage` jobs of the run report, which check out each Target, minted in a step that is
-  over before the build runs the Run's code
-  ([Measuring](../how-it-works/measuring.md#portability));
-- the Retrospective's checkout of the history of the home and Reference repositories
+- `advance`, which reads the Run's repositories, now named in its token;
+- the Claude Code adapter's jobs, which check out the working, the Delivery and the Reference
+  repositories;
+- the Delivery repository's checks, which check out the Reference repository, and the
+  `target-checks` workflow, which checks out the Delivery repository, the Catalog and, for
+  `devkit`'s build, the Devkit;
+- the run report's `read`, `coverage` and `evidence`, which check out the Catalog, the Devkit and
+  each Target ([Measuring](../how-it-works/measuring.md#portability));
+- the Retrospective's checkout of the Reference repository's history
   ([The Retrospective](../how-it-works/retrospective.md#portability));
-- the reusable workflows' checkout of the Product's scripts from a private home repository;
-- the home repository's own `test`, which names the sandbox's Reference pin and checks out the
-  Reference repository with the workflow's token.
+- the home repository's own `test`, which reads the Reference pin of the environment it checks.
 
-The Portability section of each Product documentation page linked above says what its job reads.
+Two reads are not built:
+
+- **The `gh-aw` adapter's.** Its generated workflows check out the working, the Delivery and the
+  Reference repositories with the workflow's own token. A token in each of them pushed the
+  `aidlc` stub's workflow tree past the size GitHub starts, so they wait for room in that tree:
+  a Blocker of the [Roadmap](../roadmap.md#blockers-to-build).
+- **A private home repository's.** The reusable workflows that run in a Run repository check
+  out the Product's scripts from the home repository with the workflow's own token (step 5).
 
 - **Done when:** a Run started in private repositories reaches its Retrospective with no job
   failing on a checkout or a read.
-- **Corporate only.** Listed on the [acceptance checklist](README.md#acceptance-checklist), and a
-  Blocker of the [Roadmap](../roadmap.md#blockers-to-build).
+- **Verified for the Reference repository** ([ticket 12][private]): with it private, `test` on
+  the `main` before the change failed at its checkout and passed with the change. The Run of
+  ticket 14 reads it, private, in `target-checks`, the Delivery checks and `coverage`. **Corporate
+  only** for the reads of a private Delivery
+  repository, of private Targets and of a private home repository: the first corporate Run
+  exercises them, with the same mechanism. Listed on the
+  [acceptance checklist](README.md#acceptance-checklist).
 
 ### 10. Delivery and Target repositories
 
@@ -198,3 +221,4 @@ line by line, in its [setup checklist](../../product/config/environments/setup-c
 [slice]: ../../.scratch/release-1/issues/74-run-the-vertical-slice.md
 [proof]: ../../.scratch/release-1/issues/73-gh-aw-proof-loop-on-engine-claude.md
 [retro]: ../../.scratch/evaluation-stage/issues/08-the-retrospective-of-the-vertical-slice.md
+[private]: ../../.scratch/wave-0-sandbox/issues/12-reads-of-private-repositories.md

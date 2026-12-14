@@ -64,8 +64,11 @@ specification in the Reference repository. The script is `product/scripts/start-
 pure core that decides everything from what the dispatch named and what the repositories hold,
 and an executor that applies it.
 
-**`validate`** holds no secret. It reads the environment file that the home repository's
-`AIDLC_ENVIRONMENT` names, checks out the Reference repository at its pinned tag and refuses
+**`validate`** writes nothing: its only secret is the agent App's key, with which it mints
+read-only tokens. It reads the environment file that the home repository's `AIDLC_ENVIRONMENT`
+names, checks out the Reference repository at its pinned tag with a token narrowed to it, asks
+whether the Delivery repository exists with a token that reads only the organization's
+repositories' metadata (none can name a repository that does not exist), and refuses
 the Run, listing every reason it finds and creating nothing, when:
 
 - the dispatch does not come from the operator, as actor and as triggering actor, or not from
@@ -131,7 +134,7 @@ and an executor like start-run's, and the two share the code that creates a repo
 applies its baseline.
 
 Nothing in the dispatch is trusted. It only names the Delivery repository, and **`validate`**,
-which holds no secret, refuses everything and creates nothing when:
+which writes nothing, refuses everything and creates nothing when:
 
 - the dispatch comes from anyone but the agent App, which the stubs send it with, or the
   operator, who may send it again by hand as a recovery; or not from `main`;
@@ -266,14 +269,15 @@ the ruleset that start-run creates in each repository, and the Run repositories'
 comes from the corporate environment file. When they are private, a private caller needs the home
 repository's Actions access setting opened to the organization before its stubs can call the
 reusable workflows, and a private home repository must also be readable by the callers' tokens
-for the reusable workflows to check out the product's scripts; `validate` must check out a
-private Reference repository with a token that can read it. The organization of the corporate environment file must be the one the
-Run repositories live in, because called workflows choose their environment file by it.
+for the reusable workflows to check out the product's scripts, which waits for the first
+corporate Run ([GitHub](../adoption/github.md), step 9). The organization of the corporate
+environment file must be the one the Run repositories live in, because called workflows choose
+their environment file by it.
 
-Provisioning's `validate` reads with the workflow's own token, which sees only public
-repositories: with private Delivery and Target repositories it must check out the Delivery
-repository with a token that can read it, and only `create`, with the provisioning App's
-token, sees a private repository whose name the manifest takes. The `target-checks` workflow
-checks out the Delivery repository and the Devkit and the Catalog from the Reference repository,
-which need a token when those repositories are private, and its builds download from Maven Central and the npm registry, which a corporate
+Every other read of another repository already takes the agent App's read-only token, narrowed
+to what it reads, so private repositories change nothing here: start-run's and provisioning's
+`validate` check out the Reference and the Delivery repositories with it, provisioning's reads
+the Targets the manifest names with a read-only token for the organization, since they may not
+exist yet, and the `target-checks` workflow checks out the Delivery repository, the Catalog and,
+in `devkit-sources`, the Devkit, which `devkit` builds holding no secret. Its builds download from Maven Central and the npm registry, which a corporate
 network may replace with a mirror.

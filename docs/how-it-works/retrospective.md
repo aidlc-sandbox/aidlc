@@ -130,6 +130,6 @@ artifact, so the events of a Run whose Agents ran on `gh-aw` have their transcri
 `gh-aw`'s own logs of those runs are not read. In the corporate environment
 the Reference material belongs to other owners: an Improvement to it is a proposal to them
 through their own review. The adapter reads the Run and every Target's `main` with the agent
-App's read-only token, but checks out the history of the home and Reference repositories with
-the workflow's own token, which sees only public repositories: private ones need a token that
-can read them.
+App's read-only token, and checks out the Reference repository's history with a read-only token
+narrowed to it. The home repository's history is its own repository's, read with the workflow's
+own token.

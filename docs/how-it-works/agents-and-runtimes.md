@@ -82,9 +82,13 @@ Target repository ([below](#code-the-target-its-inputs-and-the-draft)); the subj
 Retrospective is the Run again, `aidlc/retrospective/<code>`.
 It has four jobs:
 
-1. **`guard`** holds no secret. It reads the Agent definition and the environment file, and
+1. **`guard`** writes nothing. It reads the Agent definition and the environment file, and
    names the logins it admits, the limits, the pinned CLI version and the Reference
-   repository. It admits the operator, and for a review also the Proxy reviewers.
+   repository. It admits the operator, and for a review also the Proxy reviewers. For Code and
+   an Amendment it reads the Delivery repository with the agent App's read-only token for it
+   alone. Every job of the adapter that reads another repository does so with such a token,
+   narrowed to what it checks out; `agent` revokes its token before the Agent starts, and
+   `publish` before it renders the mocks.
 2. **`read`** decides whether an Agent runs. For the proposal of a Stage it reads nothing; for
    a Revision see [below](#a-revision), for an Amendment [below](#an-amendment), and for the
    Retrospective [below](#the-retrospective).
@@ -616,10 +620,16 @@ every one is required by the Target's ruleset; the list is on the
   test, the tests on Dev Services, the OpenAPI match test and the coverage threshold; for an
   app, the build, lint with the design-system rules, and the tests with their accessibility
   checks and coverage threshold. They are the company's checks, and they change with the
-  Devkit, never with the product.
+  Devkit, never with the product. The build runs code an Agent wrote, so `devkit` holds no
+  secret: for a service, `devkit-sources`, which builds nothing, checks out the Devkit with the
+  agent App's read-only token narrowed to the Reference repository and hands it over
+  ([ADR-0012](../adr/0012-guardrails-limit-what-an-agent-can-reach-not-what-it-can-run.md)).
 - **The product's checks** say what no Standard can, from the
   [Delivery repository](../../GLOSSARY.md#environments) that the Target's `aidlc` stub names at the
-  pull request's base, so that a pull request cannot point them elsewhere. Their pure core is
+  pull request's base, so that a pull request cannot point them elsewhere. Each reads the
+  Delivery repository, and `catalog-reuse` the Catalog, with the agent App's read-only token
+  narrowed to it, in the `agent` environment; they read the Target's files as data and run none
+  of its code. Their pure core is
   [`target-checks.ts`](../../product/scripts/core/target-checks.ts):
   - **`contracts`** (both kinds): `src/main/contracts/` holds exactly the service's own approved
     Contract and `contracts/<provider>/` exactly the Contracts the Target consumes, byte for
