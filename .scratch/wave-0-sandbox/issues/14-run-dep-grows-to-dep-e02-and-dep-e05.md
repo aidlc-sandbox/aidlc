@@ -122,3 +122,20 @@ not promoted.
   stays proved by its probe alone, not by a Run.
 - **Private reads (12):** no read of the private Reference repository failed. The only failed
   job was the "fetch failed" above, which reads the Run's own repositories.
+
+**2026-12-14, where the ticket stands.** The code review of aidlc#113 to #115 brought aidlc#116:
+`isGuarded` shares `needsOf`, and planted case 4 is also tested wrong for an epic that left the
+Run scope. Still to do, in order:
+
+1. Ticket 15 builds the remedy of case 5.
+2. Stories of DEP-E05 runs again by hand: close `depreciation#12`, delete its branch, dispatch
+   the stub.
+3. On a Gap: the Amendment, the Clarification as Functional Expert, and the Revision.
+4. A pull request of the Run scope removes DEP-E05 before its Stories are merged.
+5. The report by hand.
+6. The Reference repository public again, with its two rulesets.
+7. The Roadmap and the register of cuts: "A reading list computed by the workflow" stays a Cut,
+   its trigger now the grown Run, where case 4 passed.
+
+The Reference repository stays private until then, so that the run again of Stories also reads
+it privately.
