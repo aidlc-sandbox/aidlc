@@ -88,8 +88,9 @@ catalog.
   - `runs.settings`: visibility, merge methods, the collaborator-only settings, exactly the
     Role teams' access, and Actions retention.
 
-A ruleset read without administration of the repository has no bypass actors, so
-`runs.ruleset` is then `check by hand`.
+A token that does not administer a Run repository does not see its rulesets' bypass actors
+or its merge settings: `runs.ruleset` and `runs.settings` are then `check by hand`, as they are
+from the workflow, whose provisioning token is read-only.
 
 The workflow alone reads with the secrets of the home environments:
 
