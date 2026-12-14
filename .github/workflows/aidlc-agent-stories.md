@@ -730,7 +730,11 @@ absolute path, and `<epic>` is its `subject`.
 5. **Write the acceptance criteria.** For each story, write numbered Given/When/Then criteria,
    each opening with the rules and examples it proves in bold. Every rule in the story's `covers`
    has at least one criterion; a worked example of the specification becomes a criterion with its
-   values. Done when a tester could run each criterion without asking you.
+   values. A criterion whose outcome is an amount, a date or a period gives it, computed from the
+   specification's rules on the figures its Given states: a tester compares a figure, never a
+   description of one. Where the rules do not determine the figure, do not leave it out and do
+   not ask it as an Open question: that silence is a Gap (step 8). Done when a tester could run
+   each criterion without asking you.
 6. **Write the Tasks.** One Task per Target the story changes, numbered `<story>-T1`, `-T2`,
    ... For each, `target` is a Target of the manifest, and `operations` lists every operation it
    touches as `<target>#<operationId>`: for a `service`, the operations and events of its own
@@ -742,9 +746,16 @@ absolute path, and `<epic>` is its `subject`.
 7. **Name the decisions.** In each story's `decisions`, list the architecture decisions its code
    must follow, such as the one that sets the Contract conventions or the one about its actors'
    access.
-8. **Mark assumptions.** Wherever the epic, the specification or a Contract is silent or
-   ambiguous and a story depends on the answer, choose, mark the assumption in the story and
-   keep it for the body's Open questions (Product instructions).
+8. **Report Gaps and mark assumptions.** Wherever the epic or the specification is silent on
+   something a criterion needs, such as which rule applies or how an amount is spread, do not
+   choose: report a Gap on the epic, `### Gap upstream · Epic <epic>: <the rule> <what it does
+   not say>`, which an Amendment answers with a Clarification (Product instructions, "Gaps").
+   Work on with the assumption the Gap states, marked on the criterion, and give the
+   criterion's figures under it. A Contract that lacks what a story needs is a Gap on that
+   Contract (step 6). Only where the text does say something but allows two readings, and its
+   other rules or examples make one the more likely, choose that one, mark the assumption in the
+   story and keep it for the body's Open questions. The test: if answering means writing a rule
+   the specification does not have, it is a Gap.
 9. **Write.** Write one file per story from [templates/story.md](templates/story.md). The
    template's Clarifications section is written only by an Amendment that answers a gap in the
    specification (Product instructions, "Amendments").
@@ -767,8 +778,11 @@ absolute path, and `<epic>` is its `subject`.
 - Every Task says what its Target does, never how: no file, class, library, framework or
   technology.
 - Every identifier you cite is in the specification index, qualified by the code.
-- Every marked assumption has its Open question with the same number, and every Open question
-  points at its marked line.
+- Every acceptance criterion whose outcome is an amount, a date or a period gives the figure.
+  Where the specification does not determine it, the body has a Gap on the epic that says so, and
+  the figure is marked as that Gap's assumption.
+- Every marked assumption has its Gap, or its Open question with the same number, and every Gap
+  and Open question points at its marked line.
 - You changed only story files of this epic.
 
 The Skill `story-with-tasks` links these files, which you read in your view before you use them: `/tmp/aidlc/view/skills/story-with-tasks/templates/pull-request.md`, `/tmp/aidlc/view/skills/story-with-tasks/templates/story.md`.
