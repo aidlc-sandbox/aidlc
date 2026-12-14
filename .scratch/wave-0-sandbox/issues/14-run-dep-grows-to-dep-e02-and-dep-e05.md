@@ -78,3 +78,47 @@ workflow invariant `skip-propagates`. `ready` stayed skipped: a probe from
 job although each direct need succeeded. aidlc#114 names each need's result instead. Both stub
 trees were probed first (runs 49306328755, 49308154566). The third attempt of the checks of
 `depreciation-app#6` passed and marked it ready; it was approved as Tech Lead and merged.
+
+**2026-12-14, the service's code of DEP-E02 up to S04.** Each story's Code on the service, approved
+as Tech Lead and merged:
+
+- **S01:** `depreciation-service#7`, 54 files. It reported 2 Gaps, answered by the Amendments
+  `depreciation#15` (DEP-AD-001: the threshold's own rows are its record) and `depreciation#16`
+  (the Contract: a pending profile's values are optional), both approved and merged. Revision 1
+  followed, and Code for the changed Contract on the app (`depreciation-app#7`, the copy alone).
+- **S02:** `depreciation-service#8`, a red draft. `rule-tests` asked for DEP-EX-03 and DEP-EX-04
+  through `DEP-5` in the story's `covers`. The Agent reported a Gap on the story and added no
+  test carrying the identifiers alone. The Amendment `depreciation#17` narrowed the `covers`,
+  approved as Product Manager, and Revision 1 went green.
+- **S03:** `depreciation-service#9`. "Request changes" as Tech Lead on Q1: the profile's switch
+  flag follows DEP-BR-020, not the projected schedule. Revision 1 took it.
+- **The scope.** Once `aidlc/code/DEP-E02-S04` was claimed, the `scope` dispatch (run
+  49342601735) opened `depreciation#18`, DEP-E01 DEP-E05, merged before S04's code. Its
+  evaluation (run 49342999639) failed on a "fetch failed" while reading the Run's repositories,
+  with nothing to start, and was not re-run.
+- **S04:** `depreciation-service#10`, merged; nothing started after it.
+
+**2026-12-14, case 4 passed.** Read as right by script once aidlc#115 made the report read an
+epic that left the Run scope after its stories reached `main`. Before it, the report dispatched
+by hand (run 49345380784) said pending. The report of run 49346891138: "Stories that cover it:
+DEP-E02-S01, DEP-E02-S04. Tests carry DEP-BR-097, DEP-EX-14". The Code reads DEP-16.1 while
+applying DEP-6: `LOW_VALUE`, the whole cost in 2026-P05 for 480.00 and 500.00, the general rules
+for 520.00 and for a non-eligible 480.00. The Cut "A reading list computed by the workflow" is
+not promoted.
+
+**2026-12-14, what the Run shows of tickets 03, 04, 06, 07 and 12.**
+
+- **`max_turns` (03):** every one of the 18 executions ended `success` within its limit; the
+  most was 106 of 200 (S01).
+- **Refused command lines (04):** 9 across the 18 executions, against DEP-F01's 99. They were
+  S01 4 and its Revision 1, S03 1, S04 1, the Design 1, `depreciation-app#7` 1. Most were a `cd`
+  before a command, a `sed -i` or a heredoc.
+- **Overlays in the self-check (07):** S01's self-check printed "ok 3 deployment overlays build
+  with kustomize (dev, prod, test)".
+- **`npm run lint` (06):** it ran in both of the app's executions (Code for the changed Contract
+  `-2` and `-3`) and failed under the scrub: "Unable to read file `.zshrc`: EACCES". The CI's
+  `devkit` passed. `depreciation-app` was provisioned before `v0.7.0` and, as ticket 06 decided,
+  not touched, so it has no `.prettierignore`. No app code runs again in this Run: ticket 06
+  stays proved by its probe alone, not by a Run.
+- **Private reads (12):** no read of the private Reference repository failed. The only failed
+  job was the "fetch failed" above, which reads the Run's own repositories.
