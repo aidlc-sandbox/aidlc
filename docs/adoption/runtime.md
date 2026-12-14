@@ -140,8 +140,8 @@ Compare the home repository at the move's last commit with the released tag it s
 
 The Claude Code adapter stays on `main` as the sandbox's test bench and is not ported. The
 `copilot -p` fallback is a row of the mapping table and a Cut, promoted before production only
-if the gate loop on `gh-aw` with `engine: copilot` fails (Early check 1 of the
-[Roadmap](../roadmap.md#early-checks)).
+if the gate loop on `gh-aw` with `engine: copilot` fails
+([Early check 1](early-checks.md#1-the-gate-loop-on-copilot)).
 
 [slice]: ../../.scratch/release-1/issues/74-run-the-vertical-slice.md
 [proof]: ../../.scratch/release-1/issues/73-gh-aw-proof-loop-on-engine-claude.md

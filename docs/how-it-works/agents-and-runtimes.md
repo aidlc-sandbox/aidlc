@@ -554,7 +554,8 @@ With them the build reaches Maven Central through the firewall's proxy, and only
 on the regenerated workflow's own steps ([the probe's run](https://github.com/aidlc-sandbox/probe-awf/actions/runs/49177821991)). The tests on Dev
 Services need a container engine, which the Product does not give on `gh-aw`: two routes were
 probed ([What each route printed](../../.scratch/sandbox-before-production/assets/14-what-each-route-printed.md)), and which one a service's build takes is the
-company's choice, Early check 3 of the [Roadmap](../roadmap.md#early-checks)
+company's choice,
+[Early check 3](../adoption/early-checks.md#3-a-container-engine-for-a-services-build)
 ([ADR-0012](../adr/0012-guardrails-limit-what-an-agent-can-reach-not-what-it-can-run.md)). Until
 then a service's Code Agent on `gh-aw` cannot run them in its own run: more red drafts and
 more Revisions, and no check lost, since the Target's required checks run `./mvnw verify` on
@@ -725,11 +726,12 @@ The container engine of a service's build needs systemd and a rootless Podman on
 that runs the Agent: GitHub's hosted Ubuntu runners have both. A corporate self-hosted runner
 needs them installed, or another engine that is no more than an unprivileged user, named in
 `DOCKER_HOST` before the Agent starts. The `gh-aw` adapter gives none, on either engine: the
-route is the company's, from where its runners run, Early check 3 of the
-[Roadmap](../roadmap.md#early-checks). The generated `code-service` mounts the `~/.m2` of
-`/home/runner`, the home of GitHub's hosted runners, since `gh-aw` expands no variable in a
-mount, and copies Java's `cacerts` where `setup-java` puts Java: a runner with another home, or
-whose Java's `cacerts` is already a file, is checked by the same Early check.
+route is the company's, from where its runners run,
+[Early check 3](../adoption/early-checks.md#3-a-container-engine-for-a-services-build). The
+generated `code-service` mounts the `~/.m2` of `/home/runner`, the home of GitHub's hosted
+runners, since `gh-aw` expands no variable in a mount, and copies Java's `cacerts` where
+`setup-java` puts Java: a runner with another home, or whose Java's `cacerts` is already a file,
+is checked by the same Early check.
 
 The files the Claude Code CLI's sandbox plants exist only on this adapter. On `gh-aw` nothing
 is planted, and the lines of the app template's `.prettierignore` that name them match nothing.

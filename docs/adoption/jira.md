@@ -89,6 +89,10 @@ For each Proxy reviewer, signed in as that account, create the two fine-grained 
 
 ### 5. The Automation rule
 
+First ask Security who, besides the Product's operators, can edit this rule in the company's Jira:
+[Early check 12](early-checks.md#12-who-can-edit-the-automation-rule). If others can, the Relay
+repository that check names is built before the rule is made.
+
 Make the rule by hand, as step 7 of the [Jira checklist](../../product/config/environments/jira-checklist.md)
 describes: trigger "Work item transitioned" to Approved and Changes requested; condition: type
 equals `Review`; action "Send web request" to the home repository's `review.yml` dispatches,
@@ -122,7 +126,7 @@ decide, and the Revisions after each.
 
 - **Done when:** the Jira administrator has checked the plan's monthly quota against that
   estimate.
-- **Corporate only.** Early check 6 of the [Roadmap](../roadmap.md#early-checks).
+- **Corporate only.** [Early check 6](early-checks.md#6-jiras-call-to-github-and-its-quota).
 
 ### 8. Done in the company's workflow
 
