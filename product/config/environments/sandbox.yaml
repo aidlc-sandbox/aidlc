@@ -20,6 +20,8 @@ github:
   operator: fabio-vitali
   # Opens pull requests and sends the stubs' repository dispatches, as aidlc-sandbox-agent[bot].
   agent_app: aidlc-sandbox-agent
+  # Creates the Delivery and Target repositories.
+  provisioning_app: aidlc-sandbox-provisioning
 
 roles:
   architect:

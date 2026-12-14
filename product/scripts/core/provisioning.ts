@@ -255,7 +255,7 @@ export function isDeliveryStub(stub: string | null, home: string): boolean {
 }
 
 /** Whether a stub calls the home repository's reusable `aidlc` workflow at `main`. */
-function callsHome(stub: string, home: string): boolean {
+export function callsHome(stub: string, home: string): boolean {
   return new RegExp(`^\\s*uses:\\s*${escape(home)}/\\.github/workflows/aidlc\\.ya?ml@main\\s*$`, "m").test(stub);
 }
 
