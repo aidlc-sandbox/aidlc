@@ -170,8 +170,11 @@ sequenceDiagram
    ([reference](reference.md#baseline-per-kind-of-repository)), so nobody's approval covers a
    commit they have not seen. A "Request changes" review is not dismissed:
    it stays until its reviewer approves. The parameter, `dismiss_stale_reviews_on_push`,
-   carries the Gate's integrity: the [Preflight](preflight.md)'s
-   `gate.ruleset-stale-dismissal` reads it on every Run repository's live ruleset.
+   carries the Gate's integrity: it also makes GitHub refuse an approval given for a commit
+   that is no longer the head, which closes the window before a decision from Jira is recorded
+   ([Jira](jira.md#how-a-decision-is-recorded)). Nothing reads it after a repository is
+   created but the [Preflight](preflight.md)'s `gate.ruleset-stale-dismissal`, which reads it on
+   every Run repository's live ruleset.
 
 ### When the Revisions run out
 

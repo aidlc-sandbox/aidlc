@@ -7,6 +7,7 @@ import {
   decisionPlan,
   namedPdfs,
   QUOTE_LIMIT,
+  reviewAnswer,
   shownCommit,
   statusMoves,
   type ChangelogEntry,
@@ -401,4 +402,22 @@ test("a mention in Jira mentions nobody on GitHub, and the name cannot carry mar
   assert.doesNotMatch(plan.body, /@[A-Za-z0-9]/);
   assert.match(plan.body, /by &lt;b>Holder&lt;\/b> @\u2060admin,/);
   assert.match(plan.body, /> @\u2060Product Manager and @\u2060fabio-vitali, see rule 4; mail \(an email address\)/);
+});
+
+test("an approval GitHub refuses after the head moved is superseded: nothing written, the run green", () => {
+  const answer = reviewAnswer({ event: "APPROVE", commitId: A }, 422, B);
+  assert.equal(answer.kind, "superseded");
+  assert.match(answer.kind === "superseded" ? answer.why : "", /moved from aaaaaaa to bbbbbbb while the decision was being recorded; the wake of that push asks the holder again/);
+});
+
+test("a refusal the moved head does not explain is thrown: the head unchanged, another status, a Request changes", () => {
+  assert.equal(reviewAnswer({ event: "APPROVE", commitId: A }, 422, A).kind, "failed");
+  assert.equal(reviewAnswer({ event: "APPROVE", commitId: A }, 403, B).kind, "failed");
+  // GitHub accepts a Request changes on a superseded commit: its refusal is something else.
+  assert.equal(reviewAnswer({ event: "REQUEST_CHANGES", commitId: A }, 422, B).kind, "failed");
+});
+
+test("an accepted review is recorded, with no need to read the head again", () => {
+  assert.equal(reviewAnswer({ event: "APPROVE", commitId: A }, 200, null).kind, "recorded");
+  assert.equal(reviewAnswer({ event: "REQUEST_CHANGES", commitId: A }, 200, null).kind, "recorded");
 });

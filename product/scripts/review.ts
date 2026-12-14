@@ -15,7 +15,8 @@
 //     `gate`, with the Proxy reviewer's token (PROXY_REVIEWER_TOKEN) and the Jira token. Reads the
 //     Review issue and the pull request again and runs the eight checks: records a standing Jira
 //     decision as the Proxy reviewer's review and confirms it on the issue, or comments why not
-//     and moves the issue Back to review. With DRY_RUN=true it prints what it would do.
+//     and moves the issue Back to review. An approval GitHub refuses because the head moved is
+//     superseded: nothing is written in Jira. With DRY_RUN=true it prints what it would do.
 //   node product/scripts/review.ts render <snapshot> <out>
 //     No environment. Prints one PDF per Artifact with headless Chrome (CHROME, or found).
 //   node product/scripts/review.ts issue <snapshot> <pdfs>
@@ -31,7 +32,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { readEnvironment, readProduct } from "./configuration.ts";
 import { artifactHtml, imagePaths, imageType, pdfName } from "./core/artifact-pdf.ts";
-import { decisionPlan, type ChangelogEntry, type DecisionIssue, type DecisionPullRequest, type JiraComment } from "./core/jira-decision.ts";
+import { decisionPlan, refusedApproval, reviewAnswer, type ChangelogEntry, type DecisionIssue, type DecisionPullRequest, type JiraComment } from "./core/jira-decision.ts";
 import type { AdfDocument } from "./core/adf.ts";
 import { codeOf, isCode, stageOf } from "./core/agent-work.ts";
 import { ownersOfPaths, type Ownership } from "./core/ownership.ts";
@@ -55,7 +56,7 @@ import {
   type ReviewProperty,
   type ReviewState,
 } from "./core/review-issue.ts";
-import { call, github, paged, summary } from "./github.ts";
+import { call, github, paged, summary, unexpectedStatus } from "./github.ts";
 import { jiraClient, type Jira } from "./jira.ts";
 import { output, required } from "./repository.ts";
 
@@ -427,7 +428,17 @@ async function record(snapshotDir: string): Promise<void> {
   if (login !== plan.proxyReviewer) throw new Error(`the token of the gate environment is ${login}'s, not the Proxy reviewer ${plan.proxyReviewer} of ${plan.role}`);
   // A confirmation that fails after the review is not tried again: check 7 then finds the review.
   if (!dry) {
-    await call(token, "POST", `/repos/${repository}/pulls/${number}/reviews`, { commit_id: plan.commitId, event: plan.event, body: plan.body }, [200]);
+    const path = `/repos/${repository}/pulls/${number}/reviews`;
+    const sent = await github(token, "POST", path, { commit_id: plan.commitId, event: plan.event, body: plan.body });
+    // A refusal is told by the head read again: the ruleset refuses an approval for a superseded commit.
+    const headAgain = refusedApproval(plan, sent.status) ? ((await call(token, "GET", `/repos/${repository}/pulls/${number}`)) as { head: { sha: string } }).head.sha : null;
+    const answer = reviewAnswer(plan, sent.status, headAgain);
+    if (answer.kind === "failed") throw unexpectedStatus("POST", path, sent);
+    if (answer.kind === "superseded") {
+      // Nothing in Jira: the wake of that push refuses the decision by check 6 and comments once.
+      await summary(`[${found.key}](${site}): GitHub refused the approval by \`${plan.proxyReviewer}\` on \`${repository}#${number}\`: ${answer.why}. Nothing written in Jira.\n`);
+      return;
+    }
     await client.call("POST", `/issue/${found.key}/comment`, { body: plan.confirmation }, [201]);
   }
   await summary(
