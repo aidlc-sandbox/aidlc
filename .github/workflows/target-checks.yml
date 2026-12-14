@@ -669,12 +669,17 @@ jobs:
   # used only for the agent App's and the operator's events.
   ready:
     needs: [context, devkit, contracts, rule-tests, operations, catalog-reuse, deployment]
-    # Every check passed. `devkit-sources` is skipped for an app, so success() would be false.
+    # Every check passed. `devkit-sources` is skipped for an app, so success() would be false;
+    # a condition on `needs.*.result` skips the job too, so each result is named.
     if: >-
       !cancelled() &&
-      !contains(needs.*.result, 'failure') &&
-      !contains(needs.*.result, 'cancelled') &&
-      !contains(needs.*.result, 'skipped') &&
+      needs.context.result == 'success' &&
+      needs.devkit.result == 'success' &&
+      needs.contracts.result == 'success' &&
+      needs.rule-tests.result == 'success' &&
+      needs.operations.result == 'success' &&
+      needs.catalog-reuse.result == 'success' &&
+      needs.deployment.result == 'success' &&
       needs.context.outputs.ready == 'true' &&
       contains(fromJSON(needs.context.outputs.actors), github.actor) &&
       contains(fromJSON(needs.context.outputs.actors), github.triggering_actor)
