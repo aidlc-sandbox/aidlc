@@ -32,7 +32,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { readEnvironment, readProduct } from "./configuration.ts";
 import { artifactHtml, imagePaths, imageType, pdfName } from "./core/artifact-pdf.ts";
-import { decisionPlan, reviewAnswer, type ChangelogEntry, type DecisionIssue, type DecisionPullRequest, type JiraComment } from "./core/jira-decision.ts";
+import { decisionPlan, refusedApproval, reviewAnswer, type ChangelogEntry, type DecisionIssue, type DecisionPullRequest, type JiraComment } from "./core/jira-decision.ts";
 import type { AdfDocument } from "./core/adf.ts";
 import { codeOf, isCode, stageOf } from "./core/agent-work.ts";
 import { ownersOfPaths, type Ownership } from "./core/ownership.ts";
@@ -56,7 +56,7 @@ import {
   type ReviewProperty,
   type ReviewState,
 } from "./core/review-issue.ts";
-import { call, github, paged, summary, unexpected } from "./github.ts";
+import { call, github, paged, summary, unexpectedStatus } from "./github.ts";
 import { jiraClient, type Jira } from "./jira.ts";
 import { output, required } from "./repository.ts";
 
@@ -431,9 +431,9 @@ async function record(snapshotDir: string): Promise<void> {
     const path = `/repos/${repository}/pulls/${number}/reviews`;
     const sent = await github(token, "POST", path, { commit_id: plan.commitId, event: plan.event, body: plan.body });
     // A refusal is told by the head read again: the ruleset refuses an approval for a superseded commit.
-    const headAgain = sent.status === 200 ? null : ((await call(token, "GET", `/repos/${repository}/pulls/${number}`)) as { head: { sha: string } }).head.sha;
+    const headAgain = refusedApproval(plan, sent.status) ? ((await call(token, "GET", `/repos/${repository}/pulls/${number}`)) as { head: { sha: string } }).head.sha : null;
     const answer = reviewAnswer(plan, sent.status, headAgain);
-    if (answer.kind === "failed") throw unexpected("POST", path, sent);
+    if (answer.kind === "failed") throw unexpectedStatus("POST", path, sent);
     if (answer.kind === "superseded") {
       // Nothing in Jira: the wake of that push refuses the decision by check 6 and comments once.
       await summary(`[${found.key}](${site}): GitHub refused the approval by \`${plan.proxyReviewer}\` on \`${repository}#${number}\`: ${answer.why}. Nothing written in Jira.\n`);
