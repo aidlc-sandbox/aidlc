@@ -269,7 +269,7 @@ function checkWorkflow(file: FileEntry, isSkeleton: boolean, reaching: ReadonlyS
 }
 
 /** The condition of a job's `if:`, without `${{ }}` and with its spaces collapsed. */
-function condition(job: Job | undefined): string {
+function ifOf(job: Job | undefined): string {
   if (!job || typeof job.if !== "string") return "";
   return job.if.trim().replace(/^\$\{\{([\s\S]*)\}\}$/, "$1").replace(/\s+/g, " ").trim();
 }
@@ -287,7 +287,7 @@ function needsOf(job: Job): string[] {
 function propagatedSkips(jobs: Record<string, Job>): [string, string, string][] {
   const skips: [string, string, string][] = [];
   for (const [id, job] of Object.entries(jobs)) {
-    if (!isRecord(job) || STATUS_FUNCTION.test(condition(job))) continue;
+    if (!isRecord(job) || STATUS_FUNCTION.test(ifOf(job))) continue;
     const ancestors = new Set<string>();
     const pending = needsOf(job);
     while (pending.length > 0) {
@@ -297,11 +297,11 @@ function propagatedSkips(jobs: Record<string, Job>): [string, string, string][] 
       pending.push(...needsOf(jobs[need] as Job));
     }
     for (const ancestor of ancestors) {
-      const skippedBy = condition(jobs[ancestor]);
+      const skippedBy = ifOf(jobs[ancestor]);
       if (skippedBy === "" || STATUS_FUNCTION.test(skippedBy)) continue;
       // A login guard, whole or not (agent-login-guard judges it), is meant to skip what follows.
       if (skippedBy.includes("github.actor")) continue;
-      if (condition(job).includes(skippedBy)) continue;
+      if (ifOf(job).includes(skippedBy)) continue;
       skips.push([id, ancestor, skippedBy]);
     }
   }
@@ -373,8 +373,7 @@ function isGuarded(id: string, jobs: Record<string, Job>, seen: Set<string>): bo
   if (condition.includes("||")) return false;
   if (condition.includes("github.actor") && condition.includes("github.triggering_actor")) return true;
   if (STATUS_FUNCTION.test(condition)) return false;
-  const needs = typeof job.needs === "string" ? [job.needs] : Array.isArray(job.needs) ? job.needs : [];
-  return needs.some((need) => typeof need === "string" && isGuarded(need, jobs, seen));
+  return needsOf(job).some((need) => isGuarded(need, jobs, seen));
 }
 
 /** The scopes a `permissions` value grants write on; `write-all` counts as all of them. */
