@@ -21,7 +21,11 @@
 // function (`always()`, `!cancelled()`, `failure()`) is allowed only next to the job's own
 // guard: on a job that inherits its guard, it would run the job when the guarding job was
 // skipped. A job must say `!cancelled()` to run after a check that failed, because GitHub
-// skips a job when any job before it failed, a dependency's dependency included.
+// skips a job when any job before it failed, a dependency's dependency included. It skips it
+// too when a job before it was skipped by its own `if:`: a job after one that a condition
+// skips, a condition that is no login guard, either repeats that condition or says a status
+// function (`skip-propagates`), or a check meant to run for an app is skipped with the
+// service's build.
 // A caller stub is a job of a skeleton workflow (under product/skeletons/) that calls another
 // repository's reusable workflow: the home repository at `@main` by design, so its ref is
 // not pinned. A home workflow pins every other repository's reusable workflow by SHA.
@@ -258,7 +262,50 @@ function checkWorkflow(file: FileEntry, isSkeleton: boolean, reaching: ReadonlyS
     const problem = permissionsProblem(job.permissions);
     if (problem) finding("agent-permissions", `Agent job "${id}" ${problem}`);
   }
+  for (const [id, ancestor, condition] of propagatedSkips(jobs)) {
+    finding("skip-propagates", `job "${id}" is skipped whenever "${ancestor}" is (${condition}): repeat the condition or say a status function`);
+  }
   return findings;
+}
+
+/** The condition of a job's `if:`, without `${{ }}` and with its spaces collapsed. */
+function condition(job: Job | undefined): string {
+  if (!job || typeof job.if !== "string") return "";
+  return job.if.trim().replace(/^\$\{\{([\s\S]*)\}\}$/, "$1").replace(/\s+/g, " ").trim();
+}
+
+function needsOf(job: Job): string[] {
+  const needs = typeof job.needs === "string" ? [job.needs] : Array.isArray(job.needs) ? job.needs : [];
+  return needs.filter((need): need is string => typeof need === "string");
+}
+
+/**
+ * Each job that GitHub skips because a job before it, a dependency's dependency included, was
+ * skipped by a condition of its own: one that says no status function and reads no login.
+ * Neither job says a status function, and the later one does not repeat the condition.
+ */
+function propagatedSkips(jobs: Record<string, Job>): [string, string, string][] {
+  const skips: [string, string, string][] = [];
+  for (const [id, job] of Object.entries(jobs)) {
+    if (!isRecord(job) || STATUS_FUNCTION.test(condition(job))) continue;
+    const ancestors = new Set<string>();
+    const pending = needsOf(job);
+    while (pending.length > 0) {
+      const need = pending.pop() as string;
+      if (ancestors.has(need) || !isRecord(jobs[need])) continue;
+      ancestors.add(need);
+      pending.push(...needsOf(jobs[need] as Job));
+    }
+    for (const ancestor of ancestors) {
+      const skippedBy = condition(jobs[ancestor]);
+      if (skippedBy === "" || STATUS_FUNCTION.test(skippedBy)) continue;
+      // A login guard, whole or not (agent-login-guard judges it), is meant to skip what follows.
+      if (skippedBy.includes("github.actor")) continue;
+      if (condition(job).includes(skippedBy)) continue;
+      skips.push([id, ancestor, skippedBy]);
+    }
+  }
+  return skips;
 }
 
 function triggers(on: unknown): string[] {

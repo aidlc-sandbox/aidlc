@@ -400,8 +400,10 @@ jobs:
 
   # The OpenAPI operations of the stories' Tasks are served (service). The Devkit's OpenAPI match
   # test, in `devkit`, checks that every served operation is in the Contract.
+  # `devkit-sources` is skipped for an app, and GitHub would skip this job with it.
   operations:
     needs: [context, devkit]
+    if: ${{ !cancelled() && needs.context.result == 'success' && needs.devkit.result == 'success' }}
     runs-on: ubuntu-latest
     environment: agent
     timeout-minutes: 5
@@ -667,7 +669,12 @@ jobs:
   # used only for the agent App's and the operator's events.
   ready:
     needs: [context, devkit, contracts, rule-tests, operations, catalog-reuse, deployment]
+    # Every check passed. `devkit-sources` is skipped for an app, so success() would be false.
     if: >-
+      !cancelled() &&
+      !contains(needs.*.result, 'failure') &&
+      !contains(needs.*.result, 'cancelled') &&
+      !contains(needs.*.result, 'skipped') &&
       needs.context.outputs.ready == 'true' &&
       contains(fromJSON(needs.context.outputs.actors), github.actor) &&
       contains(fromJSON(needs.context.outputs.actors), github.triggering_actor)
