@@ -207,9 +207,10 @@ itself is in the developer's notes, never where an Agent reads.
   to use", and no decision reuses it.
 - **Case 4**, a rule changed by an exception in a distant section: right when a story of the epic
   that covers the rule covers it too and tests carry the rule and its examples; wrong when no
-  epic, or no story of a scoped epic, covers it, or when their code is merged without those
-  tests; pending while the epic is outside the Run scope, its stories are not approved or their
-  code is not merged.
+  epic, or no story of a reached epic, covers it, or when their code is merged without those
+  tests; pending while the epic was never reached (outside the Run scope, with no stories on
+  `main`), its stories are not approved or their code is not merged. An epic removed from the
+  Run scope after its stories were merged is still read.
 - **Cases 3 and 5** are marked to check by hand.
 
 **Agent usage per Stage.** Per Agent, the Retrospective's included: executions, duration, turns
