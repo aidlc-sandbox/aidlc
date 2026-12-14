@@ -1,0 +1,96 @@
+# Throwaway probe of the preflight agent job: never merged.
+name: probe-preflight-agent
+on:
+  pull_request: null
+permissions: {}
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      actors: ${{ steps.selection.outputs.actors }}
+      jobs: ${{ steps.selection.outputs.jobs }}
+      cli: ${{ steps.selection.outputs.cli }}
+      cli_version: ${{ steps.selection.outputs.cli_version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          sparse-checkout: product
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+      - name: Read the selection
+        id: selection
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
+          CHECK: ""
+          OWNER: all
+        run: node product/scripts/preflight.ts guard
+    if: github.head_ref == 'probe-preflight-agent'
+  agent:
+    needs: guard
+    if: contains(fromJSON(needs.guard.outputs.jobs), 'agent') && contains(fromJSON(needs.guard.outputs.actors), github.actor) && contains(fromJSON(needs.guard.outputs.actors), github.triggering_actor)
+    runs-on: ubuntu-latest
+    environment: agent
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          sparse-checkout: product
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+      - name: Install the product's dependencies
+        run: npm ci --omit=dev --ignore-scripts
+      - name: Install the pinned Claude Code CLI
+        if: needs.guard.outputs.cli == 'claude-code'
+        env:
+          CLI_VERSION: ${{ needs.guard.outputs.cli_version }}
+        run: |
+          set -euo pipefail
+          npm install -g --no-fund --no-audit "@anthropic-ai/claude-code@$CLI_VERSION"
+          claude --version
+      - name: Install the pinned Copilot CLI
+        if: needs.guard.outputs.cli == 'copilot'
+        env:
+          CLI_VERSION: ${{ needs.guard.outputs.cli_version }}
+        run: |
+          set -euo pipefail
+          npm install -g --no-fund --no-audit "@github/copilot@$CLI_VERSION"
+          copilot --version
+      - name: Mint a token with the agent App's key
+        id: agent-app
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
+        with:
+          client-id: ${{ secrets.AGENT_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-metadata: read
+      - name: Run the agent environment's checks
+        env:
+          AIDLC_ENVIRONMENT: ${{ vars.AIDLC_ENVIRONMENT }}
+          CHECK: ""
+          OWNER: all
+          AGENT_APP_TOKEN: ${{ steps.agent-app.outputs.token }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+        run: node product/scripts/preflight.ts job agent "$RUNNER_TEMP/agent.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: preflight-agent
+          path: ${{ runner.temp }}/agent.json
+          retention-days: 1
+          if-no-files-found: error
+      - name: Show the results
+        run: cat "$RUNNER_TEMP/agent.json" >> "$GITHUB_STEP_SUMMARY"
