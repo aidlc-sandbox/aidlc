@@ -9,6 +9,23 @@ on [Roles](roles.md).
 Every dispatch below runs in the home repository and is accepted only from the operator's login
 on `main`. The marks are explained in the [guide's README](README.md#the-three-marks).
 
+## The operator's gestures at a glance
+
+What the operator does, and when. Everything else is started by a merge, a review or the end of
+the Run: the Stories, Designs, Code, Amendments, Revisions, the run report and the
+Retrospective. Approving at the Gates is the Roles' work, on GitHub or from Jira
+([Roles](roles.md)).
+
+| Gesture | When: its trigger | How | Step |
+| --- | --- | --- | --- |
+| Prepare the specification | A Bounded context gets a new functional specification | `specification-index.ts`, a release of the Reference repository, a pull request moving `github.reference_tag` | [1](#1-prepare-the-specification) |
+| Start the Run | The environment file pins a tag that holds the specification | `start-run` dispatch | [2](#2-start-the-run) |
+| Read the usage and decide the tuning | The Architecture pull request asks for its review | A pull request of the home repository, or nothing | [4](#4-read-the-usage-and-decide-the-tuning) |
+| Choose the Run scope | The Architecture pull request is merged: the Run waits for the operator | `scope` dispatch, then approve and merge its pull request | [5](#5-choose-the-run-scope) |
+| Tune once from the report | The last code pull request of the scope is merged and the run report is out | A pull request of the home repository, or nothing | [7](#7-tune-once-from-the-report) |
+| Carry an Improvement | The Retrospective is merged | `git apply` of its diff, one pull request each | [9](#9-carry-an-improvement) |
+| Act on a failure | A "Work item stopped" comment, a red job, or a symptom of the table | The action its row names | [When something goes wrong](#when-something-goes-wrong) |
+
 ## Procedure
 
 ### 1. Prepare the specification
