@@ -88,7 +88,7 @@ Nothing. The map is done: the way is clear, and the building continues in
   a real Maven archetype and scaffolder; the four **sandbox** verifications of the Devkit; the
   Vertical slice on `gh-aw` (the acceptance pass).
 - **A setup assistant, for the company and for a developer trying the Product** (the next
-  effort, a map of its own once this one ends): a generator of the environment file from a
+  effort, charted as the [Setup assistant map](../setup-assistant/map.md)): a generator of the environment file from a
   questionnaire, scripts that apply what GitHub's and Jira's APIs allow, guided manual steps
   each checked by [The preflight](issues/15-the-preflight.md)'s checks, per-owner checklists for
   the company's segregated administrators, and a minimal trial profile (Claude Code, no Jira, no
