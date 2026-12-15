@@ -251,7 +251,7 @@ Improvements with no wave: none is needed for the gains above.
 | [Subagents: one job runs one agent][agents] | |
 | [The `copilot -p` fallback proven with a Copilot Free token][agents] | Early check 1 fails |
 | [Copilot billed to the organization with no personal token (`copilot-requests: write`)][agents] | Early check 4 finds that the company forbids personal tokens |
-| [A reading list computed by the workflow (the one hop is a skill instruction)][spec] | Planted case 4 fails in the acceptance pass; the slice left it pending, outside its Run scope |
+| [A reading list computed by the workflow (the one hop is a skill instruction)][spec] | Planted case 4 fails for a failure of reading in a later Run; it passed in the grown Run of the sandbox, with the skill instruction alone |
 | [A consultation record for the devkit, as for the catalog][spec] | |
 | [Per-role sections in architecture decisions][review] | |
 | [A preview deployment of the mocks][review] | |

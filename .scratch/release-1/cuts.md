@@ -50,7 +50,7 @@ The level of relevance of each cut and the order in which cuts are taken up are 
 | Cut | Decided in | To take it up again |
 | --- | --- | --- |
 | An agent that normalises a specification to the format contract | [Spec ingestion and catalog consultation](issues/10-spec-ingestion-and-catalog-consultation.md) | A step before the start-run dispatch. The format check already says what does not conform. |
-| A reading list computed by the workflow (the one hop is a skill instruction) | [Spec ingestion and catalog consultation](issues/10-spec-ingestion-and-catalog-consultation.md) | A script over the specification index that writes the list into the agent's inputs. First remedy if planted case 4 fails. |
+| A reading list computed by the workflow (the one hop is a skill instruction) | [Spec ingestion and catalog consultation](issues/10-spec-ingestion-and-catalog-consultation.md) | A script over the specification index that writes the list into the agent's inputs. Kept a Cut on 2026-12-14: planted case 4 passed in the grown Run of the sandbox, the Code Agent reading DEP-16.1 while applying DEP-6 by the skill instruction alone ([its ticket](../wave-0-sandbox/issues/14-run-dep-grows-to-dep-e02-and-dep-e05.md)). First remedy if a later Run fails it for a failure of reading, as its Agent record and transcript show. |
 | A consultation record for the devkit, as for the catalog | [Spec ingestion and catalog consultation](issues/10-spec-ingestion-and-catalog-consultation.md) | A second consultation decision with an outcome per devkit entry, and its check. |
 
 ## Artifacts and review

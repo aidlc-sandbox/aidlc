@@ -34,12 +34,12 @@ grown Run in the sandbox, and the register of cuts follows, in a pull request af
 
 **Blocked by:** 03, 04, 05, 06, 07, 12, 13
 
-**Status:** ready-for-human
+**Status:** resolved
 
-- [ ] Case 4 and case 5 each recorded below as passed or failed, with the pull requests and runs
-- [ ] No read of the private Reference repository failed; any that did is named below
-- [ ] Refused command lines counted against DEP-F01 (ticket 04); `npm run lint` passing in a code-app execution if one ran (ticket 06); the self-check building the overlays (ticket 07); every execution within its `max_turns` (ticket 03)
-- [ ] The Reference repository public again; the Roadmap and the register of cuts revised
+- [x] Case 4 and case 5 each recorded below as passed or failed, with the pull requests and runs
+- [x] No read of the private Reference repository failed; any that did is named below
+- [x] Refused command lines counted against DEP-F01 (ticket 04); `npm run lint` passing in a code-app execution if one ran (ticket 06); the self-check building the overlays (ticket 07); every execution within its `max_turns` (ticket 03)
+- [x] The Reference repository public again; the Roadmap and the register of cuts revised
 
 ## Comments
 
@@ -149,3 +149,25 @@ unchanged planned end 2030-P06. It has a second Gap on DEP-BR-079 (a held profil
 adjustment), and 4 Open questions. The same run started the Amendment `depreciation#20` on the
 epic. Still to do: steps 3 to 7 above, starting with the Clarification as Functional Expert on
 `depreciation#20`.
+
+**2026-12-15, the Run closed for the sandbox.** Steps 3 to 7 above:
+
+- **Clarification (3).** The Functional Expert approved the Review issue AIDLC-84 in Jira, at
+  `864206f`; the Proxy reviewer recorded it on `depreciation#20`. The figures of the
+  Clarification on DEP-BR-087 were checked against DEP-BR-017, DEP-BR-018 and DEP-BR-022 for
+  FA-00031001 (R 4,900.00, m 3, M 45, 326.67 a year, 108.89 a period); Q1, a resumption after the
+  planned end period, was accepted as assumed. Approved as Product Manager and merged. Its push
+  (run 49357231545) started Revision 1 of `depreciation#19`, which took both Clarifications.
+- **The scope (4).** The `scope` dispatch (run 49495714749) opened `depreciation#21`, DEP-E01
+  alone, approved as operator and merged before the Stories of DEP-E05. Its evaluation started
+  nothing; `depreciation#19` stays open and unmerged.
+- **Report (5).** Run 49496227844, partial: case 4 "right", case 5 by hand, one Gap on an epic,
+  its Amendment merged and two Clarifications on `main`. The utilization deltas are in its
+  usage table.
+- **Reference (6).** `aidlc-sandbox/reference` is public again; its rulesets `main` and
+  `tags are immutable` are both active.
+- **Cut (7).** "A reading list computed by the workflow" stays a Cut: the Roadmap's trigger and
+  the register name the grown Run, where case 4 passed.
+
+Not verified live: `npm run lint` in a code-app execution under the scrub (ticket 06 stays
+proved by its probe alone), and a Revision of an Amendment from a Jira "Request changes".
