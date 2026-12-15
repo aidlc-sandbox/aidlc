@@ -76,9 +76,19 @@ only orders them)
 
 ## Not yet specified
 
-- **What the Product lacks before a colleague can try it.** The developer has a list still to
-  be discussed. It opens [The trial profile](issues/04-the-trial-profile.md), and may graduate
-  into tickets of its own or redraw the destination.
+- **What the Product lacks before a colleague at the company can try it.** Three fits to the
+  company's inputs as they are, named by the developer on 2026-12-15. None is the assistant's,
+  and each may change the environment file that the assistant fills, so they are likely an
+  effort of their own, charted before [The trial profile](issues/04-the-trial-profile.md),
+  [The environment file generator](issues/06-the-environment-file-generator.md) and
+  [Jira in the assistant](issues/09-jira-in-the-assistant.md) are worked:
+  - the company's Jira workflow is a standard it will not change, and the Product adds an
+    issue type with a workflow of its own to the project's scheme;
+  - the company's Standards, Catalog and Devkit live in several repositories, reached today
+    through five Copilot Spaces over MCP, where the Product reads one Reference repository at
+    a pinned tag through three index files;
+  - the functional specification a Run starts from exists already and does not follow the
+    format contract.
 - **After the first day.** Renewals (the interaction limit, the tokens, the Apps' keys) and a
   setting that drifts: whether the assistant's steps serve them as they are. Waits on
   [One description of a setting](issues/05-one-description-of-a-setting.md) and
