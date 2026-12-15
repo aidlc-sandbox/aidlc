@@ -2,7 +2,7 @@
 
 Map: [Company inputs map](../map.md)
 Type: research
-Status: open
+Status: resolved
 
 ## Question
 
@@ -44,3 +44,51 @@ as the fallback), each claim with its source:
   waits for the Corporate environment.
 
 Mark what the documentation does not say, and what only a run would settle. Start no run.
+
+## Answer
+
+An Agent can be given GitHub's MCP server read-only and limited to named tools on both
+Runtimes, but neither Runtime can keep it from a file of a repository its credential reads:
+only the choice of repositories limits it. Read from this repository, from the `gh-aw` source
+at the pinned tag `v1.2.2` and from the Claude Code, GitHub MCP server and Copilot CLI pages
+as they stood on 2026-12-15. Nothing was run.
+
+Findings on the branch `research/an-mcp-server-under-the-two-runtimes-guardrails`, commit
+`d2781c6`, never merged:
+
+    git show research/an-mcp-server-under-the-two-runtimes-guardrails:docs/research/2026-12-15-an-mcp-server-under-the-two-runtimes-guardrails.md
+
+| | Claude Code CLI | `gh-aw`, either engine |
+| --- | --- | --- |
+| Today | `mcp__*` is a fixed denial, no server is configured, and every GitHub token is revoked before the Agent starts | the generator writes `tools.github: false`; only `safeoutputs` is mounted |
+| One read-only server, named tools | `--mcp-config` with one http server, an allow rule per tool, the server's read-only and tool limits as headers; `mcp__*` leaves the fixed denials | `tools.github` with `allowed:`; read-only is always on. Without `allowed:` the whole default list is admitted, so it is always written |
+| The credential | In the environment of the Agent's step: the first GitHub credential alive while an Agent runs. Whether the Agent's commands can read it is proven only for the subscription token | In the gateway's container, beside the Agent and not in it; an App's token narrowed to named repositories is documented |
+| What limits a call | The token alone. No allow rule matches a tool's parameters | The token, and the gateway's `allowed-repos`. No path, no ref |
+| The record of a call | Expected in the 30-day transcript, unconfirmed; the Agent record keeps none | `gateway.jsonl` and `rpc-messages.jsonl`, with the full payloads, in the `agent` artifact |
+
+What this means for
+[How an Agent gets the Reference material](04-how-an-agent-gets-the-reference-material.md):
+
+- **The selection per Stage survives only by repository.** `catalog.integration.approved`, a
+  file-level right, cannot be kept by a server: an Agent that reads a service's repository
+  reads all of it. The sparse checkout of
+  [ADR-0009](../../../docs/adr/0009-a-stage-sees-only-the-reference-material-it-is-entitled-to.md)
+  is stronger, and `gh-aw`'s own documentation recommends a sparse `checkout:` to read another
+  repository.
+- **The pinned version is the Agent's discipline,** not a guarantee: nothing fixes the ref of
+  a call.
+- **The Claude Code adapter pays most:** a live GitHub credential during the Agent, where
+  today there is none on purpose.
+- **Public repositories get `min-integrity: approved` by default** on `gh-aw`, which may
+  filter content in the sandbox: set the field on purpose.
+
+**Left open by the documentation,** each settled by one run in the sandbox (one `gh-aw` run on
+`engine: claude`, one `claude -p` run): whether GitHub's remote server accepts an App's
+installation token; whether `--mcp-config` expands a variable in a header, and how the CLI's
+scrub of the environment treats a new variable; whether the transcript shows a call's
+arguments and result; whether the firewall must admit `api.github.com`. Whether `copilot -p`
+can narrow its built-in GitHub server is not documented.
+
+**Portability:** the gateway is the same code under both engines of `gh-aw`, so a run on
+`engine: claude` proves its part. What is specific to the Copilot engine, and to the
+company's hosts, stays Unverified until the Corporate environment exists.

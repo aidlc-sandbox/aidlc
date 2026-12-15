@@ -88,6 +88,10 @@ glossary; "Copilot Space", absent too.
 
 ## Decisions so far
 
+- [What GitHub's MCP server and Copilot Spaces allow](issues/01-what-githubs-mcp-server-and-copilot-spaces-allow.md): a Space is a list of references with instructions, holding no content, following `main` and granting no access; a script reads the list through REST with a person's credential, and the files it names are read like any other, at any commit; whether an App's installation token reads a Space is not documented
+- [An MCP server under the two Runtimes' guardrails](issues/02-an-mcp-server-under-the-two-runtimes-guardrails.md): both Runtimes can give an Agent GitHub's server read-only with named tools, but only the choice of repositories limits what it reads, never a path or a ref; on `gh-aw` the credential stays beside the Agent, on the Claude Code adapter it would be the first GitHub credential alive while an Agent runs
+- [A Jira decision without the shared schemes](issues/03-a-jira-decision-without-the-shared-schemes.md): a dedicated company-managed project still adds the type, the statuses, the workflow, the screen and the groups to the whole site; a team-managed project keeps them to itself and guards each transition, with the required comment undocumented; in a project left as it is, no gesture is both guarded and signed by its author
+
 ## Not yet specified
 
 - **A Jira decision on the company's standard workflow**, if a dedicated project is refused:

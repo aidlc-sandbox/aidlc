@@ -2,7 +2,7 @@
 
 Map: [Company inputs map](../map.md)
 Type: research
-Status: open
+Status: resolved
 
 ## Question
 
@@ -45,3 +45,49 @@ description for Jira Cloud. Each claim with its source:
 Leave out Marketplace and Forge apps and Jira Service Management's approvals: the Product
 installs nothing and pays for nothing. Mark what the documentation does not say, and what
 only a call on the sandbox site would settle. Make no call that writes.
+
+## Answer
+
+A dedicated project is not enough by itself to leave the site as it is: in a company-managed
+project most of what the script makes belongs to the whole site. A team-managed project keeps
+its statuses and workflow to itself and can guard each transition, with one need of a
+decision undocumented. In a project left exactly as it is, no gesture is both guarded and
+signed by the person who made it. Read from this repository, from Atlassian's documentation
+and from the Jira Cloud REST description, on 2026-12-15. No call was made to any Jira site.
+
+Findings on the branch `research/a-jira-decision-without-the-shared-schemes`, commit
+`4d1ffa8`, never merged:
+
+    git show research/a-jira-decision-without-the-shared-schemes:docs/research/2026-12-15-a-jira-decision-without-the-shared-schemes.md
+
+| Where | What holds | What does not |
+| --- | --- | --- |
+| A dedicated company-managed project | It can have schemes that share nothing with the standard ones | The groups, the screen, the type `Review`, the five statuses and the workflow are objects of the whole site. Creating a group needs site administration. A project still on the default workflow scheme cannot be mapped by the script, which reads a scheme id the default one lacks |
+| A team-managed project | Statuses and workflow belong to the project, and REST creates and reads them with Administer projects alone. A transition can be limited to a group, a role or named accounts, so the product's account needs no group of its own | A required comment on a transition is not documented. The script fails on such a project today: two of its reads skip team-managed projects |
+| A label, a field or a comment, project unchanged | The changelog records author, time and id, and Automation fires on them | Anyone who may edit or comment can make them: no guard on who |
+| A manually triggered Automation rule, project unchanged | It can be limited to a group and ask for input | What it writes is signed by the rule's actor, not by the person, as far as documented |
+
+What this means for [Where a Review issue lives](05-where-a-review-issue-lives.md):
+
+- **What is asked of the company differs by kind.** A company-managed project asks a site
+  administrator to accept five kinds of object next to the standard ones. A team-managed
+  project asks only that such projects may be created, which a site can forbid by
+  withdrawing one global permission.
+- **A team-managed project may lose the required comment** on Request changes. Check 8 of a
+  decision already refuses a Request changes without text, so the guard would move from Jira
+  to the Product.
+- **Either kind needs a change to `jira-site.ts`:** a second project to name, and for a
+  team-managed one other endpoints.
+- **For the fog's decision on the standard workflow:** every gesture that is not a transition
+  gives up either the guard on who decides or the author in the changelog.
+
+**Left open by the documentation,** each settled by a read on a site unless said: whether a
+team-managed workflow accepts a screen or a validator that requires a field; whether a
+company-managed project made from a template gets schemes of its own; how a transition's id
+is given in a team-managed workflow; whether the changelog of a team-managed issue matches a
+company-managed one's. Whether the manual trigger's guard and prompt exist on Jira Free, and
+who its audit log names, need the rule built on the sandbox's site.
+
+**Portability:** on Jira Free everyone administers, so the sandbox proves the mechanism of
+either kind of project and never who may create it. Who may is the company's site
+administration to answer, and stays Unverified.
