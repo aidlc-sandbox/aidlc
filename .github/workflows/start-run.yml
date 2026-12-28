@@ -66,7 +66,7 @@ jobs:
 
       - name: Mint the agent App's token to read the Reference repository
         id: reference-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ secrets.AGENT_CLIENT_ID }}
           private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
@@ -87,7 +87,7 @@ jobs:
       # not, so this one covers the organization, with no permission but its repositories' metadata.
       - name: Mint the agent App's token to read the organization's repositories' metadata
         id: metadata-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ secrets.AGENT_CLIENT_ID }}
           private-key: ${{ secrets.AGENT_PRIVATE_KEY }}
@@ -137,7 +137,7 @@ jobs:
 
       - name: Mint the provisioning App token for the organization
         id: organization-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ secrets.PROVISIONING_CLIENT_ID }}
           private-key: ${{ secrets.PROVISIONING_PRIVATE_KEY }}
@@ -172,7 +172,7 @@ jobs:
 
       - name: Mint the provisioning App token for the new repository
         id: repository-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ secrets.PROVISIONING_CLIENT_ID }}
           private-key: ${{ secrets.PROVISIONING_PRIVATE_KEY }}
